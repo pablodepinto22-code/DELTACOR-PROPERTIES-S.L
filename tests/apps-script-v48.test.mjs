@@ -1,0 +1,452 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import vm from 'node:vm';
+import { APPS_SCRIPT_TEMPLATE, APPS_SCRIPT_VERSION } from '../src/apps-script-template.js';
+
+/**
+ * Crea un entorno sandboxed completo de Google Apps Script (sin tocar red ni Google Sheets reales)
+ * para verificar positivamente y negativamente todas las acciones de APPS_SCRIPT_TEMPLATE v4.8.
+ */
+function createAppsScriptHarness({
+  initialSheets = ['Residencial Cadmia', 'Archivo'],
+  lockAcquired = true,
+  cacheBroken = false,
+  dailyMailQuota = 100,
+  tokenUsers = {},
+  firestoreAdminDocs = {}
+} = {}) {
+  const sentEmails = [];
+  const cacheStore = new Map();
+  let nextSheetId = 1;
+
+  function makeSheet(name) {
+    const grid = [];
+    let sheetName = name;
+    let frozenRows = 0;
+    let filterObj = null;
+    const sheetId = nextSheetId++;
+
+    const ensureCell = (r, c) => {
+      while (grid.length < r) grid.push([]);
+      while (grid[r - 1].length < c) grid[r - 1].push('');
+    };
+
+    const sheet = {
+      getName: () => sheetName,
+      setName: n => { sheetName = n; },
+      getSheetId: () => sheetId,
+      getIndex: () => sheets.indexOf(sheet) + 1,
+      getLastRow: () => grid.length,
+      getLastColumn: () => grid.reduce((m, row) => Math.max(m, row.length), 0),
+      getMaxRows: () => Math.max(grid.length, 100),
+      getFrozenRows: () => frozenRows,
+      setFrozenRows: n => { frozenRows = n; },
+      getConditionalFormatRules: () => [],
+      setConditionalFormatRules: () => {},
+      getFilter: () => filterObj,
+      getRowHeight: () => 24,
+      setRowHeight: () => {},
+      getColumnWidth: () => 100,
+      setColumnWidth: () => {},
+      insertRowAfter: () => {},
+      deleteRow: r => { grid.splice(r - 1, 1); },
+      insertColumnBefore: c => {
+        for (const row of grid) row.splice(c - 1, 0, '');
+      },
+      deleteColumn: c => {
+        for (const row of grid) row.splice(c - 1, 1);
+      },
+      getRange(r, c, numRows = 1, numCols = 1) {
+        const range = {
+          getColumn: () => c,
+          getLastColumn: () => c + numCols - 1,
+          getNumColumns: () => numCols,
+          getLastRow: () => r + numRows - 1,
+          getValues() {
+            const out = [];
+            for (let i = 0; i < numRows; i++) {
+              const row = [];
+              for (let j = 0; j < numCols; j++) {
+                row.push((grid[r - 1 + i] && grid[r - 1 + i][c - 1 + j] !== undefined) ? grid[r - 1 + i][c - 1 + j] : '');
+              }
+              out.push(row);
+            }
+            return out;
+          },
+          getDisplayValues() {
+            return range.getValues().map(row => row.map(v => String(v ?? '')));
+          },
+          setValues(vals) {
+            for (let i = 0; i < vals.length; i++) {
+              for (let j = 0; j < vals[i].length; j++) {
+                ensureCell(r + i, c + j);
+                grid[r - 1 + i][c - 1 + j] = vals[i][j];
+              }
+            }
+            return range;
+          },
+          setValue(val) {
+            ensureCell(r, c);
+            grid[r - 1][c - 1] = val;
+            return range;
+          },
+          clearContent() {
+            for (let i = 0; i < numRows; i++) {
+              for (let j = 0; j < numCols; j++) {
+                if (grid[r - 1 + i] && grid[r - 1 + i][c - 1 + j] !== undefined) {
+                  grid[r - 1 + i][c - 1 + j] = '';
+                }
+              }
+            }
+            return range;
+          },
+          setFontWeight: () => range,
+          setBackground: () => range,
+          setBackgrounds: () => range,
+          setFontColor: () => range,
+          setFontColors: () => range,
+          setFontWeights: () => range,
+          setHorizontalAlignment: () => range,
+          setHorizontalAlignments: () => range,
+          setVerticalAlignment: () => range,
+          copyTo: () => {},
+          createFilter: () => {
+            filterObj = {
+              getRange: () => range,
+              getColumnFilterCriteria: () => null,
+              remove: () => { filterObj = null; }
+            };
+            return filterObj;
+          }
+        };
+        return range;
+      },
+      _grid: grid
+    };
+    return sheet;
+  }
+
+  const sheets = initialSheets.map(makeSheet);
+  const ss = {
+    getName: () => 'Deltacor Mock Sheet',
+    getSheets: () => sheets.slice(),
+    getSheetByName: name => sheets.find(s => s.getName() === name) || null,
+    insertSheet: (name, idx) => {
+      const sh = makeSheet(name);
+      if (typeof idx === 'number') sheets.splice(idx, 0, sh);
+      else sheets.push(sh);
+      return sh;
+    },
+    deleteSheet: sh => {
+      const i = sheets.indexOf(sh);
+      if (i !== -1) sheets.splice(i, 1);
+    }
+  };
+
+  const sandbox = {
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ss,
+      flush: () => {},
+      CopyPasteType: { PASTE_FORMAT: 'PASTE_FORMAT' },
+      newConditionalFormatRule: () => {
+        const b = {
+          whenTextEqualTo: () => b,
+          setBackground: () => b,
+          setFontColor: () => b,
+          setBold: () => b,
+          setRanges: () => b,
+          build: () => ({ getRanges: () => [] })
+        };
+        return b;
+      }
+    },
+    LockService: {
+      getScriptLock: () => ({
+        tryLock: () => lockAcquired,
+        releaseLock: () => {}
+      })
+    },
+    CacheService: {
+      getScriptCache: () => {
+        if (cacheBroken) throw new Error('CacheService unavailable');
+        return {
+          get: k => (cacheStore.has(k) ? cacheStore.get(k) : null),
+          put: (k, v) => { cacheStore.set(k, String(v)); }
+        };
+      }
+    },
+    ContentService: {
+      MimeType: { JSON: 'application/json' },
+      createTextOutput: txt => ({
+        _text: txt,
+        setMimeType() { return this; },
+        getContent() { return txt; }
+      })
+    },
+    Utilities: {
+      DigestAlgorithm: { SHA_256: 'SHA_256' },
+      Charset: { UTF_8: 'UTF_8' },
+      computeDigest: (_alg, str) => Array.from(crypto.createHash('sha256').update(String(str), 'utf8').digest()),
+      getUuid: () => crypto.randomUUID(),
+      formatDate: () => '27/11/2026 12:00'
+    },
+    Session: { getScriptTimeZone: () => 'Europe/Madrid' },
+    Logger: { log: () => {} },
+    MailApp: {
+      getRemainingDailyQuota: () => Math.max(0, dailyMailQuota - sentEmails.length),
+      sendEmail: opts => { sentEmails.push(opts); }
+    },
+    UrlFetchApp: {
+      fetch(url, opts = {}) {
+        if (url.includes('identitytoolkit.googleapis.com/v1/accounts:lookup')) {
+          const payload = JSON.parse(opts.payload || '{}');
+          const user = tokenUsers[payload.idToken];
+          if (!user) {
+            return { getResponseCode: () => 400, getContentText: () => JSON.stringify({ error: { message: 'INVALID_ID_TOKEN' } }) };
+          }
+          return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ users: [user] }) };
+        }
+        if (url.includes('firestore.googleapis.com/v1/projects/')) {
+          const email = decodeURIComponent(url.split('/admins/')[1] || '').toLowerCase();
+          const doc = firestoreAdminDocs[email];
+          if (!doc) return { getResponseCode: () => 404, getContentText: () => '{}' };
+          return { getResponseCode: () => 200, getContentText: () => JSON.stringify(doc) };
+        }
+        return { getResponseCode: () => 404, getContentText: () => '{}' };
+      }
+    }
+  };
+
+  vm.createContext(sandbox);
+  vm.runInContext(APPS_SCRIPT_TEMPLATE, sandbox);
+
+  const callPost = (bodyObj) => {
+    const raw = typeof bodyObj === 'string' ? bodyObj : JSON.stringify(bodyObj);
+    const out = sandbox.doPost({ postData: { contents: raw } });
+    return JSON.parse(out.getContent());
+  };
+  const callGet = () => JSON.parse(sandbox.doGet().getContent());
+
+  return { ss, sheets, sentEmails, cacheStore, callPost, callGet, sandbox };
+}
+
+const VALID_TOKEN_BOOTSTRAP = 'A'.repeat(64);
+const VALID_TOKEN_CLAIM_ADMIN = 'B'.repeat(64);
+const VALID_TOKEN_FS_ADMIN = 'C'.repeat(64);
+const VALID_TOKEN_FS_EMPTY_ROLE = 'D'.repeat(64);
+const VALID_TOKEN_NORMAL_USER = 'E'.repeat(64);
+const VALID_TOKEN_UNVERIFIED = 'F'.repeat(64);
+const VALID_TOKEN_DISABLED = 'G'.repeat(64);
+
+const BASE_TOKENS = {
+  [VALID_TOKEN_BOOTSTRAP]: { localId: 'u-boot', email: 'deltacor.properties@gmail.com', emailVerified: true },
+  [VALID_TOKEN_CLAIM_ADMIN]: { localId: 'u-claim', email: 'ceo@deltacor.es', emailVerified: true, customAttributes: JSON.stringify({ admin: true }) },
+  [VALID_TOKEN_FS_ADMIN]: { localId: 'u-fs', email: 'gestor@deltacor.es', emailVerified: true },
+  [VALID_TOKEN_FS_EMPTY_ROLE]: { localId: 'u-empty', email: 'empty@deltacor.es', emailVerified: true },
+  [VALID_TOKEN_NORMAL_USER]: { localId: 'u-norm', email: 'cliente@gmail.com', emailVerified: true },
+  [VALID_TOKEN_UNVERIFIED]: { localId: 'u-unv', email: 'deltacor.properties@gmail.com', emailVerified: false },
+  [VALID_TOKEN_DISABLED]: { localId: 'u-dis', email: 'deltacor.properties@gmail.com', emailVerified: true, disabled: true },
+};
+
+const BASE_FS_ADMINS = {
+  'gestor@deltacor.es': { fields: { role: { stringValue: 'admin' } } },
+  'empty@deltacor.es': { fields: {} }
+};
+
+test('v4.8 doGet reports version 4.8 and excludes Archivo/Suscriptores from promoSheets', () => {
+  const h = createAppsScriptHarness({ initialSheets: ['Residencial Cadmia', 'Archivo', 'Suscriptores'] });
+  const res = h.callGet();
+  assert.equal(res.ok, true);
+  assert.equal(res.version, APPS_SCRIPT_VERSION);
+  assert.equal(res.authRequired, true);
+  assert.deepEqual(res.promoSheets, ['Residencial Cadmia']);
+});
+
+test('all 10 admin-only actions reject unauthenticated, unverified, disabled, and non-admin callers', () => {
+  const h = createAppsScriptHarness({ tokenUsers: BASE_TOKENS, firestoreAdminDocs: BASE_FS_ADMINS });
+  const adminActions = [
+    'ensure_promo_sheet', 'delete_promo_sheet', 'delete', 'archive', 'restore',
+    'sync_archive', 'sync_all', 'upsert_batch', 'send_status_email', 'send_alert_email'
+  ];
+
+  for (const action of adminActions) {
+    assert.equal(h.callPost({ action }).error, 'admin_auth_required', `No token must fail for ${action}`);
+    assert.equal(h.callPost({ action, idToken: VALID_TOKEN_NORMAL_USER }).error, 'admin_auth_required', `Normal user must fail for ${action}`);
+    assert.equal(h.callPost({ action, idToken: VALID_TOKEN_UNVERIFIED }).reason, 'email_not_verified', `Unverified user must fail for ${action}`);
+    assert.equal(h.callPost({ action, idToken: VALID_TOKEN_DISABLED }).reason, 'invalid_user', `Disabled user must fail for ${action}`);
+    assert.equal(h.callPost({ action, idToken: VALID_TOKEN_FS_EMPTY_ROLE }).reason, 'not_admin', `Firestore doc without explicit role='admin' must fail for ${action}`);
+  }
+  assert.equal(h.sentEmails.length, 0);
+});
+
+test('public upsert forces canonical headers, En revisión, sanitizes formulas, blocks sheet creation, duplicates (incl. Archivo) and rate limits per email', () => {
+  const h = createAppsScriptHarness({ tokenUsers: BASE_TOKENS, firestoreAdminDocs: BASE_FS_ADMINS });
+
+  // Malformed JSON & oversized payload
+  assert.equal(h.callPost('{not-json').error, 'invalid_json');
+  assert.equal(h.callPost('x'.repeat(600000)).error, 'payload_too_large');
+  assert.equal(h.callPost({ action: 'drop_database' }).error, 'unknown_action:drop_database');
+
+  // Public upsert trying to tamper headers, archiveSheet, status=Aprobado, and inject formula + spam sheetName
+  const res1 = h.callPost({
+    action: 'upsert',
+    id: 'SOL-ABCD12',
+    sheetName: 'HojaSpamInyectada',
+    archiveSheet: 'Residencial Cadmia',
+    headers: ['HACK1', 'HACK2', 'HACK3', 'HACK4', 'HACK5', 'HACK6'],
+    row: ['SOL-ABCD12', '27/11/2026', '=CMD|calc', 'DNI: 12345678Z', 'maria@ejemplo.es', 'Aprobado', '600111222']
+  });
+  assert.equal(res1.ok, true);
+  assert.equal(res1.mode, 'public_append');
+  assert.deepEqual(res1.sheets, ['Residencial Cadmia']);
+  assert.equal(h.ss.getSheetByName('HojaSpamInyectada'), null, 'Public caller must NEVER create arbitrary sheets');
+
+  const cadmia = h.ss.getSheetByName('Residencial Cadmia');
+  assert.equal(cadmia._grid[0][0], 'ID', 'Public caller must NOT overwrite canonical headers');
+  assert.equal(cadmia._grid[1][2], "'=CMD|calc", 'Formula injection must be neutralized');
+  assert.equal(cadmia._grid[1][5], 'En revisión', 'Server MUST force En revisión (no self-approval)');
+
+  // Duplicate ID in promo sheet -> rejected
+  const dup1 = h.callPost({
+    action: 'upsert',
+    id: 'SOL-ABCD12',
+    row: ['SOL-ABCD12', '27/11/2026', 'Atacante', 'DNI: 99999999R', 'other@ejemplo.es', 'Aprobado', '600000000']
+  });
+  assert.equal(dup1.ok, false);
+  assert.equal(dup1.error, 'duplicate_solicitud');
+
+  // Archive SOL-ABCD12 as admin, then verify public caller STILL cannot re-insert SOL-ABCD12!
+  const archRes = h.callPost({
+    action: 'archive',
+    idToken: VALID_TOKEN_BOOTSTRAP,
+    id: 'SOL-ABCD12',
+    archiveRow: ['SOL-ABCD12', '27/11/2026', 'María', 'DNI: 12345678Z', 'maria@ejemplo.es', 'Rechazada']
+  });
+  assert.equal(archRes.ok, true);
+
+  const dupArch = h.callPost({
+    action: 'upsert',
+    id: 'SOL-ABCD12',
+    row: ['SOL-ABCD12', '27/11/2026', 'Reinyectado', 'DNI: 12345678Z', 'other2@ejemplo.es', 'En revisión', '600111222']
+  });
+  assert.equal(dupArch.ok, false);
+  assert.equal(dupArch.error, 'duplicate_solicitud');
+
+  // Per-email rate limit: maria@ejemplo.es already used 1 -> 2 more allowed, 4th blocked!
+  assert.equal(h.callPost({ action: 'upsert', id: 'SOL-ABCD13', row: ['SOL-ABCD13', '27/11/2026', 'María', 'DNI: 1', 'maria@ejemplo.es', 'En revisión'] }).ok, true);
+  assert.equal(h.callPost({ action: 'upsert', id: 'SOL-ABCD14', row: ['SOL-ABCD14', '27/11/2026', 'María', 'DNI: 1', 'maria@ejemplo.es', 'En revisión'] }).ok, true);
+  const rlBlocked = h.callPost({ action: 'upsert', id: 'SOL-ABCD15', row: ['SOL-ABCD15', '27/11/2026', 'María', 'DNI: 1', 'maria@ejemplo.es', 'En revisión'] });
+  assert.equal(rlBlocked.ok, false);
+  assert.equal(rlBlocked.error, 'rate_limited');
+  assert.equal(rlBlocked.reason, 'identity_window_limit');
+});
+
+test('public subscribe_alert prevents overwriting existing subscribers and fails closed on cache error', () => {
+  const h = createAppsScriptHarness();
+  const s1 = h.callPost({
+    action: 'subscribe_alert',
+    nombre: 'Laura Real',
+    email: 'laura@ejemplo.es',
+    telefono: '+34600123456'
+  });
+  assert.equal(s1.ok, true);
+  assert.equal(s1.inserted, 1);
+
+  // Anonymous attacker tries to overwrite Laura's phone/name using her email
+  const s2 = h.callPost({
+    action: 'subscribe_alert',
+    nombre: 'Atacante Sobrescritura',
+    email: 'laura@ejemplo.es',
+    telefono: '+34699999999'
+  });
+  assert.equal(s2.ok, true);
+  assert.equal(s2.alreadySubscribed, true);
+  assert.equal(s2.updated, 0);
+
+  const subSh = h.ss.getSheetByName('Suscriptores');
+  assert.equal(subSh._grid[1][2], 'Laura Real', 'Existing subscriber name must NOT be overwritten publicly');
+  assert.equal(subSh._grid[1][4], "'+34600123456", 'Existing subscriber phone must stay intact and formula-safe');
+
+  // Fail-closed when CacheService throws
+  const broken = createAppsScriptHarness({ cacheBroken: true });
+  const failClosed = broken.callPost({
+    action: 'subscribe_alert',
+    nombre: 'Test',
+    email: 'test@ejemplo.es'
+  });
+  assert.equal(failClosed.ok, false);
+  assert.equal(failClosed.error, 'rate_limited');
+});
+
+test('admin Custom Claims, protected sheets (Archivo & Suscriptores), batch caps, and email CRLF + rate guards', () => {
+  const h = createAppsScriptHarness({
+    initialSheets: ['Residencial Cadmia', 'Promo Temporal', 'Archivo', 'Suscriptores'],
+    tokenUsers: BASE_TOKENS,
+    firestoreAdminDocs: BASE_FS_ADMINS
+  });
+
+  // Custom Claims admin authorized for delete_promo_sheet, yet Archivo and Suscriptores remain protected!
+  const delSub = h.callPost({ action: 'delete_promo_sheet', idToken: VALID_TOKEN_CLAIM_ADMIN, sheetName: 'Suscriptores' });
+  assert.equal(delSub.deleted, false);
+  assert.equal(delSub.reason, 'protected_or_empty');
+
+  const delArch = h.callPost({ action: 'delete_promo_sheet', idToken: VALID_TOKEN_CLAIM_ADMIN, sheetName: 'Archivo' });
+  assert.equal(delArch.deleted, false);
+  assert.equal(delArch.reason, 'protected_or_empty');
+
+  const delReal = h.callPost({ action: 'delete_promo_sheet', idToken: VALID_TOKEN_CLAIM_ADMIN, sheetName: 'Promo Temporal' });
+  assert.equal(delReal.deleted, true);
+
+  // Firestore role='admin' authorized + batch cap enforced
+  const bigBatch = h.callPost({
+    action: 'upsert_batch',
+    idToken: VALID_TOKEN_FS_ADMIN,
+    items: Array.from({ length: 501 }, (_, i) => ({ id: `SOL-${i}`, row: [`SOL-${i}`] }))
+  });
+  assert.equal(bigBatch.ok, false);
+  assert.equal(bigBatch.error, 'batch_too_large');
+
+  // Email CRLF injection neutralization & non-HTTPS URL stripping
+  const mailRes = h.callPost({
+    action: 'send_status_email',
+    idToken: VALID_TOKEN_CLAIM_ADMIN,
+    to: 'cand@ejemplo.es',
+    status: 'Aprobado',
+    candidateName: '<script>alert(1)</script>\r\nBcc: evil@evil.com',
+    promoName: 'Cadmia\r\nCc: spy@evil.com',
+    rentgerUrl: 'javascript:alert(1)',
+    portalUrl: 'https://pablodepinto22-code.github.io/DELTACOR-PROPERTIES-S.L/#area-clientes'
+  });
+  assert.equal(mailRes.ok, true);
+  assert.equal(h.sentEmails.length, 1);
+  assert.equal(/[\r\n]/.test(h.sentEmails[0].subject), false, 'Subject must never contain CR/LF');
+  assert.equal(h.sentEmails[0].htmlBody.includes('<script>'), false, 'HTML body must escape scripts');
+  assert.equal(h.sentEmails[0].htmlBody.includes('javascript:'), false, 'Non-HTTPS CTA URL must be stripped');
+
+  // Admin hourly email cap (60/hour)
+  for (let i = 1; i < 60; i++) {
+    const okSend = h.callPost({
+      action: 'send_alert_email',
+      idToken: VALID_TOKEN_CLAIM_ADMIN,
+      to: `u${i}@ejemplo.es`,
+      message: 'Nueva promoción disponible'
+    });
+    assert.equal(okSend.ok, true);
+  }
+  const capped = h.callPost({
+    action: 'send_alert_email',
+    idToken: VALID_TOKEN_CLAIM_ADMIN,
+    to: 'u61@ejemplo.es',
+    message: 'Debe bloquearse por cuota horaria'
+  });
+  assert.equal(capped.ok, false);
+  assert.equal(capped.error, 'mail_rate_limited');
+});
+
+test('concurrency lock contention returns busy cleanly', () => {
+  const h = createAppsScriptHarness({ lockAcquired: false });
+  const res = h.callPost({ action: 'upsert', id: 'SOL-LOCK01', row: ['SOL-LOCK01'] });
+  assert.equal(res.ok, false);
+  assert.equal(res.error, 'busy');
+});

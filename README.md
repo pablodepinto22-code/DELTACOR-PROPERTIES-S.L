@@ -1,0 +1,86 @@
+# Deltacor Properties S.L. — Plataforma Web de Promociones y Gestión de Candidaturas
+
+Plataforma web empresarial de **Deltacor Properties S.L.** para la comercialización directa de promociones residenciales de obra nueva, gestión de viviendas y naves, Área de clientes (*Mis solicitudes* e *Historial*), panel de administración y sincronización con Google Sheets y avisos por correo.
+
+> **Estado del dominio definitivo:** El dominio final en OVH (por ejemplo, `deltacor.es`) **aún no está operativo**. La aplicación funciona de forma agnóstica al dominio actual (compatible con desarrollo local, GitHub Pages, Cloudflare Pages o servidor Node.js) y deja preparada la configuración para activar el dominio definitivo siguiendo [MANUAL-OVH.md](./MANUAL-OVH.md).
+
+---
+
+## Características principales
+
+- **Catálogo público:** Promociones (obra nueva, activas, usadas, próximas), viviendas y naves con filtros, galería fotográfica, planos y alzado interactivo del edificio.
+- **Candidatura única y Área de clientes:** Envío de candidaturas multi-vivienda (`#contacto`), seguimiento autenticado en `#area-clientes` (*Mis solicitudes* en curso) e `#area-clientes/historial` (solicitudes pasadas/cerradas/archivadas), manteniendo compatibilidad con `#mi-solicitud`.
+- **Panel de administración (`#admin`):** Gestión de promociones, inventario de viviendas/naves, candidaturas, archivo histórico, suscriptores a alertas, generación de códigos QR, gestión de administradores, editor de contenidos y sincronización con Google Sheets.
+- **Asistente flotante:** Calculadora de solvencia 3× y formulario de consulta directa con enlace a política de privacidad.
+- **Seguridad endurecida:** Reglas estrictas de Firestore (`firestore.rules`), Google Apps Script **v4.8** endurecido, validación binaria (*magic bytes*) en subida de imágenes y CSP estricta con hashes SHA-256 (sin `'unsafe-inline'` en `script-src`).
+
+---
+
+## Stack tecnológico
+
+| Capa | Tecnología | Uso real |
+|---|---|---|
+| Frontend | HTML5, CSS3, ES Modules nativos (`index.html` + `src/*.js`) | SPA ligera sin framework pesado ni paso de transpilación |
+| Autenticación y BBDD | Firebase Web SDK 13.4.0 (Auth + Cloud Firestore + Analytics condicionado a consentimiento) | Cuentas de usuario/admin, catálogo, candidaturas y suscriptores |
+| Sincronización y Emails admin | Google Apps Script v4.8 (`src/apps-script-template.js`) + Google Sheets | Hojas por promoción, `Archivo`, `Suscriptores` y correos automáticos HTML |
+| Formularios públicos de contacto | Web3Forms | Relé de correo para contacto, chat y avisos |
+| Servidor opcional | Node.js 22+ / Express 4 (`server.js`) | Hosting propio / VPS / OVH Node con CSP SHA-256, Brotli/Gzip, ETag y rate limiting |
+
+> **Nota sobre verificación de correo:** El registro con correo y contraseña utiliza **verificación por enlace de Firebase Auth (`sendEmailVerification`)**, no código OTP numérico.
+>
+> **Nota sobre fotografías:** Las imágenes NO utilizan actualmente Firebase Storage; se almacenan como activos estáticos (`assets/demo/*.webp`), URLs HTTPS externas o imágenes WebP/JPEG comprimidas en cliente (Data URL ≤ 260 KB) con verificación de cabecera binaria (*magic bytes*) y límites de dimensiones.
+
+---
+
+## Estructura del proyecto
+
+```text
+.
+├── index.html                  # Entrada principal de la SPA (sin manejadores HTML inline)
+├── src/
+│   ├── config.js               # Configuración centralizada y rutas (compatible con override por entorno)
+│   ├── security.js             # Escapado XSS, validación URL/DNI/email, formula injection y magic bytes
+│   ├── solicitations.js        # Ciclo de vida, estados y particionado de solicitudes
+│   ├── apps-script-template.js # Plantilla Google Apps Script v4.8 (carga diferida solo para admins)
+│   └── server-security.js      # CSP SHA-256, traversal guard, CORS y rate limiting (solo servidor)
+├── server.js                   # Servidor HTTP Express endurecido (opcional para VPS/Node/OVH)
+├── scripts/
+│   └── build-static.mjs        # Generador de dist/ por allowlist + compilación de hashes CSP en _headers
+├── firestore.rules             # Reglas de seguridad Cloud Firestore v2 (despliegue manual en Firebase)
+├── _headers                    # Plantilla de cabeceras de seguridad para hosting estático
+├── tests/                      # Suite de pruebas automatizadas (node:test)
+├── assets/demo/                # Imágenes demostrativas en formato WebP
+├── .env.example                # Plantilla de variables de entorno para server.js
+└── docs (*.md)                 # ARCHITECTURE, SECURITY, DEPLOYMENT, ENVIRONMENT, MANUAL-OVH
+```
+
+---
+
+## Comandos rápidos
+
+Requisitos: **Node.js 20+** (probado en Node.js 22).
+
+```bash
+# 1. Comprobar sintaxis de todos los módulos y servidor
+npm run lint
+
+# 2. Construir carpeta limpia dist/ para hosting estático (compila hashes CSP SHA-256)
+npm run build
+
+# 3. Ejecutar suite de pruebas unitarias y de seguridad (sin tocar Firebase ni Sheets reales)
+npm test
+
+# 4. (Opcional) Ejecutar servidor Express local tras instalar dependencias
+npm install
+npm run dev
+```
+
+---
+
+## Documentación técnica
+
+- [ARCHITECTURE.md](./ARCHITECTURE.md) — Arquitectura actual, servicios externos y hoja de ruta de modularización.
+- [SECURITY.md](./SECURITY.md) — Modelo de seguridad (Firebase, Custom Claims, Apps Script v4.8, imágenes, Express) y checklist RGPD pendiente de validación jurídica.
+- [DEPLOYMENT.md](./DEPLOYMENT.md) — Despliegue seguro en hosting estático, servidor Node.js, Firebase Firestore y Google Apps Script.
+- [ENVIRONMENT.md](./ENVIRONMENT.md) — Variables de entorno, configuración cliente y separación entre desarrollo, staging y producción.
+- [MANUAL-OVH.md](./MANUAL-OVH.md) — Guía paso a paso para publicar en el dominio definitivo de OVH (DNS, SSL, hosting, Firebase, Apps Script y checklist final).

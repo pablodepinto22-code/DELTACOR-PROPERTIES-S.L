@@ -16,7 +16,15 @@ service cloud.firestore {
       return request.auth.token.email.lower();
     }
 
-    // Correos de administrador iniciales (puedes quitar 'admin@invercor.es' si ya no lo usas)
+    // Soporta Firebase Custom Claims (admin == true o role == 'admin') sin romper el modelo actual
+    function hasAdminClaim() {
+      return isSignedIn() && (
+        request.auth.token.admin == true ||
+        request.auth.token.role == 'admin'
+      );
+    }
+
+    // Correos de administrador iniciales (revisar 'admin@invercor.es' con dirección antes de producción)
     function isBootstrapAdmin() {
       return isSignedIn() && userEmail() in [
         'deltacor.properties@gmail.com',
@@ -26,11 +34,19 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isBootstrapAdmin() || (
+      return hasAdminClaim() || isBootstrapAdmin() || (
         isSignedIn() &&
         exists(/databases/$(database)/documents/admins/$(userEmail())) &&
         get(/databases/$(database)/documents/admins/$(userEmail())).data.role == 'admin'
       );
+    }
+
+    function isValidEmailField(em) {
+      return em is string
+        && em.size() >= 5
+        && em.size() <= 180
+        && em == em.lower()
+        && em.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$');
     }
 
     function validSelItem(item) {
@@ -83,6 +99,7 @@ service cloud.firestore {
     }
 
     // Lista de administradores: un usuario verificado solo puede comprobar su propio documento
+    // y nunca puede modificar su propio rol ni enumerar la colección
     match /admins/{adminEmail} {
       allow get: if isAdmin() || (isSignedIn() && userEmail() == adminEmail.lower());
       allow list: if isAdmin();
@@ -90,14 +107,27 @@ service cloud.firestore {
     }
 
     // Solicitudes (contienen datos personales RGPD: DNI/NIE, teléfono, ingresos)
-    // - Lectura: únicamente administradores verificados o el propio candidato con correo verificado
-    // - Creación: administradores o candidatos con validación estricta (sin auto-aprobación ni campos extra)
+    // - Lectura (get): admin verificado, propietario por UID (ownerUid) o docs históricos sin ownerUid del mismo correo verificado
+    // - Consulta (list): admin verificado o queries filtradas estrictamente por ownerUid == auth.uid o email == auth.email
+    // - Creación: admin, usuario autenticado verificado (email + ownerUid obligatorios) o invitado anónimo sin ownerUid
     // - Modificación y borrado: exclusivamente administradores verificados
     match /solicitudes/{solId} {
-      allow read: if isAdmin() || (
-        isSignedIn() &&
-        resource.data.email is string &&
-        resource.data.email.lower() == userEmail()
+      allow get: if isAdmin() || (
+        isSignedIn() && (
+          ('ownerUid' in resource.data && resource.data.ownerUid == request.auth.uid) ||
+          (
+            resource.data.email is string &&
+            resource.data.email.lower() == userEmail() &&
+            (!('ownerUid' in resource.data) || resource.data.ownerUid == request.auth.uid)
+          )
+        )
+      );
+
+      allow list: if isAdmin() || (
+        isSignedIn() && (
+          resource.data.ownerUid == request.auth.uid ||
+          resource.data.email == userEmail()
+        )
       );
 
       allow create: if isAdmin() || (
@@ -109,7 +139,7 @@ service cloud.firestore {
           'id', 'fecha', 'nombre', 'tipoDoc', 'dni', 'email',
           'telefono', 'adultos', 'ninos', 'mascotas', 'ingresos',
           'aval', 'otrasOpciones', 'habitacionesDeseadas',
-          'comentario', 'selecciones', 'promoName'
+          'comentario', 'selecciones', 'promoName', 'ownerUid'
         ])
         && request.resource.data.id == solId
         && solId.matches('^SOL-[A-Z0-9]{4,20}$')
@@ -117,7 +147,19 @@ service cloud.firestore {
         && request.resource.data.nombre is string && request.resource.data.nombre.size() >= 2 && request.resource.data.nombre.size() <= 140
         && request.resource.data.tipoDoc in ['DNI', 'NIE', 'Pasaporte']
         && request.resource.data.dni is string && request.resource.data.dni.size() >= 5 && request.resource.data.dni.size() <= 20
-        && request.resource.data.email is string && request.resource.data.email.size() >= 5 && request.resource.data.email.size() <= 180
+        && isValidEmailField(request.resource.data.email)
+        && (
+          (
+            request.auth == null &&
+            !('ownerUid' in request.resource.data)
+          ) || (
+            isSignedIn() &&
+            request.resource.data.email == userEmail() &&
+            'ownerUid' in request.resource.data &&
+            request.resource.data.ownerUid is string &&
+            request.resource.data.ownerUid == request.auth.uid
+          )
+        )
         && request.resource.data.telefono is string && request.resource.data.telefono.size() >= 9 && request.resource.data.telefono.size() <= 24
         && request.resource.data.adultos is number && request.resource.data.adultos >= 1 && request.resource.data.adultos <= 10
         && (!('ninos' in request.resource.data) || (request.resource.data.ninos is number && request.resource.data.ninos >= 0 && request.resource.data.ninos <= 15))
@@ -136,7 +178,7 @@ service cloud.firestore {
 
     // Suscriptores a alertas de nuevas viviendas ("Entérate antes que nadie")
     // - Lectura, modificación y borrado: únicamente administradores verificados
-    // - Creación: pública con validación estricta de campos, longitudes y estado inicial 'Activo'
+    // - Creación: pública con validación estricta de campos, longitudes, formato email y estado inicial 'Activo'
     match /suscriptores/{subId} {
       allow read, update, delete: if isAdmin();
 
@@ -150,7 +192,7 @@ service cloud.firestore {
         && subId.matches('^SUB-[A-Z0-9]{4,20}$')
         && request.resource.data.fecha is string && request.resource.data.fecha.size() <= 40
         && request.resource.data.nombre is string && request.resource.data.nombre.size() >= 2 && request.resource.data.nombre.size() <= 140
-        && request.resource.data.email is string && request.resource.data.email.size() >= 5 && request.resource.data.email.size() <= 180
+        && isValidEmailField(request.resource.data.email)
         && (!('telefono' in request.resource.data) || (request.resource.data.telefono is string && request.resource.data.telefono.size() <= 24))
         && (!('habitaciones' in request.resource.data) || (request.resource.data.habitaciones is string && request.resource.data.habitaciones.size() <= 40))
         && (!('presupuesto' in request.resource.data) || (request.resource.data.presupuesto is string && request.resource.data.presupuesto.size() <= 40))

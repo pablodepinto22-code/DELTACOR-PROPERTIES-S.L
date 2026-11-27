@@ -4,41 +4,32 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import zlib from 'zlib';
+import {
+  PUBLIC_ROOT_FILES,
+  PUBLIC_DEMO_ASSETS,
+  PUBLIC_SRC_MODULES,
+  extractInlineScriptHashes,
+  buildCspHeader,
+  sanitizeRequestPath,
+  getValidOrigin,
+  resolveCorsOrigin,
+  createRateLimiter
+} from './src/server-security.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
 app.disable('x-powered-by');
-app.set('trust proxy', 1);
+app.set('trust proxy', Number(process.env.TRUST_PROXY ?? 1));
 
 const PORT = Number(process.env.PORT) || 3000;
-const HOST = '0.0.0.0';
+const HOST = process.env.HOST || '0.0.0.0';
+const FORCE_HTTPS = String(process.env.FORCE_HTTPS || '').toLowerCase() === 'true';
 
 const DEFAULT_PUBLIC_ORIGIN = 'https://pablodepinto22-code.github.io/DELTACOR-PROPERTIES-S.L/';
 const INDEX_PATH = path.join(__dirname, 'index.html');
 const PUBLIC_DIR = path.join(__dirname, 'public');
-
-// Explicit allowlist of public static files permitted from the repository root.
-// Using an allowlist prevents URL-encoding or path-normalization bypasses against
-// server.js, package.json, bun.lock, firestore.rules, .env, .git, etc.
-const PUBLIC_ROOT_FILES = new Set([
-  'manifest.webmanifest',
-  'robots.txt',
-  'logo-deltacor.png',
-  'logo-deltacor-icon.png',
-  'og-deltacor.jpg',
-  'og-deltacor-square.jpg',
-]);
-
-const PUBLIC_DEMO_ASSETS = new Set([
-  'fachada_residencial_cadmia.webp',
-  'salon_mirador_sur.webp',
-  'cocina_roble_norte.webp',
-  'suite_principal_obra_nueva.webp',
-  'terraza_panoramica_mostoles.webp',
-  'bano_porcelanico_gres.webp',
-]);
 
 const ALLOWED_HOSTS = new Set(
   String(process.env.ALLOWED_HOSTS || '')
@@ -47,85 +38,53 @@ const ALLOWED_HOSTS = new Set(
     .filter(Boolean)
 );
 
-const VALID_HOST_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*(?::\d{1,5})?$/i;
-const LOCAL_HOST_RE = /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(:\d+)?$/i;
+const CORS_ALLOWED_ORIGINS = new Set(
+  String(process.env.CORS_ALLOWED_ORIGINS || '')
+    .split(',')
+    .map(o => o.trim().toLowerCase())
+    .filter(Boolean)
+);
 
-// Lightweight in-memory rate limiter (no external dependency required)
-const RATE_WINDOW_MS = 60_000;
-const RATE_MAX_REQ = 240;
-const rateBuckets = new Map();
-const rateCleanupTimer = setInterval(() => {
-  const now = Date.now();
-  for (const [ip, bucket] of rateBuckets) {
-    if (now > bucket.resetAt) rateBuckets.delete(ip);
-  }
-}, RATE_WINDOW_MS);
+const RATE_WINDOW_MS = Math.max(1000, Number(process.env.RATE_LIMIT_WINDOW_MS) || 60_000);
+const RATE_MAX_REQ = Math.max(10, Number(process.env.RATE_LIMIT_MAX) || 240);
+const rateLimiter = createRateLimiter({
+  windowMs: RATE_WINDOW_MS,
+  maxRequests: RATE_MAX_REQ,
+  maxTrackedKeys: 10_000
+});
+const rateCleanupTimer = setInterval(() => rateLimiter.sweep(Date.now()), RATE_WINDOW_MS);
 rateCleanupTimer.unref?.();
 
-function getValidOrigin(req) {
-  const rawProto = String(req.get('x-forwarded-proto') || req.protocol || 'https')
+function isHttpsRequest(req) {
+  const rawProto = String(req.get('x-forwarded-proto') || req.protocol || 'http')
     .split(',')[0]
     .trim()
     .toLowerCase();
-  const proto = rawProto === 'http' || rawProto === 'https' ? rawProto : 'https';
-
-  const rawHost = String(req.get('host') || '').trim().toLowerCase();
-  const hostValid = rawHost && VALID_HOST_RE.test(rawHost);
-  const hostAllowed = !ALLOWED_HOSTS.size || ALLOWED_HOSTS.has(rawHost);
-
-  if (hostValid && hostAllowed && !LOCAL_HOST_RE.test(rawHost)) {
-    return `${proto}://${rawHost}`;
-  }
-
-  const rawEnvUrl = String(process.env.APP_URL || '').trim().replace(/\/+$/, '');
-  if (rawEnvUrl) {
-    try {
-      const parsed = new URL(rawEnvUrl);
-      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-        return parsed.origin + parsed.pathname.replace(/\/+$/, '');
-      }
-    } catch {
-      // Ignore malformed APP_URL
-    }
-  }
-  return '';
+  return Boolean(req.secure || rawProto === 'https');
 }
 
-function buildCspHeader(isHttps) {
-  const directives = [
-    "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com https://www.googletagmanager.com",
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    "font-src 'self' https://fonts.gstatic.com data:",
-    "img-src 'self' data: blob: https:",
-    "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://invencor-a1477.firebaseapp.com https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.google-analytics.com https://region1.google-analytics.com https://api.web3forms.com https://script.google.com https://script.googleusercontent.com",
-    "frame-src 'self' https://invencor-a1477.firebaseapp.com https://accounts.google.com https://www.openstreetmap.org https://www.google.com https://maps.google.com",
-    "object-src 'none'",
-    "base-uri 'self'",
-    "form-action 'self'",
-    "frame-ancestors 'self'",
-  ];
-  if (isHttps) directives.push('upgrade-insecure-requests');
-  return directives.join('; ');
-}
-
-// 1. Method restriction & rate limiting
+// 1. Method restriction, optional HTTPS redirect behind reverse proxy & bounded rate limiting
 app.use((req, res, next) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.setHeader('Allow', 'GET, HEAD');
     return res.status(405).type('text/plain').send('Method Not Allowed');
   }
 
-  const ip = req.ip || req.socket?.remoteAddress || 'unknown';
-  const now = Date.now();
-  let bucket = rateBuckets.get(ip);
-  if (!bucket || now > bucket.resetAt) {
-    bucket = { count: 0, resetAt: now + RATE_WINDOW_MS };
-    rateBuckets.set(ip, bucket);
+  if (FORCE_HTTPS && !isHttpsRequest(req)) {
+    const validOrigin = getValidOrigin(req, { allowedHosts: ALLOWED_HOSTS, appUrl: process.env.APP_URL });
+    if (validOrigin && validOrigin.startsWith('https://')) {
+      return res.redirect(301, `${validOrigin}${req.originalUrl || '/'}`);
+    }
+    const host = String(req.get('host') || '').trim().toLowerCase();
+    if (host && (!ALLOWED_HOSTS.size || ALLOWED_HOSTS.has(host))) {
+      return res.redirect(301, `https://${host}${req.originalUrl || '/'}`);
+    }
   }
-  bucket.count += 1;
-  if (bucket.count > RATE_MAX_REQ) {
-    res.setHeader('Retry-After', String(Math.ceil((bucket.resetAt - now) / 1000)));
+
+  const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+  const rl = rateLimiter.check(ip);
+  if (!rl.allowed) {
+    res.setHeader('Retry-After', String(rl.retryAfterSec));
     return res.status(429).type('text/plain').send('Too Many Requests');
   }
   next();
@@ -133,14 +92,11 @@ app.use((req, res, next) => {
 
 // 2. Security headers on all responses
 app.use((req, res, next) => {
-  const rawProto = String(req.get('x-forwarded-proto') || req.protocol || 'http')
-    .split(',')[0]
-    .trim()
-    .toLowerCase();
-  const isHttps = req.secure || rawProto === 'https';
+  const isHttps = isHttpsRequest(req);
 
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('X-XSS-Protection', '0');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
@@ -151,25 +107,13 @@ app.use((req, res, next) => {
   next();
 });
 
-// 3. Strict URL decoding & traversal guard
+// 3. Strict URL decoding & directory traversal guard
 app.use((req, res, next) => {
-  let decodedPath;
-  try {
-    decodedPath = decodeURIComponent(req.path);
-  } catch {
-    return res.status(400).type('text/plain').send('Bad Request');
+  const check = sanitizeRequestPath(req.path);
+  if (!check.ok) {
+    return res.status(check.status).type('text/plain').send(check.status === 400 ? 'Bad Request' : 'Not Found');
   }
-
-  if (
-    decodedPath.includes('\0') ||
-    decodedPath.includes('\\') ||
-    decodedPath.includes('..') ||
-    /(^|\/)\./.test(decodedPath)
-  ) {
-    return res.status(404).type('text/plain').send('Not Found');
-  }
-
-  req.decodedPath = path.posix.normalize(decodedPath);
+  req.decodedPath = check.normalized;
   next();
 });
 
@@ -188,7 +132,22 @@ app.use(
   })
 );
 
-// 5. Explicit allowlisted demo images (/assets/demo/*.webp)
+// 5. Explicit allowlisted client ES modules (/src/*.js — never exposes server-security.js)
+app.get('/src/:moduleFile', (req, res, next) => {
+  const name = req.params.moduleFile;
+  if (!PUBLIC_SRC_MODULES.has(name)) {
+    return res.status(404).type('text/plain').send('Not Found');
+  }
+  const filePath = path.join(__dirname, 'src', name);
+  if (!fs.existsSync(filePath)) return res.status(404).type('text/plain').send('Not Found');
+
+  res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  return res.sendFile(filePath);
+});
+
+// 6. Explicit allowlisted demo images (/assets/demo/*.webp)
 app.get('/assets/demo/:demoAsset', (req, res, next) => {
   const name = req.params.demoAsset;
   if (!PUBLIC_DEMO_ASSETS.has(name)) return next();
@@ -201,7 +160,7 @@ app.get('/assets/demo/:demoAsset', (req, res, next) => {
   return res.sendFile(filePath);
 });
 
-// 6. Explicit allowlisted root public images (OG images and logos)
+// 7. Explicit allowlisted root public assets (OG images, logos, manifest, robots.txt)
 app.get('/:rootAsset', (req, res, next) => {
   const name = req.params.rootAsset;
   if (!PUBLIC_ROOT_FILES.has(name)) return next();
@@ -212,13 +171,17 @@ app.get('/:rootAsset', (req, res, next) => {
   if (name.endsWith('.webmanifest')) {
     res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
   }
+  const corsOrigin = resolveCorsOrigin(req.get('origin'), CORS_ALLOWED_ORIGINS);
+  if (corsOrigin) {
+    res.setHeader('Access-Control-Allow-Origin', corsOrigin);
+    res.setHeader('Vary', 'Origin');
+  }
   res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-  res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Cache-Control', 'public, max-age=86400');
   return res.sendFile(filePath);
 });
 
-// Cached index.html loader + per-origin Brotli/Gzip/ETag cache (avoids disk reads & re-compression)
+// Cached index.html loader + per-origin Brotli/Gzip/ETag + SHA-256 CSP hashes cache
 let cachedHtml = '';
 let cachedMtimeMs = 0;
 let lastStatCheck = 0;
@@ -252,13 +215,14 @@ function getCompressedIndexPayload(activeOrigin) {
       html = head + html.slice(headEnd);
     }
   }
+  const scriptHashes = extractInlineScriptHashes(html);
   const raw = Buffer.from(html, 'utf8');
   const etag = `"${crypto.createHash('sha1').update(raw).digest('base64url')}"`;
   const br = zlib.brotliCompressSync(raw, {
     params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 }
   });
   const gzip = zlib.gzipSync(raw, { level: 6 });
-  const entry = { raw, br, gzip, etag };
+  const entry = { raw, br, gzip, etag, scriptHashes };
   if (originPayloadCache.size >= 8) {
     originPayloadCache.delete(originPayloadCache.keys().next().value);
   }
@@ -274,15 +238,12 @@ const sendIndexWithDynamicOg = (req, res) => {
   }
 
   try {
-    const activeOrigin = getValidOrigin(req);
+    const activeOrigin = getValidOrigin(req, { allowedHosts: ALLOWED_HOSTS, appUrl: process.env.APP_URL });
     const payload = getCompressedIndexPayload(activeOrigin);
-    const rawProto = String(req.get('x-forwarded-proto') || req.protocol || 'http')
-      .split(',')[0]
-      .trim()
-      .toLowerCase();
-    const isHttps = req.secure || rawProto === 'https';
+    const isHttps = isHttpsRequest(req);
 
-    res.setHeader('Content-Security-Policy', buildCspHeader(isHttps));
+    // Strict CSP using computed SHA-256 hashes of inline <script> blocks (no 'unsafe-inline' in script-src)
+    res.setHeader('Content-Security-Policy', buildCspHeader({ isHttps, scriptHashes: payload.scriptHashes }));
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Vary', 'Accept-Encoding');
@@ -311,11 +272,11 @@ app.get('/', sendIndexWithDynamicOg);
 app.get('/index.html', sendIndexWithDynamicOg);
 app.use(sendIndexWithDynamicOg);
 
-// Error handler without stack trace leakage
+// Error handler without stack trace or secret leakage
 app.use((_err, _req, res, _next) => {
   res.status(500).type('text/plain').send('Internal Server Error');
 });
 
 app.listen(PORT, HOST, () => {
-  console.log(`Server listening on http://${HOST}:${PORT}`);
+  console.log(`Server listening on http://${HOST}:${PORT} (env=${process.env.NODE_ENV || 'development'})`);
 });

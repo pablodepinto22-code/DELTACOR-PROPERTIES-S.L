@@ -56,7 +56,10 @@
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js">
-<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<link rel="modulepreload" href="./src/config.js">
+<link rel="modulepreload" href="./src/security.js">
+<link rel="modulepreload" href="./src/solicitations.js">
+<link id="gfontsLink" rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"></noscript>
 <style>
 :root{
@@ -1187,7 +1190,7 @@ footer a{color:var(--b1);text-decoration:none;font-weight:600}
   .chat-fab,.wa-fab,.ig-fab,.chat-panel,.chat-backdrop,.mob-tab{transition:none}
 }
 </style>
-<script>try{var t=localStorage.getItem('inv-theme');if(t!=='dark'&&t!=='light')t=matchMedia&&matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t);}catch(_){}</script>
+<script>try{var t=localStorage.getItem('inv-theme');if(t!=='dark'&&t!=='light')t=matchMedia&&matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t);var gf=document.getElementById('gfontsLink');if(gf){gf.rel='stylesheet';}}catch(_){}</script>
 </head>
 <body>
 <div id="toast" class="toast"></div>
@@ -1391,7 +1394,7 @@ footer a{color:var(--b1);text-decoration:none;font-weight:600}
       </label>
       <div class="chat-err" id="chatErr" role="alert" hidden></div>
       <div class="chat-foot-row">
-        <span class="chat-note">Envío directo al equipo de Deltacor Properties</span>
+        <span class="chat-note">Envío directo a Deltacor · <a href="#privacidad" style="color:var(--b1);text-decoration:underline">Política de Privacidad</a></span>
         <button class="btn sm chat-send" id="chatSend" type="submit">Enviar</button>
       </div>
     </form>
@@ -1400,7 +1403,7 @@ footer a{color:var(--b1);text-decoration:none;font-weight:600}
 
 <script type="module">
 /* ==========================================================================
-   FIREBASE 13.4.0 (App, Analytics, Auth y Cloud Firestore)
+   FIREBASE 13.4.0 + MÓDULOS PROPIOS (src/config.js, src/security.js, src/solicitations.js)
    ========================================================================== */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {
@@ -1414,16 +1417,41 @@ import {
   collection, doc, getDoc, getDocs, setDoc, deleteDoc,
   query, where, writeBatch
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
-
-const firebaseConfig = {
-  apiKey: "AIzaSyAl7NBWnMGu5sTDTs4drdh7SsfxRCozpIg",
-  authDomain: "invencor-a1477.firebaseapp.com",
-  projectId: "invencor-a1477",
-  storageBucket: "invencor-a1477.firebasestorage.app",
-  messagingSenderId: "854322995409",
-  appId: "1:854322995409:web:33a69404b0dacd741be5f0",
-  measurementId: "G-DJ189245ZM"
-};
+import {
+  FIREBASE_CONFIG as firebaseConfig,
+  BOOTSTRAP_ADMIN_HASHES,
+  DEFAULT_INTEGRATIONS,
+  resolveWeb3FormsKey,
+  getRuntimeBaseUrl,
+  SHEET_HEADERS,
+  ARCHIVE_SHEET_NAME,
+  ARCHIVE_HEADERS,
+  ALLOWED_ROUTES,
+  ROUTE_TITLES
+} from "./src/config.js";
+import {
+  sha256Hex,
+  esc,
+  isSafeHttpUrl,
+  isSafeMapUrl,
+  isSafeImageSrc,
+  sanitizeSheetCell,
+  sanitizeSheetName,
+  normalizeDocNumber,
+  isValidDniNie,
+  isFlexibleDocValid,
+  isValidPhone,
+  parseEsDateMs,
+  isClientAreaHash,
+  isAllowedImageExtension,
+  verifyImageMagicBytes,
+  validateImageDimensions
+} from "./src/security.js";
+import {
+  normSolStatus,
+  getSolOverallStatus,
+  getSolLifecycle as getSolLifecycleCore
+} from "./src/solicitations.js";
 
 const fbApp = initializeApp(firebaseConfig);
 let fbAnalytics = null;
@@ -1445,7 +1473,7 @@ const fbAuth = getAuth(fbApp);
 async function ensurePersistentAuth() {
   try { await setPersistence(fbAuth, indexedDBLocalPersistence); return; } catch (_) {}
   try { await setPersistence(fbAuth, browserLocalPersistence); return; } catch (_) {}
-  try { await setPersistence(fbAuth, browserSessionPersistence); } catch (_) {}
+  try { await setPersistence(fbAuth, browserSessionPersistence); return; } catch (_) {}
 }
 let fbDb;
 try {
@@ -1468,100 +1496,13 @@ const FIRESTORE_PROMO_IDS = new Set();
 const PENDING_REPAIR_PROMO_IDS = new Set();
 const PENDING_REPAIR_UNIT_REFS = new Set();
 
-// SHA-256 síncrono para validar hashes de administradores iniciales sin exponer correos en texto plano
-function sha256Hex(str) {
-  const bytes = new TextEncoder().encode(String(str || ''));
-  const K = [
-    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
-    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
-    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
-    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
-    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
-    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
-    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
-    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
-  ];
-  const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
-  const bitLen = bytes.length * 8;
-  const paddedLen = (((bytes.length + 9 + 63) >> 6) << 6);
-  const buf = new Uint8Array(paddedLen);
-  buf.set(bytes);
-  buf[bytes.length] = 0x80;
-  const dv = new DataView(buf.buffer);
-  dv.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false);
-  dv.setUint32(paddedLen - 4, bitLen >>> 0, false);
-  const w = new Uint32Array(64);
-  const rotr = (n, x) => (x >>> n) | (x << (32 - n));
-  for (let off = 0; off < paddedLen; off += 64) {
-    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4, false);
-    for (let i = 16; i < 64; i++) {
-      const s0 = rotr(7, w[i - 15]) ^ rotr(18, w[i - 15]) ^ (w[i - 15] >>> 3);
-      const s1 = rotr(17, w[i - 2]) ^ rotr(19, w[i - 2]) ^ (w[i - 2] >>> 10);
-      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
-    }
-    let [a, b, c, d, e, f, g, h] = H;
-    for (let i = 0; i < 64; i++) {
-      const S1 = rotr(6, e) ^ rotr(11, e) ^ rotr(25, e);
-      const ch = (e & f) ^ (~e & g);
-      const t1 = (h + S1 + ch + K[i] + w[i]) >>> 0;
-      const S0 = rotr(2, a) ^ rotr(13, a) ^ rotr(22, a);
-      const maj = (a & b) ^ (a & c) ^ (b & c);
-      const t2 = (S0 + maj) >>> 0;
-      h = g; g = f; f = e; e = (d + t1) >>> 0;
-      d = c; c = b; b = a; a = (t1 + t2) >>> 0;
-    }
-    H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
-    H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
-  }
-  return H.map(x => x.toString(16).padStart(8, '0')).join('');
-}
-
-// Hashes SHA-256 inmutables de administradores iniciales (la autorización real la imponen firestore.rules y Apps Script v4.5)
-const BOOTSTRAP_ADMIN_HASHES = Object.freeze([
-  '903e23eb94b38ba15327c7c90992115ceddf9b4b9be735ee048f6fb8f9f5190a',
-  '8f9aa0c233df946c880c56989f73f927a558a9b8c06ca8e6c1d9f6731378f06d',
-  'ff24cda2a1a75869f12542f034abb412366b658baf866be8d46a0246101fd6ce'
-]);
-
 /* ==========================================================================
-   CONFIGURACIÓN DE INTEGRACIONES (Firebase activo + Sheets / Web3Forms)
+   CONFIGURACIÓN DE INTEGRACIONES (importada desde src/config.js)
    ========================================================================== */
 const DEFAULT_CFG = {
-  baseUrl: location.href.split('#')[0].split('?')[0],
-  // Por privacidad RGPD el enlace del Google Sheet nunca se expone en el código público; solo se carga para admins desde Firestore
-  googleSheetUrl: '',
-  appsScriptUrl: 'https://script.google.com/macros/s/AKfycbyPk_Wo2xtTrDYwgb3oqMCbNrb-EjWWvwevFNEV4s87fnKYZqxH8HSgnzFn8lmp3BXW/exec',
-  web3formsKey: '1f42df2b-5bbc-47da-8453-9d42c617c9c0'
+  baseUrl: getRuntimeBaseUrl(),
+  ...DEFAULT_INTEGRATIONS
 };
-const LEGACY_WEB3FORMS_KEYS = new Set(['c05241c5-d58b-4fc9-8cb0-6dc3525388b9']);
-const resolveWeb3FormsKey = raw => {
-  const k = String(raw || '').trim();
-  return (!k || LEGACY_WEB3FORMS_KEYS.has(k)) ? DEFAULT_CFG.web3formsKey : k;
-};
-
-const SHEET_HEADERS = ['ID', 'Fecha', 'Nombre', 'Documento', 'Email', 'Estado', 'Teléfono', 'Adultos', 'Niños', 'Mascotas', 'Ingresos (€/mes)', 'Renta máx. 3x (€)', 'Aval', 'Viviendas y estados', 'Otras opciones', 'Habitaciones', 'Comentarios'];
-
-// Mitigación OWASP contra CSV / Formula Injection (=, +, -, @, TAB, CR)
-function sanitizeSheetCell(val) {
-  if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
-  const s = String(val ?? '').replace(/\u0000/g, '');
-  return /^[\s]*[=+\-@\t\r]/.test(s) ? "'" + s : s;
-}
-
-function getSolOverallStatus(s) {
-  if (!s) return 'En revisión';
-  if (s.archived) {
-    if (s.archiveReason === 'Vendido') return 'Vendido';
-    if (s.archiveReason === 'Rechazada' || s.archiveReason === 'Rechazado') return 'Rechazada';
-  }
-  const states = (s.selecciones || []).map(x => normSolStatus(x?.estado));
-  if (!states.length) return 'En revisión';
-  if (states.includes('Vendido')) return 'Vendido';
-  if (states.includes('En revisión')) return 'En revisión';
-  if (states.every(st => st === 'Aprobado')) return 'Aprobado';
-  if (states.every(st => st === 'Rechazada')) return 'Rechazada';
-  return 'En revisión';
-}
 
 function solToSheetRow(s) {
   return [
@@ -1583,17 +1524,6 @@ function solToSheetRow(s) {
     sanitizeSheetCell(s.habitacionesDeseadas || 'Indiferente'),
     sanitizeSheetCell(s.comentario || '')
   ];
-}
-
-const ARCHIVE_SHEET_NAME = 'Archivo';
-const ARCHIVE_HEADERS = [...SHEET_HEADERS, 'Promoción', 'Motivo archivo', 'Fecha archivo', 'Archivado por'];
-
-function sanitizeSheetName(name) {
-  return String(name || 'Residencial Cadmia')
-    .replace(/[:\\/?*\[\]]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 95) || 'Residencial Cadmia';
 }
 
 function getSolSheetNames(s) {
@@ -1628,12 +1558,7 @@ function getSolPromoLabel(s) {
   return names.join(' · ') || 'Residencial Cadmia';
 }
 
-function normSolStatus(st) {
-  if (st === 'Pre-aprobada' || st === 'Aprobado') return 'Aprobado';
-  if (st === 'Vendido') return 'Vendido';
-  if (st === 'No aprobada' || st === 'Rechazada') return 'Rechazada';
-  return 'En revisión';
-}
+/* normSolStatus importada desde src/solicitations.js */
 
 function getActiveSols() {
   return SOLS.filter(s => !s.archived && !s.deleted);
@@ -1787,20 +1712,20 @@ async function renderScriptVersionBanner(hostId) {
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
           <div style="flex:1;min-width:260px">
             <b style="color:var(--warn-tx);font-size:.92rem">${isEmailUpgradeOnly
-              ? `Actualización disponible de Google Apps Script (v${esc(info.version)} → nueva v4.7 · Emails + Suscriptores)`
-              : `Actualización recomendada de Google Apps Script (versión activa: v${esc(info.version)} → nueva v4.7)`}</b>
+              ? `Actualización disponible de Google Apps Script (v${esc(info.version)} → nueva v4.8 · Endurecido + Emails + Suscriptores)`
+              : `Actualización recomendada de Google Apps Script (versión activa: v${esc(info.version)} → nueva v4.8)`}</b>
             <div style="font-size:.82rem;color:var(--tx);margin-top:5px;line-height:1.5">
               ${isEmailUpgradeOnly
-                ? 'La versión <b>v4.7</b> mantiene toda la seguridad de v4.5 y añade el <b>envío automático de correos HTML corporativos</b> al candidato y la pestaña <b>Suscriptores</b> de nuevas viviendas:'
-                : 'Actualiza a <b>v4.7</b> para activar <b>autenticación segura de administrador (Firebase Token)</b>, <b>emails automáticos</b>, pestaña <b>Suscriptores</b>, creación/borrado de hojas por promoción y colores de Estado:'}
+                ? 'La versión <b>v4.8</b> refuerza la seguridad anti-abuso (cuotas por correo, Custom Claims y protección contra sobrescritura) y mantiene el <b>envío automático de correos HTML</b> y la pestaña <b>Suscriptores</b>:'
+                : 'Actualiza a <b>v4.8</b> para activar <b>autenticación segura de administrador (Firebase Token + Custom Claims)</b>, <b>cuotas anti-abuso</b>, <b>emails automáticos</b>, pestaña <b>Suscriptores</b> y colores de Estado:'}
               <ol style="margin:6px 0 0 18px;padding:0">
-                <li>Pulsa <b>Copiar Apps Script v4.7</b> y pégalo entero en <b>Extensiones → Apps Script</b> (sustituyendo el código anterior) y guarda.</li>
+                <li>Pulsa <b>Copiar Apps Script v4.8</b> y pégalo entero en <b>Extensiones → Apps Script</b> (sustituyendo el código anterior) y guarda.</li>
                 <li>En la barra superior del editor elige <code>autorizarPermisos</code> y pulsa <b>▶ Ejecutar</b> una sola vez (acepta los permisos de verificación y correo).</li>
                 <li>Pulsa <b>Implementar → Administrar implementaciones → Editar (lápiz) → Versión: Nueva versión → Implementar</b>.</li>
               </ol>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">
-              <button type="button" class="btn sm" id="${esc(hostId)}CopyBtn">${ICO('file')} Copiar Apps Script v4.7</button>
+              <button type="button" class="btn sm" id="${esc(hostId)}CopyBtn">${ICO('file')} Copiar Apps Script v4.8</button>
               <button type="button" class="btn g sm" id="${esc(hostId)}RecheckBtn">Comprobar ahora</button>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;align-items:center">
@@ -1815,11 +1740,15 @@ async function renderScriptVersionBanner(hostId) {
     const saveUrlBtn = $(`${hostId}SaveUrlBtn`);
     const urlInput = $(`${hostId}UrlInput`);
     if (copyBtn) {
-      copyBtn.onclick = () => copyTextToClipboard(
-        APPS_SCRIPT_TEMPLATE,
-        'Apps Script v4.7 copiado: pégalo en Apps Script, ejecuta «autorizarPermisos» (▶) y publica «Nueva versión»',
-        'No se pudo copiar automáticamente'
-      );
+      copyBtn.onclick = async () => {
+        const tpl = await loadAppsScriptTemplate();
+        if (!tpl) { notify('No se pudo cargar la plantilla de Apps Script'); return; }
+        copyTextToClipboard(
+          tpl,
+          'Apps Script v4.8 copiado: pégalo en Apps Script, ejecuta «autorizarPermisos» (▶) y publica «Nueva versión»',
+          'No se pudo copiar automáticamente'
+        );
+      };
     }
     if (recheckBtn) {
       recheckBtn.onclick = async () => {
@@ -1863,7 +1792,7 @@ async function renderScriptVersionBanner(hostId) {
           saveUrlBtn.textContent = 'Guardar URL';
           notify(next.invalidResponse
             ? 'URL guardada, pero Apps Script devolvió error/login. Configura Acceso: «Cualquier usuario».'
-            : `URL guardada, pero responde v${next.version || 1}. Publica una «Nueva versión» con el código v4.7.`);
+            : `URL guardada, pero responde v${next.version || 1}. Publica una «Nueva versión» con el código v4.8.`);
         }
       };
     }
@@ -2298,1260 +2227,18 @@ async function sendStatusChangeEmail(sol, { ref = '', status = '', prop = null, 
   return { ok: false, needsV46, error: errCode };
 }
 
-const APPS_SCRIPT_TEMPLATE = `// DELTACOR PROPERTIES · Google Sheets Sync, Emails & Suscriptores v4.7 (Seguro)
-// IMPORTANTE (solo 1 vez tras pegar): elige «autorizarPermisos» arriba y pulsa ▶ Ejecutar para conceder permisos de Sheets + Firebase + Correo.
-// Después pulsa Implementar → Administrar implementaciones → Editar (lápiz) → Nueva versión → Implementar.
-var SCRIPT_VERSION = 4.7;
-var SUBSCRIBERS_SHEET_NAME = 'Suscriptores';
-var FIREBASE_PROJECT_ID = 'invencor-a1477';
-var FIREBASE_API_KEY = 'AIzaSyAl7NBWnMGu5sTDTs4drdh7SsfxRCozpIg';
-// Hashes SHA-256 de administradores iniciales (también se aceptan admins activos en Firestore /admins/{email})
-var BOOTSTRAP_ADMIN_HASHES = [
-  '903e23eb94b38ba15327c7c90992115ceddf9b4b9be735ee048f6fb8f9f5190a',
-  '8f9aa0c233df946c880c56989f73f927a558a9b8c06ca8e6c1d9f6731378f06d',
-  'ff24cda2a1a75869f12542f034abb412366b658baf866be8d46a0246101fd6ce'
-];
-
-// Ejecuta esta función UNA VEZ (botón ▶ Ejecutar) para autorizar Sheets + UrlFetchApp (Firebase) + MailApp (Emails)
-function autorizarPermisos() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var quota = MailApp.getRemainingDailyQuota();
-  var ping = UrlFetchApp.fetch(
-    'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + FIREBASE_API_KEY,
-    { method: 'post', contentType: 'application/json', payload: JSON.stringify({ idToken: 'ping' }), muteHttpExceptions: true }
-  );
-  Logger.log('PERMISOS OK · Hoja: ' + ss.getName() + ' · Cuota correo hoy: ' + quota + ' · Auth HTTP: ' + ping.getResponseCode());
-  return { ok: true, sheet: ss.getName(), quota: quota, authHttp: ping.getResponseCode() };
-}
-
-function jsonOut_(obj) {
-  return ContentService.createTextOutput(JSON.stringify(obj))
-    .setMimeType(ContentService.MimeType.JSON);
-}
-
-function sha256Hex_(str) {
-  var raw = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(str || ''), Utilities.Charset.UTF_8);
-  var hex = '';
-  for (var i = 0; i < raw.length; i++) {
-    var b = (raw[i] + 256) % 256;
-    hex += (b < 16 ? '0' : '') + b.toString(16);
-  }
-  return hex;
-}
-
-function verifyAdminToken_(idToken) {
-  var token = String(idToken || '').trim();
-  if (!token || token.length < 40 || token.length > 8192) return { ok: false, reason: 'missing_token' };
-  var cache = null;
-  var cacheKey = '';
+let _cachedAppsScriptTemplate = '';
+async function loadAppsScriptTemplate() {
+  if (_cachedAppsScriptTemplate) return _cachedAppsScriptTemplate;
   try {
-    cache = CacheService.getScriptCache();
-    cacheKey = 'adm_' + sha256Hex_(token).slice(0, 32);
-    var cachedEmail = cache.get(cacheKey);
-    if (cachedEmail) return { ok: true, email: cachedEmail };
-  } catch (e) {}
-
-  try {
-    var lookupRes = UrlFetchApp.fetch(
-      'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + FIREBASE_API_KEY,
-      {
-        method: 'post',
-        contentType: 'application/json',
-        payload: JSON.stringify({ idToken: token }),
-        muteHttpExceptions: true
-      }
-    );
-    var lookupCode = lookupRes.getResponseCode();
-    if (lookupCode !== 200) return { ok: false, reason: 'lookup_' + lookupCode };
-    var body = JSON.parse(lookupRes.getContentText() || '{}');
-    var user = (body.users && body.users[0]) || null;
-    if (!user || user.disabled || !user.email) return { ok: false, reason: 'invalid_user' };
-    if (user.emailVerified !== true) return { ok: false, reason: 'email_not_verified' };
-    var email = String(user.email).trim().toLowerCase();
-    var authorized = BOOTSTRAP_ADMIN_HASHES.indexOf(sha256Hex_(email)) !== -1;
-
-    if (!authorized) {
-      var fsRes = UrlFetchApp.fetch(
-        'https://firestore.googleapis.com/v1/projects/' + FIREBASE_PROJECT_ID +
-        '/databases/(default)/documents/admins/' + encodeURIComponent(email),
-        {
-          method: 'get',
-          headers: { Authorization: 'Bearer ' + token },
-          muteHttpExceptions: true
-        }
-      );
-      if (fsRes.getResponseCode() === 200) {
-        var doc = JSON.parse(fsRes.getContentText() || '{}');
-        var roleVal = doc && doc.fields && doc.fields.role && doc.fields.role.stringValue;
-        authorized = !roleVal || String(roleVal).trim().toLowerCase() === 'admin';
-      }
-    }
-    if (!authorized) return { ok: false, reason: 'not_admin' };
-    if (cache && cacheKey) {
-      try { cache.put(cacheKey, email, 240); } catch (ce) {}
-    }
-    return { ok: true, email: email };
+    const mod = await import('./src/apps-script-template.js');
+    _cachedAppsScriptTemplate = String(mod.APPS_SCRIPT_TEMPLATE || '');
+    return _cachedAppsScriptTemplate;
   } catch (err) {
-    var msg = String(err && err.message || err).toLowerCase();
-    if (msg.indexOf('permission') !== -1 || msg.indexOf('permiso') !== -1 || msg.indexOf('authorization') !== -1 || msg.indexOf('external_request') !== -1) {
-      return { ok: false, error: 'script_permission_required', reason: 'urlfetch_permission' };
-    }
-    return { ok: false, reason: 'verify_exception' };
+    console.warn('No se pudo cargar src/apps-script-template.js:', err);
+    return '';
   }
 }
-
-function checkPublicInsertQuota_() {
-  try {
-    var cache = CacheService.getScriptCache();
-    var bucket = 'pub_ins_' + Math.floor(Date.now() / 600000);
-    var cur = Number(cache.get(bucket) || '0');
-    if (cur >= 40) return false;
-    cache.put(bucket, String(cur + 1), 660);
-    return true;
-  } catch (e) {
-    return true;
-  }
-}
-
-function sanitizeSheetName_(name) {
-  return String(name || 'Residencial Cadmia')
-    .replace(/[:\\\\/?*\\[\\]]+/g, ' ')
-    .replace(/\\s+/g, ' ')
-    .trim()
-    .slice(0, 95) || 'Residencial Cadmia';
-}
-
-function findSheetByNameInsensitive_(ss, name) {
-  if (!name) return null;
-  var exact = ss.getSheetByName(name);
-  if (exact) return exact;
-  var target = String(name).trim().toLowerCase();
-  var sheets = ss.getSheets();
-  for (var i = 0; i < sheets.length; i++) {
-    if (String(sheets[i].getName() || '').trim().toLowerCase() === target) {
-      return sheets[i];
-    }
-  }
-  return null;
-}
-
-function getPromoSheets_(ss, archiveName) {
-  var archLower = String(archiveName || 'Archivo').trim().toLowerCase();
-  var subLower = String(SUBSCRIBERS_SHEET_NAME || 'Suscriptores').trim().toLowerCase();
-  var out = [];
-  var sheets = ss.getSheets();
-  for (var i = 0; i < sheets.length; i++) {
-    var nm = String(sheets[i].getName() || '').trim().toLowerCase();
-    if (nm !== archLower && nm !== subLower) {
-      out.push(sheets[i]);
-    }
-  }
-  return out;
-}
-
-function getStatusColIndex_(headers) {
-  if (!headers || !headers.length) return 6;
-  for (var i = 0; i < headers.length; i++) {
-    if (String(headers[i] || '').trim().toLowerCase() === 'estado') return i + 1;
-  }
-  return 6;
-}
-
-function getStatusStyle_(value) {
-  var st = String(value || '').trim().toLowerCase();
-  if (st === 'en revisión' || st === 'en revision' || st === 'en estudio') {
-    return { bg: '#fef08a', fg: '#854d0e' }; // Amarillo
-  }
-  if (st === 'aprobado' || st === 'aprobada' || st === 'pre-aprobada') {
-    return { bg: '#dcfce7', fg: '#166534' }; // Verde clarito
-  }
-  if (st === 'vendido' || st === 'vendida') {
-    return { bg: '#bfdbfe', fg: '#1e40af' }; // Azul
-  }
-  if (st === 'rechazada' || st === 'rechazado' || st === 'no aprobada') {
-    return { bg: '#fecaca', fg: '#991b1b' }; // Rojo
-  }
-  return { bg: null, fg: null };
-}
-
-function styleStatusCell_(sheet, rowNum, statusCol, value) {
-  if (!sheet || rowNum < 2 || statusCol < 1) return;
-  var style = getStatusStyle_(value);
-  var cell = sheet.getRange(rowNum, statusCol);
-  cell.setBackground(style.bg);
-  cell.setFontColor(style.fg);
-  cell.setFontWeight(style.bg ? 'bold' : 'normal');
-  cell.setHorizontalAlignment('center');
-}
-
-function styleStatusColumn_(sheet, startRow, rowsData, statusCol) {
-  if (!sheet || !rowsData || !rowsData.length || statusCol < 1) return;
-  var bgs = [];
-  var fgs = [];
-  var wts = [];
-  var als = [];
-  var idx = statusCol - 1;
-  for (var i = 0; i < rowsData.length; i++) {
-    var style = getStatusStyle_(rowsData[i][idx]);
-    bgs.push([style.bg]);
-    fgs.push([style.fg]);
-    wts.push([style.bg ? 'bold' : 'normal']);
-    als.push(['center']);
-  }
-  var range = sheet.getRange(startRow, statusCol, rowsData.length, 1);
-  range.setBackgrounds(bgs);
-  range.setFontColors(fgs);
-  range.setFontWeights(wts);
-  range.setHorizontalAlignments(als);
-}
-
-function applyStatusConditionalRules_(sheet, statusCol) {
-  if (!sheet || statusCol < 1) return;
-  try {
-    var existing = sheet.getConditionalFormatRules() || [];
-    var kept = [];
-    for (var i = 0; i < existing.length; i++) {
-      var ranges = existing[i].getRanges();
-      var isManagedRule = false;
-      for (var r = 0; r < ranges.length; r++) {
-        var col = ranges[r].getColumn();
-        if (ranges[r].getNumColumns() === 1 && (col === statusCol || col === 17)) {
-          isManagedRule = true;
-          break;
-        }
-      }
-      if (!isManagedRule) kept.push(existing[i]);
-    }
-    var maxR = Math.max(sheet.getMaxRows(), 200);
-    var statusRange = sheet.getRange(2, statusCol, maxR - 1, 1);
-    var defs = [
-      { text: 'En revisión', bg: '#fef08a', fg: '#854d0e' },
-      { text: 'Aprobado', bg: '#dcfce7', fg: '#166534' },
-      { text: 'Vendido', bg: '#bfdbfe', fg: '#1e40af' },
-      { text: 'Rechazada', bg: '#fecaca', fg: '#991b1b' },
-      { text: 'Rechazado', bg: '#fecaca', fg: '#991b1b' }
-    ];
-    for (var d = 0; d < defs.length; d++) {
-      kept.push(
-        SpreadsheetApp.newConditionalFormatRule()
-          .whenTextEqualTo(defs[d].text)
-          .setBackground(defs[d].bg)
-          .setFontColor(defs[d].fg)
-          .setBold(true)
-          .setRanges([statusRange])
-          .build()
-      );
-    }
-    sheet.setConditionalFormatRules(kept);
-  } catch (e) {}
-}
-
-function ensureStatusColumnPosition_(sheet, statusCol) {
-  var lastRow = sheet.getLastRow();
-  var lc = Math.max(sheet.getLastColumn(), 1);
-  var current = sheet.getRange(1, 1, 1, lc).getDisplayValues()[0].map(function(v) {
-    return String(v || '').trim();
-  });
-  var estadoIdx = -1;
-  var telIdx = -1;
-  for (var i = 0; i < current.length; i++) {
-    var low = current[i].toLowerCase();
-    if (low === 'estado' && estadoIdx === -1) estadoIdx = i + 1;
-    if ((low === 'teléfono' || low === 'telefono') && telIdx === -1) telIdx = i + 1;
-  }
-  var targetCol = telIdx > 0 ? telIdx : statusCol;
-  if (estadoIdx === -1) {
-    if (targetCol <= sheet.getLastColumn()) {
-      sheet.insertColumnBefore(targetCol);
-    }
-    sheet.getRange(1, targetCol).setValue('Estado').setFontWeight('bold');
-    return targetCol;
-  }
-  if (estadoIdx !== statusCol) {
-    var colVals = sheet.getRange(1, estadoIdx, lastRow, 1).getValues();
-    colVals[0][0] = 'Estado';
-    if (estadoIdx > statusCol) {
-      sheet.deleteColumn(estadoIdx);
-      sheet.insertColumnBefore(statusCol);
-    } else {
-      sheet.insertColumnBefore(statusCol + 1);
-      sheet.deleteColumn(estadoIdx);
-    }
-    sheet.getRange(1, statusCol, lastRow, 1).setValues(colVals);
-    sheet.getRange(1, statusCol).setFontWeight('bold');
-    if (lastRow > 1) {
-      for (var r = 2; r <= lastRow; r++) {
-        styleStatusCell_(sheet, r, statusCol, colVals[r - 1][0]);
-      }
-      if (estadoIdx <= sheet.getLastColumn() && estadoIdx !== statusCol) {
-        sheet.getRange(2, estadoIdx, lastRow - 1, 1)
-          .setBackground(null).setFontColor(null).setFontWeight('normal').setHorizontalAlignment('left');
-      }
-    }
-    return statusCol;
-  }
-  return estadoIdx;
-}
-
-function ensureHeaders_(sheet, headers) {
-  if (!sheet || !headers || !headers.length) return;
-  var statusCol = getStatusColIndex_(headers);
-  var lastRow = sheet.getLastRow();
-  if (lastRow <= 1) {
-    sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
-    sheet.setFrozenRows(1);
-    applyStatusConditionalRules_(sheet, statusCol);
-    return;
-  }
-  ensureStatusColumnPosition_(sheet, statusCol);
-  applyStatusConditionalRules_(sheet, statusCol);
-}
-
-function ensureArchiveHeaders_(sheet, archiveHeaders) {
-  if (!sheet || !archiveHeaders || !archiveHeaders.length) return;
-  var statusCol = getStatusColIndex_(archiveHeaders);
-  var lastRow = sheet.getLastRow();
-  if (lastRow <= 1) {
-    sheet.getRange(1, 1, 1, archiveHeaders.length).setValues([archiveHeaders]).setFontWeight('bold');
-    sheet.setFrozenRows(1);
-    applyStatusConditionalRules_(sheet, statusCol);
-    return;
-  }
-  ensureStatusColumnPosition_(sheet, statusCol);
-  var lc = Math.max(sheet.getLastColumn(), 1);
-  var current = sheet.getRange(1, 1, 1, lc).getDisplayValues()[0].map(function(v) {
-    return String(v || '').trim();
-  });
-  var hasPromo = current.some(function(h) {
-    var low = h.toLowerCase();
-    return low === 'promoción' || low === 'promocion';
-  });
-  if (!hasPromo) {
-    var motivoIdx = -1;
-    for (var j = 0; j < current.length; j++) {
-      if (current[j].toLowerCase().indexOf('motivo') === 0) {
-        motivoIdx = j + 1;
-        break;
-      }
-    }
-    if (motivoIdx > 1) {
-      sheet.insertColumnBefore(motivoIdx);
-      sheet.getRange(1, motivoIdx).setValue('Promoción').setFontWeight('bold');
-    } else {
-      sheet.getRange(1, archiveHeaders.indexOf('Promoción') + 1).setValue('Promoción').setFontWeight('bold');
-    }
-  }
-  applyStatusConditionalRules_(sheet, statusCol);
-}
-
-function applyDefaultHeaderStyle_(sheet, headersLen) {
-  if (!sheet || headersLen < 1) return;
-  try {
-    var hdr = sheet.getRange(1, 1, 1, headersLen);
-    hdr.setFontWeight('bold');
-    hdr.setHorizontalAlignment('center');
-    hdr.setVerticalAlignment('middle');
-    hdr.setBackground('#f0fdf4');
-    hdr.setFontColor('#1e293b');
-  } catch (e) {}
-}
-
-function clonePromoSheetStyle_(ss, targetSheet, headersLen, archiveName) {
-  if (!ss || !targetSheet || headersLen < 1) return;
-  var template = null;
-  var promoSheets = getPromoSheets_(ss, archiveName || 'Archivo');
-  for (var i = 0; i < promoSheets.length; i++) {
-    if (promoSheets[i].getSheetId() !== targetSheet.getSheetId() && promoSheets[i].getLastRow() >= 1) {
-      template = promoSheets[i];
-      break;
-    }
-  }
-  if (template) {
-    try {
-      var copyCols = Math.min(headersLen, Math.max(template.getLastColumn(), 1));
-      template.getRange(1, 1, 1, copyCols).copyTo(
-        targetSheet.getRange(1, 1, 1, copyCols),
-        SpreadsheetApp.CopyPasteType.PASTE_FORMAT,
-        false
-      );
-      var rowH = template.getRowHeight(1);
-      if (rowH && rowH > 0) targetSheet.setRowHeight(1, rowH);
-      for (var c = 1; c <= copyCols; c++) {
-        var w = template.getColumnWidth(c);
-        if (w && w > 0) targetSheet.setColumnWidth(c, w);
-      }
-      return;
-    } catch (e) {}
-  }
-  applyDefaultHeaderStyle_(targetSheet, headersLen);
-}
-
-function ensureHeaderFilter_(sheet, headersLen) {
-  if (!sheet || headersLen < 1) return;
-  try {
-    var targetRows = Math.max(sheet.getLastRow(), 1);
-    var existing = sheet.getFilter();
-    if (existing) {
-      var rng = existing.getRange();
-      if (rng.getLastRow() >= targetRows && rng.getNumColumns() >= headersLen) return;
-      var hasCriteria = false;
-      var startC = rng.getColumn();
-      var endC = rng.getLastColumn();
-      for (var c = startC; c <= endC; c++) {
-        if (existing.getColumnFilterCriteria(c)) {
-          hasCriteria = true;
-          break;
-        }
-      }
-      if (hasCriteria) return;
-      existing.remove();
-    }
-    sheet.getRange(1, 1, targetRows, headersLen).createFilter();
-  } catch (e) {}
-}
-
-function getOrCreateSheet_(ss, name, headers, isArchive, archiveName) {
-  var cleanName = sanitizeSheetName_(name);
-  var s = findSheetByNameInsensitive_(ss, cleanName);
-  var created = false;
-  if (!s) {
-    if (!isArchive) {
-      var arch = findSheetByNameInsensitive_(ss, archiveName || 'Archivo');
-      if (arch) {
-        s = ss.insertSheet(cleanName, Math.max(arch.getIndex() - 1, 0));
-      } else {
-        s = ss.insertSheet(cleanName);
-      }
-    } else {
-      s = ss.insertSheet(cleanName);
-    }
-    created = true;
-  }
-  if (headers && headers.length) {
-    if (isArchive) {
-      ensureArchiveHeaders_(s, headers);
-    } else {
-      ensureHeaders_(s, headers);
-      if (created) {
-        clonePromoSheetStyle_(ss, s, headers.length, archiveName || 'Archivo');
-      }
-      ensureHeaderFilter_(s, headers.length);
-    }
-  }
-  return s;
-}
-
-function sanitizeCellValue_(val) {
-  if (val === null || val === undefined) return '';
-  if (typeof val === 'number' || typeof val === 'boolean') return val;
-  var s = String(val).replace(/\\u0000/g, '');
-  if (/^[\\s]*[=+\\-@\\t\\r]/.test(s)) return "'" + s;
-  return s;
-}
-
-function normalizeRow_(row, len) {
-  var out = [];
-  var src = row || [];
-  for (var i = 0; i < len; i++) {
-    out.push(i < src.length && src[i] !== null && src[i] !== undefined ? sanitizeCellValue_(src[i]) : '');
-  }
-  return out;
-}
-
-function findRowsById_(sheet, id) {
-  if (!sheet) return [];
-  var lastRow = sheet.getLastRow();
-  var target = String(id || '').trim().toLowerCase();
-  if (lastRow <= 1 || !target) return [];
-  var vals = sheet.getRange(2, 1, lastRow - 1, 1).getDisplayValues();
-  var rows = [];
-  for (var i = 0; i < vals.length; i++) {
-    if (String(vals[i][0] || '').trim().toLowerCase() === target) {
-      rows.push(i + 2);
-    }
-  }
-  return rows;
-}
-
-function deleteRowsById_(sheet, id) {
-  if (!sheet || !id) return 0;
-  var rows = findRowsById_(sheet, id);
-  if (!rows.length) return 0;
-  var frozen = sheet.getFrozenRows();
-  for (var i = rows.length - 1; i >= 0; i--) {
-    var r = rows[i];
-    try {
-      if (sheet.getMaxRows() - frozen <= 1) {
-        sheet.insertRowAfter(sheet.getMaxRows());
-      }
-      sheet.deleteRow(r);
-    } catch (delErr) {
-      var cols = Math.max(sheet.getLastColumn(), 1);
-      sheet.getRange(r, 1, 1, cols).clearContent().setBackground(null).setFontColor(null);
-    }
-  }
-  return rows.length;
-}
-
-function deleteIdFromAllPromoSheets_(ss, archiveName, id) {
-  var promoSheets = getPromoSheets_(ss, archiveName);
-  var total = 0;
-  var removedFrom = [];
-  for (var i = 0; i < promoSheets.length; i++) {
-    var count = deleteRowsById_(promoSheets[i], id);
-    if (count > 0) {
-      total += count;
-      removedFrom.push(promoSheets[i].getName());
-    }
-  }
-  return { total: total, sheets: removedFrom };
-}
-
-function upsertRow_(sheet, id, row, changedCols, headersLen, statusCol) {
-  var rows = findRowsById_(sheet, id);
-  if (rows.length > 0) {
-    var targetRow = rows[0];
-    if (changedCols && typeof changedCols === 'object') {
-      var cols = Object.keys(changedCols);
-      for (var c = 0; c < cols.length; c++) {
-        var colNum = Number(cols[c]);
-        if (colNum >= 1 && colNum <= headersLen) {
-          var safeVal = sanitizeCellValue_(changedCols[cols[c]]);
-          sheet.getRange(targetRow, colNum).setValue(safeVal);
-          if (colNum === statusCol) {
-            styleStatusCell_(sheet, targetRow, statusCol, safeVal);
-          }
-        }
-      }
-      if (statusCol && row && row.length >= statusCol && changedCols[String(statusCol)] === undefined) {
-        var safeStVal = sanitizeCellValue_(row[statusCol - 1]);
-        sheet.getRange(targetRow, statusCol).setValue(safeStVal);
-        styleStatusCell_(sheet, targetRow, statusCol, safeStVal);
-      }
-    } else if (row && row.length) {
-      var cleanRow = normalizeRow_(row, headersLen);
-      sheet.getRange(targetRow, 1, 1, headersLen).setValues([cleanRow]);
-      if (statusCol) styleStatusCell_(sheet, targetRow, statusCol, cleanRow[statusCol - 1]);
-    }
-    return { updated: 1, inserted: 0, rowNum: targetRow };
-  }
-  if (row && row.length) {
-    var insertRow = normalizeRow_(row, headersLen);
-    var newRowNum = sheet.getLastRow() + 1;
-    sheet.getRange(newRowNum, 1, 1, headersLen).setValues([insertRow]);
-    if (statusCol) styleStatusCell_(sheet, newRowNum, statusCol, insertRow[statusCol - 1]);
-    return { updated: 0, inserted: 1, rowNum: newRowNum };
-  }
-  return { updated: 0, inserted: 0, rowNum: 0 };
-}
-
-function resolveTargetSheetNames_(ss, data, archiveName) {
-  var out = [];
-  var rawList = (data.sheetNames && data.sheetNames.length)
-    ? data.sheetNames
-    : (data.sheetName ? [data.sheetName] : []);
-  for (var i = 0; i < rawList.length; i++) {
-    var clean = sanitizeSheetName_(rawList[i]);
-    if (clean && clean.toLowerCase() !== String(archiveName || 'Archivo').trim().toLowerCase()) {
-      if (out.indexOf(clean) === -1) out.push(clean);
-    }
-  }
-  if (!out.length) {
-    var promoSheets = getPromoSheets_(ss, archiveName);
-    out.push(promoSheets.length ? promoSheets[0].getName() : 'Residencial Cadmia');
-  }
-  return out;
-}
-
-function escHtml_(str) {
-  return String(str || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-function isSafeHttpsUrl_(u) {
-  var s = String(u || '').trim();
-  return /^https:\\/\\/[^\\s"'<>]+$/i.test(s) && s.length <= 500;
-}
-
-function getRemainingMailQuota_() {
-  try {
-    if (typeof MailApp === 'undefined' || !MailApp.getRemainingDailyQuota) return -1;
-    return Number(MailApp.getRemainingDailyQuota());
-  } catch (e) {
-    return -1;
-  }
-}
-
-function sendStatusEmail_(data) {
-  var to = String(data.to || '').trim().toLowerCase();
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(to) || to.length > 180) {
-    return { ok: false, version: SCRIPT_VERSION, action: 'send_status_email', error: 'invalid_email' };
-  }
-  var rawSt = String(data.status || 'En revisión').trim();
-  var st = (rawSt === 'Aprobado' || rawSt === 'Vendido' || rawSt === 'Rechazada' || rawSt === 'En revisión') ? rawSt : 'En revisión';
-  var name = String(data.candidateName || 'Solicitante').trim().slice(0, 120);
-  var solId = String(data.solId || '').trim().slice(0, 40);
-  var unitRef = String(data.unitRef || '').trim().slice(0, 120);
-  var unitInfo = String(data.unitInfo || '').trim().slice(0, 140);
-  var promoName = String(data.promoName || 'Deltacor Properties').trim().slice(0, 120);
-  var rentgerUrl = isSafeHttpsUrl_(data.rentgerUrl) ? String(data.rentgerUrl).trim() : '';
-  var portalUrl = isSafeHttpsUrl_(data.portalUrl) ? String(data.portalUrl).trim() : '';
-  var replyTo = String(data.replyTo || '').trim().toLowerCase();
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(replyTo) || replyTo.length > 180) replyTo = '';
-
-  var badgeBg = '#fef3c7', badgeTx = '#92400e', accent = '#f59e0b';
-  var subject = 'Deltacor Properties · Tu solicitud ' + (solId ? solId + ' ' : '') + 'está En revisión';
-  var headline = 'Tu solicitud está en revisión';
-  var intro = 'Nuestro equipo de gestión patrimonial está estudiando tu candidatura' + (unitRef ? ' para ' + unitRef : '') + '. Te avisaremos por correo en cuanto haya novedades.';
-  var ctaLabel = '';
-  var ctaUrl = '';
-
-  if (st === 'Aprobado') {
-    badgeBg = '#dcfce7'; badgeTx = '#166534'; accent = '#6da625';
-    subject = '¡Enhorabuena! Solicitud pre-aprobada · ' + (unitRef || promoName) + ' (Deltacor Properties)';
-    headline = '¡Tu candidatura ha sido pre-aprobada!';
-    intro = rentgerUrl
-      ? 'Tu perfil cumple los requisitos para ' + (unitRef || 'la vivienda solicitada') + '. El siguiente paso es subir tu documentación de forma segura en Rentger usando el botón de abajo.'
-      : 'Tu perfil ha sido pre-aprobado para ' + (unitRef || 'la vivienda solicitada') + '. En breve nuestro equipo se pondrá en contacto contigo con los pasos para formalizar la documentación.';
-    if (rentgerUrl) {
-      ctaLabel = 'Subir documentación en Rentger →';
-      ctaUrl = rentgerUrl;
-    }
-  } else if (st === 'Vendido') {
-    badgeBg = '#dcfce7'; badgeTx = '#166534'; accent = '#6da625';
-    subject = 'Operación cerrada · ' + (unitRef || promoName) + ' (Deltacor Properties)';
-    headline = 'Operación formalizada';
-    intro = 'Te confirmamos que tu solicitud' + (unitRef ? ' para ' + unitRef : '') + ' figura ya como cerrada en nuestro sistema. ¡Gracias por confiar en Deltacor Properties!';
-  } else if (st === 'Rechazada') {
-    badgeBg = '#fee2e2'; badgeTx = '#991b1b'; accent = '#64748b';
-    subject = 'Actualización de tu solicitud · ' + (solId || promoName) + ' (Deltacor Properties)';
-    headline = 'Actualización sobre tu candidatura';
-    intro = 'Gracias por tu interés en ' + promoName + '. En esta ocasión la candidatura' + (unitRef ? ' (' + unitRef + ')' : '') + ' no ha podido ser seleccionada para esta unidad. Puedes consultar otras viviendas disponibles en nuestra web cuando desees.';
-  }
-
-  var safeName = escHtml_(name);
-  var safeSolId = escHtml_(solId);
-  var safePromo = escHtml_(promoName);
-  var safeUnit = escHtml_(unitRef);
-  var safeInfo = escHtml_(unitInfo);
-  var safeSt = escHtml_(st);
-  var safeHeadline = escHtml_(headline);
-  var safeIntro = escHtml_(intro);
-
-  var rowsHtml = '';
-  if (safeSolId) rowsHtml += '<tr><td style="padding:8px 0;color:#5c6876;font-size:13px;border-bottom:1px solid #e6ebf0">Referencia solicitud</td><td style="padding:8px 0;color:#1e293b;font-size:13px;font-weight:700;text-align:right;border-bottom:1px solid #e6ebf0">' + safeSolId + '</td></tr>';
-  rowsHtml += '<tr><td style="padding:8px 0;color:#5c6876;font-size:13px;border-bottom:1px solid #e6ebf0">Promoción</td><td style="padding:8px 0;color:#1e293b;font-size:13px;font-weight:700;text-align:right;border-bottom:1px solid #e6ebf0">' + safePromo + '</td></tr>';
-  if (safeUnit) rowsHtml += '<tr><td style="padding:8px 0;color:#5c6876;font-size:13px;border-bottom:1px solid #e6ebf0">Vivienda</td><td style="padding:8px 0;color:#1e293b;font-size:13px;font-weight:700;text-align:right;border-bottom:1px solid #e6ebf0">' + safeUnit + (safeInfo ? ' · ' + safeInfo : '') + '</td></tr>';
-  rowsHtml += '<tr><td style="padding:8px 0;color:#5c6876;font-size:13px">Estado actual</td><td style="padding:8px 0;text-align:right"><span style="display:inline-block;padding:4px 10px;border-radius:4px;font-size:12px;font-weight:700;background:' + badgeBg + ';color:' + badgeTx + '">' + safeSt + '</span></td></tr>';
-
-  var btnsHtml = '';
-  if (ctaUrl && ctaLabel) {
-    btnsHtml += '<a href="' + escHtml_(ctaUrl) + '" style="display:inline-block;background:#6da625;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 20px;border-radius:6px;margin:0 8px 10px 0">' + escHtml_(ctaLabel) + '</a>';
-  }
-  if (portalUrl) {
-    btnsHtml += '<a href="' + escHtml_(portalUrl) + '" style="display:inline-block;background:#2b3844;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 20px;border-radius:6px;margin:0 0 10px 0">Ver estado en Área de clientes</a>';
-  }
-
-  var htmlBody = ''
-    + '<div style="margin:0;padding:24px 12px;background:#f4f6f9;font-family:Helvetica,Arial,sans-serif;color:#1e293b">'
-    + '<div style="max-width:580px;margin:0 auto;background:#ffffff;border-radius:8px;overflow:hidden;border:1px solid #e2e8f0">'
-    + '<div style="background:#2b3844;padding:20px 24px;border-bottom:4px solid ' + accent + '">'
-    + '<div style="color:#ffffff;font-size:18px;font-weight:800;letter-spacing:.02em">DELTACOR <span style="color:#8cd136">PROPERTIES</span></div>'
-    + '<div style="color:#cbd5e1;font-size:12px;margin-top:3px">Gestión directa de alquiler · Obra nueva</div>'
-    + '</div>'
-    + '<div style="padding:24px">'
-    + '<p style="margin:0 0 12px;font-size:15px">Hola <b>' + safeName + '</b>,</p>'
-    + '<h2 style="margin:0 0 10px;font-size:19px;color:#2b3844">' + safeHeadline + '</h2>'
-    + '<p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#475569">' + safeIntro + '</p>'
-    + '<table style="width:100%;border-collapse:collapse;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;margin-bottom:20px"><tbody><tr><td style="padding:12px 16px"><table style="width:100%;border-collapse:collapse">' + rowsHtml + '</table></td></tr></tbody></table>'
-    + (btnsHtml ? '<div style="margin:18px 0 8px">' + btnsHtml + '</div>' : '')
-    + '<p style="margin:18px 0 0;font-size:12px;line-height:1.5;color:#64748b">Puedes consultar en cualquier momento el seguimiento actualizado desde tu <b>Área de clientes</b>.' + (replyTo ? ' Si tienes alguna duda, responde directamente a este correo (' + escHtml_(replyTo) + ').' : '') + '</p>'
-    + '</div>'
-    + '<div style="background:#f8fafc;padding:14px 24px;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b">Deltacor Properties S.L. · Mensaje automático de seguimiento de candidatura.</div>'
-    + '</div></div>';
-
-  var textBody = 'Hola ' + name + ',\\n\\n'
-    + headline + '\\n'
-    + intro + '\\n\\n'
-    + (solId ? 'Referencia: ' + solId + '\\n' : '')
-    + 'Promoción: ' + promoName + '\\n'
-    + (unitRef ? 'Vivienda: ' + unitRef + (unitInfo ? ' (' + unitInfo + ')' : '') + '\\n' : '')
-    + 'Estado actual: ' + st + '\\n\\n'
-    + (ctaUrl ? ctaLabel + ': ' + ctaUrl + '\\n' : '')
-    + (portalUrl ? 'Ver estado en directo: ' + portalUrl + '\\n' : '')
-    + '\\nDeltacor Properties S.L.';
-
-  try {
-    var quotaBefore = getRemainingMailQuota_();
-    if (quotaBefore === 0) {
-      return { ok: false, version: SCRIPT_VERSION, action: 'send_status_email', error: 'mail_quota_exceeded', remainingQuota: 0 };
-    }
-    var mailOpts = {
-      to: to,
-      subject: subject,
-      body: textBody,
-      htmlBody: htmlBody,
-      name: 'Deltacor Properties'
-    };
-    if (replyTo) mailOpts.replyTo = replyTo;
-    MailApp.sendEmail(mailOpts);
-    var quotaAfter = getRemainingMailQuota_();
-    return { ok: true, version: SCRIPT_VERSION, action: 'send_status_email', sent: true, to: to, status: st, remainingQuota: quotaAfter };
-  } catch (err) {
-    var msg = String(err && err.message || err);
-    var lower = msg.toLowerCase();
-    var errCode = (lower.indexOf('permission') !== -1 || lower.indexOf('authorization') !== -1 || lower.indexOf('permiso') !== -1)
-      ? 'mail_permission_required'
-      : (lower.indexOf('limit') !== -1 || lower.indexOf('quota') !== -1 ? 'mail_quota_exceeded' : msg);
-    return { ok: false, version: SCRIPT_VERSION, action: 'send_status_email', error: errCode };
-  }
-}
-
-function subscribeAlert_(ss, data) {
-  if (!checkPublicInsertQuota_()) {
-    return { ok: false, version: SCRIPT_VERSION, action: 'subscribe_alert', error: 'rate_limited' };
-  }
-  var email = String(data.email || '').trim().toLowerCase();
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(email) || email.length > 180) {
-    return { ok: false, version: SCRIPT_VERSION, action: 'subscribe_alert', error: 'invalid_email' };
-  }
-  var nombre = String(data.nombre || '').trim().slice(0, 140);
-  if (nombre.length < 2) {
-    return { ok: false, version: SCRIPT_VERSION, action: 'subscribe_alert', error: 'invalid_name' };
-  }
-  var id = String(data.id || '').trim();
-  if (!/^SUB-[A-Z0-9]{4,20}$/.test(id)) {
-    id = 'SUB-' + Utilities.getUuid().replace(/-/g, '').slice(0, 10).toUpperCase();
-  }
-  var fecha = String(data.fecha || '').trim().slice(0, 40) || Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Europe/Madrid', 'dd/MM/yyyy HH:mm');
-  var telefono = String(data.telefono || '').trim().slice(0, 24);
-  var habitaciones = String(data.habitaciones || 'Cualquiera').trim().slice(0, 40);
-  var presupuesto = String(data.presupuesto || 'Sin límite').trim().slice(0, 40);
-  var origen = String(data.origen || 'Web').trim().slice(0, 60);
-  var estado = 'Activo';
-
-  var subHeaders = ['ID', 'Fecha', 'Nombre', 'Email', 'Teléfono', 'Habitaciones', 'Presupuesto', 'Origen', 'Estado'];
-  var sh = findSheetByNameInsensitive_(ss, SUBSCRIBERS_SHEET_NAME);
-  if (!sh) {
-    sh = ss.insertSheet(SUBSCRIBERS_SHEET_NAME);
-    ensureHeaders_(sh, subHeaders);
-    sh.getRange(1, 1, 1, subHeaders.length).setBackground('#3c4d5b').setFontColor('#ffffff').setFontWeight('bold');
-  } else {
-    ensureHeaders_(sh, subHeaders);
-  }
-  var rowVals = [
-    sanitizeCellValue_(id),
-    sanitizeCellValue_(fecha),
-    sanitizeCellValue_(nombre),
-    sanitizeCellValue_(email),
-    sanitizeCellValue_(telefono),
-    sanitizeCellValue_(habitaciones),
-    sanitizeCellValue_(presupuesto),
-    sanitizeCellValue_(origen),
-    estado
-  ];
-  var lastRow = sh.getLastRow();
-  var foundRow = 0;
-  if (lastRow > 1) {
-    var existingEmails = sh.getRange(2, 4, lastRow - 1, 1).getDisplayValues();
-    for (var i = 0; i < existingEmails.length; i++) {
-      if (String(existingEmails[i][0] || '').trim().toLowerCase() === email) {
-        foundRow = i + 2;
-        break;
-      }
-    }
-  }
-  if (foundRow) {
-    sh.getRange(foundRow, 1, 1, subHeaders.length).setValues([rowVals]);
-  } else {
-    sh.getRange(lastRow + 1, 1, 1, subHeaders.length).setValues([rowVals]);
-  }
-  ensureHeaderFilter_(sh, subHeaders.length);
-  SpreadsheetApp.flush();
-  return { ok: true, version: SCRIPT_VERSION, action: 'subscribe_alert', sheet: sh.getName(), updated: foundRow ? 1 : 0, inserted: foundRow ? 0 : 1 };
-}
-
-function sendAlertEmail_(data) {
-  var to = String(data.to || '').trim().toLowerCase();
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(to) || to.length > 180) {
-    return { ok: false, version: SCRIPT_VERSION, action: 'send_alert_email', error: 'invalid_email' };
-  }
-  var nombre = String(data.nombre || '').trim().slice(0, 120) || 'Hola';
-  var subject = String(data.subject || 'Nuevas viviendas disponibles · Deltacor Properties').trim().slice(0, 160);
-  var message = String(data.message || '').trim().slice(0, 2000);
-  if (!message) {
-    return { ok: false, version: SCRIPT_VERSION, action: 'send_alert_email', error: 'empty_message' };
-  }
-  var ctaLabel = String(data.ctaLabel || 'Ver viviendas disponibles').trim().slice(0, 60);
-  var rawCtaUrl = String(data.ctaUrl || data.portalUrl || '').trim();
-  var ctaUrl = isSafeHttpsUrl_(rawCtaUrl) ? rawCtaUrl : '';
-  var replyTo = String(data.replyTo || '').trim();
-  if (replyTo && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(replyTo)) replyTo = '';
-
-  var safeMsgHtml = escHtml_(message).replace(/\\r?\\n/g, '<br>');
-  var htmlBody =
-    '<!DOCTYPE html><html lang="es"><body style="margin:0;padding:0;background:#f4f5f3;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;color:#2b3844;">' +
-    '<div style="max-width:600px;margin:24px auto;background:#ffffff;border:1px solid #dce4d8;border-radius:10px;overflow:hidden;">' +
-      '<div style="background:#3c4d5b;padding:22px 26px;color:#ffffff;border-bottom:4px solid #84bd38;">' +
-        '<div style="font-size:11px;letter-spacing:1.4px;text-transform:uppercase;opacity:0.85;font-weight:700;">DELTACOR PROPERTIES · AVISO PRIORITARIO</div>' +
-        '<div style="font-size:20px;font-weight:700;margin-top:6px;">' + escHtml_(subject) + '</div>' +
-      '</div>' +
-      '<div style="padding:26px;">' +
-        '<p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Hola <b>' + escHtml_(nombre) + '</b>,</p>' +
-        '<div style="margin:0 0 18px;font-size:14px;line-height:1.65;color:#3c4d5b;">' + safeMsgHtml + '</div>' +
-        (ctaUrl
-          ? '<div style="margin:22px 0;text-align:center;"><a href="' + escHtml_(ctaUrl) + '" style="display:inline-block;background:#6da625;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:13px 26px;border-radius:6px;">' + escHtml_(ctaLabel) + '</a></div>'
-          : '') +
-      '</div>' +
-      '<div style="padding:16px 26px;background:#f7f9f5;border-top:1px solid #dce4d8;font-size:12px;color:#64748b;line-height:1.5;">' +
-        '<b>Deltacor Properties S.L.</b> · Alquiler directo sin intermediarios.<br>' +
-        'Recibes este aviso porque te suscribiste a alertas de nuevas viviendas. Responde a este correo si deseas darte de baja.' +
-      '</div>' +
-    '</div></body></html>';
-
-  var textBody = 'Hola ' + nombre + ',\\n\\n' + message + (ctaUrl ? '\\n\\n' + ctaLabel + ': ' + ctaUrl : '') + '\\n\\nDeltacor Properties S.L.';
-  try {
-    var quotaBefore = getRemainingMailQuota_();
-    if (quotaBefore === 0) {
-      return { ok: false, version: SCRIPT_VERSION, action: 'send_alert_email', error: 'mail_quota_exceeded', remainingQuota: 0 };
-    }
-    var mailOpts = { to: to, subject: subject, body: textBody, htmlBody: htmlBody, name: 'Deltacor Properties' };
-    if (replyTo) mailOpts.replyTo = replyTo;
-    MailApp.sendEmail(mailOpts);
-    return { ok: true, version: SCRIPT_VERSION, action: 'send_alert_email', sent: true, to: to, remainingQuota: getRemainingMailQuota_() };
-  } catch (err) {
-    var msg = String(err && err.message || err);
-    var lower = msg.toLowerCase();
-    var errCode = (lower.indexOf('permission') !== -1 || lower.indexOf('authorization') !== -1 || lower.indexOf('permiso') !== -1)
-      ? 'mail_permission_required'
-      : (lower.indexOf('limit') !== -1 || lower.indexOf('quota') !== -1 ? 'mail_quota_exceeded' : msg);
-    return { ok: false, version: SCRIPT_VERSION, action: 'send_alert_email', error: errCode };
-  }
-}
-
-function doGet() {
-  try {
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
-    var promoSheets = getPromoSheets_(ss, 'Archivo').map(function(s) { return s.getName(); });
-    var archSheet = findSheetByNameInsensitive_(ss, 'Archivo');
-    var subSheet = findSheetByNameInsensitive_(ss, SUBSCRIBERS_SHEET_NAME);
-    var remQuota = getRemainingMailQuota_();
-    return jsonOut_({
-      ok: true,
-      version: SCRIPT_VERSION,
-      revision: '4.7',
-      authRequired: true,
-      emailEnabled: true,
-      subscribersEnabled: true,
-      remainingEmailQuota: remQuota,
-      mainSheet: promoSheets[0] || '',
-      promoSheets: promoSheets,
-      archiveSheet: archSheet ? archSheet.getName() : '',
-      subscribersSheet: subSheet ? subSheet.getName() : '',
-      status: 'DELTACOR Sheets sync, Emails & Suscriptores v4.7 seguro activo'
-    });
-  } catch (err) {
-    return jsonOut_({ ok: false, version: SCRIPT_VERSION, error: String(err && err.message || err) });
-  }
-}
-
-function doPost(e) {
-  var lock = LockService.getScriptLock();
-  if (!lock.tryLock(15000)) {
-    return jsonOut_({ ok: false, version: SCRIPT_VERSION, error: 'busy' });
-  }
-  try {
-    var raw = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
-    var data = JSON.parse(raw);
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
-    var archiveName = data.archiveSheet || 'Archivo';
-    var headers = data.headers || ['ID','Fecha','Nombre','Documento','Email','Estado','Teléfono','Adultos','Niños','Mascotas','Ingresos (€/mes)','Renta máx. 3x (€)','Aval','Viviendas y estados','Otras opciones','Habitaciones','Comentarios'];
-    var archiveHeaders = data.archiveHeaders || headers.concat(['Promoción', 'Motivo archivo', 'Fecha archivo', 'Archivado por']);
-    var statusCol = getStatusColIndex_(headers);
-    var archStatusCol = getStatusColIndex_(archiveHeaders);
-    var action = String(data.action || 'upsert');
-
-    // Todas las operaciones de gestión y envío de correo requieren token de administrador verificado en Firebase
-    var adminOnlyActions = {
-      ensure_promo_sheet: true,
-      delete_promo_sheet: true,
-      'delete': true,
-      archive: true,
-      restore: true,
-      sync_archive: true,
-      sync_all: true,
-      upsert_batch: true,
-      send_status_email: true,
-      send_alert_email: true
-    };
-    var auth = verifyAdminToken_(data.idToken);
-    if (adminOnlyActions[action] && !auth.ok) {
-      return jsonOut_({ ok: false, version: SCRIPT_VERSION, action: action, error: auth.error || 'admin_auth_required', reason: auth.reason || '' });
-    }
-
-    // 00. Envío automático de email HTML corporativo al candidato (solo admin verificado)
-    if (action === 'send_status_email') {
-      return jsonOut_(sendStatusEmail_(data));
-    }
-
-    // 00b. Envío de aviso de nueva vivienda/promoción a suscriptores (solo admin verificado)
-    if (action === 'send_alert_email') {
-      return jsonOut_(sendAlertEmail_(data));
-    }
-
-    // 00c. Alta pública protegida en la pestaña Suscriptores ("Entérate antes que nadie")
-    if (action === 'subscribe_alert') {
-      return jsonOut_(subscribeAlert_(ss, data));
-    }
-
-    // 0. Crear o renombrar hoja de promoción inmediatamente desde la web (clona estilo/filtros y la coloca antes de Archivo)
-    if (action === 'ensure_promo_sheet') {
-      var targetName = resolveTargetSheetNames_(ss, data, archiveName)[0];
-      var oldName = data.oldSheetName ? sanitizeSheetName_(data.oldSheetName) : '';
-      var renamed = false;
-      var created = false;
-      var archLower = String(archiveName || 'Archivo').trim().toLowerCase();
-      var shPromo = findSheetByNameInsensitive_(ss, targetName);
-      if (!shPromo && oldName && oldName.toLowerCase() !== targetName.toLowerCase() && oldName.toLowerCase() !== archLower) {
-        var oldSheet = findSheetByNameInsensitive_(ss, oldName);
-        if (oldSheet) {
-          oldSheet.setName(targetName);
-          shPromo = oldSheet;
-          renamed = true;
-        }
-      }
-      if (!shPromo) {
-        shPromo = getOrCreateSheet_(ss, targetName, headers, false, archiveName);
-        created = true;
-      } else {
-        ensureHeaders_(shPromo, headers);
-        ensureHeaderFilter_(shPromo, headers.length);
-      }
-      SpreadsheetApp.flush();
-      return jsonOut_({
-        ok: true,
-        version: SCRIPT_VERSION,
-        action: 'ensure_promo_sheet',
-        sheetName: shPromo.getName(),
-        created: created,
-        renamed: renamed,
-        promoSheets: getPromoSheets_(ss, archiveName).map(function(x) { return x.getName(); })
-      });
-    }
-
-    // 0b. Eliminar hoja de promoción del Excel cuando se borra una promoción desde la web
-    if (action === 'delete_promo_sheet') {
-      var delPromoName = data.sheetName ? sanitizeSheetName_(data.sheetName) : '';
-      var archLowerDel = String(archiveName || 'Archivo').trim().toLowerCase();
-      if (!delPromoName || delPromoName.toLowerCase() === archLowerDel) {
-        return jsonOut_({
-          ok: true,
-          version: SCRIPT_VERSION,
-          action: 'delete_promo_sheet',
-          sheetName: delPromoName,
-          deleted: false,
-          reason: 'protected_or_empty',
-          promoSheets: getPromoSheets_(ss, archiveName).map(function(x) { return x.getName(); })
-        });
-      }
-      var shToDelete = findSheetByNameInsensitive_(ss, delPromoName);
-      if (!shToDelete) {
-        return jsonOut_({
-          ok: true,
-          version: SCRIPT_VERSION,
-          action: 'delete_promo_sheet',
-          sheetName: delPromoName,
-          deleted: false,
-          notFound: true,
-          promoSheets: getPromoSheets_(ss, archiveName).map(function(x) { return x.getName(); })
-        });
-      }
-      if (ss.getSheets().length <= 1) {
-        return jsonOut_({
-          ok: true,
-          version: SCRIPT_VERSION,
-          action: 'delete_promo_sheet',
-          sheetName: shToDelete.getName(),
-          deleted: false,
-          reason: 'last_sheet',
-          promoSheets: getPromoSheets_(ss, archiveName).map(function(x) { return x.getName(); })
-        });
-      }
-      var removedSheetName = shToDelete.getName();
-      ss.deleteSheet(shToDelete);
-      SpreadsheetApp.flush();
-      return jsonOut_({
-        ok: true,
-        version: SCRIPT_VERSION,
-        action: 'delete_promo_sheet',
-        sheetName: removedSheetName,
-        deleted: true,
-        promoSheets: getPromoSheets_(ss, archiveName).map(function(x) { return x.getName(); })
-      });
-    }
-
-    // 1. Eliminar candidatura de Archivo o de todas las hojas de promociones
-    if (action === 'delete') {
-      var deleted = 0;
-      var sheetList = [];
-      if (data.sheetName) {
-        var delSheet = findSheetByNameInsensitive_(ss, data.sheetName);
-        deleted = deleteRowsById_(delSheet, data.id);
-        if (delSheet) sheetList.push(delSheet.getName());
-      } else {
-        var delAll = deleteIdFromAllPromoSheets_(ss, archiveName, data.id);
-        deleted = delAll.total;
-        sheetList = delAll.sheets;
-      }
-      SpreadsheetApp.flush();
-      return jsonOut_({
-        ok: true,
-        version: SCRIPT_VERSION,
-        action: 'delete',
-        sheets: sheetList,
-        deleted: deleted
-      });
-    }
-
-    // 2. Mover a hoja "Archivo" (elimina de su promoción y añade a Archivo con Estado en color + Promoción)
-    if (action === 'archive') {
-      var delRes = deleteIdFromAllPromoSheets_(ss, archiveName, data.id);
-      var archSheet = getOrCreateSheet_(ss, archiveName, archiveHeaders, true, archiveName);
-      var archRow = (data.archiveRow || []).slice();
-      var promoColIdx = archiveHeaders.indexOf('Promoción');
-      if (promoColIdx === -1) promoColIdx = headers.length;
-      if (!archRow[promoColIdx]) {
-        archRow[promoColIdx] = data.promoName || (delRes.sheets.length ? delRes.sheets.join(' · ') : '');
-      }
-      var archRes = upsertRow_(archSheet, data.id || archRow[0], archRow, null, archiveHeaders.length, archStatusCol);
-      SpreadsheetApp.flush();
-      return jsonOut_({
-        ok: true,
-        version: SCRIPT_VERSION,
-        action: 'archive',
-        removedFrom: delRes.sheets,
-        removed: delRes.total,
-        archiveSheet: archSheet.getName(),
-        updated: archRes.updated,
-        inserted: archRes.inserted
-      });
-    }
-
-    // 3. Restaurar desde "Archivo" a la hoja de su promoción (con Estado en amarillo)
-    if (action === 'restore') {
-      var archSheet2 = findSheetByNameInsensitive_(ss, archiveName);
-      var removedArch = deleteRowsById_(archSheet2, data.id);
-      var restTargets = resolveTargetSheetNames_(ss, data, archiveName);
-      var restUpd = 0, restIns = 0;
-      for (var rt = 0; rt < restTargets.length; rt++) {
-        var shRest = getOrCreateSheet_(ss, restTargets[rt], headers, false, archiveName);
-        var rOut = upsertRow_(shRest, data.id || (data.row && data.row[0]), data.row || [], null, headers.length, statusCol);
-        ensureHeaderFilter_(shRest, headers.length);
-        restUpd += rOut.updated;
-        restIns += rOut.inserted;
-      }
-      SpreadsheetApp.flush();
-      return jsonOut_({
-        ok: true,
-        version: SCRIPT_VERSION,
-        action: 'restore',
-        sheets: restTargets,
-        removedFromArchive: removedArch,
-        updated: restUpd,
-        inserted: restIns
-      });
-    }
-
-    // 4. Sincronizar hoja "Archivo" completa en un solo bloque (Estado en col F con colores + Promoción)
-    if (action === 'sync_archive') {
-      var archSheet3 = getOrCreateSheet_(ss, archiveName, archiveHeaders, true, archiveName);
-      var archRows = (data.rows || []).map(function(r) { return normalizeRow_(r, archiveHeaders.length); });
-      var archMatrix = [archiveHeaders].concat(archRows);
-      var prevArchLast = archSheet3.getLastRow();
-      var clearColsA = Math.max(archSheet3.getLastColumn(), archiveHeaders.length);
-      archSheet3.getRange(1, 1, archMatrix.length, archiveHeaders.length).setValues(archMatrix);
-      archSheet3.getRange(1, 1, 1, archiveHeaders.length).setFontWeight('bold');
-      archSheet3.setFrozenRows(1);
-      if (archRows.length) {
-        archSheet3.getRange(2, 1, archRows.length, clearColsA)
-          .setBackground(null).setFontColor(null).setFontWeight('normal');
-        styleStatusColumn_(archSheet3, 2, archRows, archStatusCol);
-      }
-      if (prevArchLast > archMatrix.length) {
-        archSheet3.getRange(archMatrix.length + 1, 1, prevArchLast - archMatrix.length, clearColsA)
-          .clearContent().setBackground(null).setFontColor(null);
-      }
-      applyStatusConditionalRules_(archSheet3, archStatusCol);
-      SpreadsheetApp.flush();
-      return jsonOut_({ ok: true, version: SCRIPT_VERSION, action: 'sync_archive', archiveSheet: archSheet3.getName(), rows: archRows.length });
-    }
-
-    // 5. Reconstrucción completa de todas las hojas por promoción (Estado en col F con colores)
-    if (action === 'sync_all') {
-      var sheetGroups = (data.sheets && data.sheets.length)
-        ? data.sheets
-        : [{ name: resolveTargetSheetNames_(ss, data, archiveName)[0], rows: data.rows || [] }];
-      var syncedNames = [];
-      var totalRows = 0;
-      for (var sg = 0; sg < sheetGroups.length; sg++) {
-        var grp = sheetGroups[sg];
-        var sh = getOrCreateSheet_(ss, grp.name, headers, false, archiveName);
-        var grpRows = (grp.rows || []).map(function(r) { return normalizeRow_(r, headers.length); });
-        var matrix = [headers].concat(grpRows);
-        var prevLastRow = sh.getLastRow();
-        var clearColsP = Math.max(sh.getLastColumn(), headers.length);
-        sh.getRange(1, 1, matrix.length, headers.length).setValues(matrix);
-        sh.getRange(1, 1, 1, headers.length).setFontWeight('bold');
-        sh.setFrozenRows(1);
-        if (grpRows.length) {
-          sh.getRange(2, 1, grpRows.length, clearColsP)
-            .setBackground(null).setFontColor(null).setFontWeight('normal');
-          styleStatusColumn_(sh, 2, grpRows, statusCol);
-        }
-        if (prevLastRow > matrix.length) {
-          sh.getRange(matrix.length + 1, 1, prevLastRow - matrix.length, clearColsP)
-            .clearContent().setBackground(null).setFontColor(null);
-        }
-        applyStatusConditionalRules_(sh, statusCol);
-        ensureHeaderFilter_(sh, headers.length);
-        syncedNames.push(sh.getName());
-        totalRows += grpRows.length;
-      }
-      SpreadsheetApp.flush();
-      return jsonOut_({ ok: true, version: SCRIPT_VERSION, action: 'sync_all', promoSheets: syncedNames, rows: totalRows });
-    }
-
-    // 6. Sincronización incremental por lote agrupada por hoja de promoción
-    if (action === 'upsert_batch') {
-      var items = data.items || [];
-      var grouped = {};
-      for (var j = 0; j < items.length; j++) {
-        var it = items[j];
-        if (!it || !it.row || !it.row.length) continue;
-        var tNames = resolveTargetSheetNames_(ss, it, archiveName);
-        for (var tn = 0; tn < tNames.length; tn++) {
-          var sKey = tNames[tn];
-          if (!grouped[sKey]) grouped[sKey] = [];
-          grouped[sKey].push(it);
-        }
-      }
-      var updatedCount = 0;
-      var insertedCount = 0;
-      var groupKeys = Object.keys(grouped);
-      for (var gk = 0; gk < groupKeys.length; gk++) {
-        var sheetName = groupKeys[gk];
-        var sheet = getOrCreateSheet_(ss, sheetName, headers, false, archiveName);
-        var lastRow = sheet.getLastRow();
-        var idMap = {};
-        if (lastRow > 1) {
-          var existingIds = sheet.getRange(2, 1, lastRow - 1, 1).getDisplayValues();
-          for (var i = 0; i < existingIds.length; i++) {
-            var key = String(existingIds[i][0] || '').trim().toLowerCase();
-            if (key) idMap[key] = i + 2;
-          }
-        }
-        var toInsert = [];
-        var list = grouped[sheetName];
-        for (var k = 0; k < list.length; k++) {
-          var item = list[k];
-          var itemId = String(item.id || item.row[0] || '').trim().toLowerCase();
-          var cleanItemRow = normalizeRow_(item.row, headers.length);
-          var rowNum = idMap[itemId];
-          if (rowNum) {
-            sheet.getRange(rowNum, 1, 1, headers.length).setValues([cleanItemRow]);
-            styleStatusCell_(sheet, rowNum, statusCol, cleanItemRow[statusCol - 1]);
-            updatedCount++;
-          } else {
-            toInsert.push(cleanItemRow);
-          }
-        }
-        if (toInsert.length) {
-          var insertStart = sheet.getLastRow() + 1;
-          sheet.getRange(insertStart, 1, toInsert.length, headers.length).setValues(toInsert);
-          styleStatusColumn_(sheet, insertStart, toInsert, statusCol);
-          insertedCount += toInsert.length;
-        }
-        ensureHeaderFilter_(sheet, headers.length);
-      }
-      SpreadsheetApp.flush();
-      return jsonOut_({ ok: true, version: SCRIPT_VERSION, action: 'upsert_batch', sheets: groupKeys, updated: updatedCount, inserted: insertedCount });
-    }
-
-    // 7. Inserción pública protegida o actualización de administrador sobre una candidatura
-    if (action !== 'upsert') {
-      return jsonOut_({ ok: false, version: SCRIPT_VERSION, error: 'unknown_action:' + action });
-    }
-    var row = Array.isArray(data.row) ? data.row.slice() : [];
-    var id = String(data.id || row[0] || '').trim();
-    if (!auth.ok) {
-      // Modo público anónimo: solo añadir candidatura nueva válida (nunca modificar/sobrescribir ni crear hojas arbitrarias)
-      if (!checkPublicInsertQuota_()) {
-        return jsonOut_({ ok: false, version: SCRIPT_VERSION, error: 'rate_limited' });
-      }
-      if (!/^SOL-[A-Z0-9]{4,20}$/.test(id) || row.length < 6 || row.length > 25) {
-        return jsonOut_({ ok: false, version: SCRIPT_VERSION, error: 'invalid_payload' });
-      }
-      var existingPromoSheets = getPromoSheets_(ss, archiveName);
-      if (!existingPromoSheets.length) {
-        return jsonOut_({ ok: false, version: SCRIPT_VERSION, error: 'no_promo_sheets' });
-      }
-      // Evita que un usuario anónimo sobrescriba una candidatura existente
-      for (var ep = 0; ep < existingPromoSheets.length; ep++) {
-        if (findRowsById_(existingPromoSheets[ep], id).length > 0) {
-          return jsonOut_({ ok: false, version: SCRIPT_VERSION, action: 'upsert', error: auth.error || 'admin_auth_required', reason: auth.reason || '' });
-        }
-      }
-      // Solo escribe en hojas de promoción YA EXISTENTES (nunca permite crear hojas spam)
-      var reqNames = resolveTargetSheetNames_(ss, data, archiveName);
-      var pubSheets = [];
-      for (var rn = 0; rn < reqNames.length; rn++) {
-        var foundSh = findSheetByNameInsensitive_(ss, reqNames[rn]);
-        if (foundSh && foundSh.getName().toLowerCase() !== String(archiveName || 'Archivo').trim().toLowerCase()) {
-          if (pubSheets.indexOf(foundSh) === -1) pubSheets.push(foundSh);
-        }
-      }
-      if (!pubSheets.length) pubSheets.push(existingPromoSheets[0]);
-      // Fuerza Estado = 'En revisión' en servidor para impedir auto-aprobación
-      var safePubRow = normalizeRow_(row, headers.length);
-      safePubRow[0] = sanitizeCellValue_(id);
-      if (statusCol >= 1 && statusCol <= headers.length) {
-        safePubRow[statusCol - 1] = 'En revisión';
-      }
-      var pubInsertedNames = [];
-      for (var ps = 0; ps < pubSheets.length; ps++) {
-        var targetPubSh = pubSheets[ps];
-        ensureHeaders_(targetPubSh, headers);
-        var newPubRowNum = targetPubSh.getLastRow() + 1;
-        targetPubSh.getRange(newPubRowNum, 1, 1, headers.length).setValues([safePubRow]);
-        if (statusCol) styleStatusCell_(targetPubSh, newPubRowNum, statusCol, 'En revisión');
-        ensureHeaderFilter_(targetPubSh, headers.length);
-        pubInsertedNames.push(targetPubSh.getName());
-      }
-      SpreadsheetApp.flush();
-      return jsonOut_({ ok: true, version: SCRIPT_VERSION, action: 'upsert', mode: 'public_append', sheets: pubInsertedNames, updated: 0, inserted: pubInsertedNames.length });
-    }
-
-    var targets = resolveTargetSheetNames_(ss, data, archiveName);
-    var upd = 0, ins = 0;
-    for (var t = 0; t < targets.length; t++) {
-      var targetSheet = getOrCreateSheet_(ss, targets[t], headers, false, archiveName);
-      var resUpsert = upsertRow_(targetSheet, id, row, data.changedCols, headers.length, statusCol);
-      ensureHeaderFilter_(targetSheet, headers.length);
-      upd += resUpsert.updated;
-      ins += resUpsert.inserted;
-    }
-    SpreadsheetApp.flush();
-    return jsonOut_({ ok: true, version: SCRIPT_VERSION, action: 'upsert', sheets: targets, updated: upd, inserted: ins });
-  } catch (err) {
-    return jsonOut_({ ok: false, version: SCRIPT_VERSION, error: String(err && err.message || err) });
-  } finally {
-    lock.releaseLock();
-  }
-}`;
 const GOOGLE_ICON = `<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>`;
 const safeGetJson = (storage, key, fallback) => {
   try {
@@ -3567,34 +2254,7 @@ const safeSetItem = (storage, key, value) => {
   try { storage.setItem(key, value); } catch {}
 };
 
-const isSafeHttpUrl = (raw, allowedHosts = null) => {
-  const s = String(raw || '').trim();
-  if (!s || /[\s"'<>]/.test(s)) return false;
-  try {
-    const u = new URL(s);
-    if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
-    if (Array.isArray(allowedHosts) && allowedHosts.length) {
-      const host = u.hostname.toLowerCase();
-      return allowedHosts.some(h => host === h || host.endsWith('.' + h));
-    }
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-const isSafeMapUrl = raw => {
-  const s = String(raw || '').trim();
-  if (!s) return false;
-  try {
-    const u = new URL(s);
-    if (u.protocol !== 'https:') return false;
-    const host = u.hostname.toLowerCase();
-    return host === 'www.openstreetmap.org' || host === 'openstreetmap.org' || host === 'www.google.com' || host === 'maps.google.com';
-  } catch {
-    return false;
-  }
-};
+/* isSafeHttpUrl, isSafeMapUrl, isValidPhone y esc importadas desde src/security.js */
 
 const safeDecodeParam = val => {
   try { return decodeURIComponent(String(val || '')); } catch { return String(val || ''); }
@@ -3619,11 +2279,6 @@ const checkRateLimit = (key, cooldownMs = 15000) => {
   }
   RATE_LIMIT_MAP.set(key, now);
   return { ok: true, allowed: true, waitSec: 0 };
-};
-
-const isValidPhone = raw => {
-  const digits = String(raw || '').replace(/[\s().-]/g, '');
-  return /^\+?\d{9,15}$/.test(digits);
 };
 
 const getCfg = () => {
@@ -3677,7 +2332,6 @@ const saveCfg = (c) => {
 
 /* Helpers */
 const $ = id => document.getElementById(id);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const eur = n => Number(n || 0).toLocaleString('es-ES') + ' €';
 const notify = m => { const t = $('toast'); if (!t) return; t.textContent = m; t.classList.add('on'); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('on'), 3200); };
 const safeShowModal = (dlg = $('dlg')) => {
@@ -3934,9 +2588,21 @@ async function fetchRoleFromFirestore(email) {
   }
 }
 
-async function resolveUserRoleFast(email, isVerified = true) {
+async function hasAdminCustomClaimClient(fbUser) {
+  if (!fbUser || typeof fbUser.getIdTokenResult !== 'function') return false;
+  try {
+    const tokenRes = await fbUser.getIdTokenResult();
+    const claims = tokenRes?.claims || {};
+    return claims.admin === true || String(claims.role || '').trim().toLowerCase() === 'admin';
+  } catch (_) {
+    return false;
+  }
+}
+
+async function resolveUserRoleFast(email, isVerified = true, fbUser = null) {
   const em = String(email || '').trim().toLowerCase();
   if (!em || isVerified !== true) return 'candidate';
+  if (await hasAdminCustomClaimClient(fbUser || fbAuth.currentUser)) return 'admin';
   if (isConfiguredAdminEmail(em)) return 'admin';
   const remotePromise = fetchRoleFromFirestore(em);
   const resolved = await Promise.race([
@@ -3956,10 +2622,7 @@ async function resolveUserRoleFast(email, isVerified = true) {
   return isConfiguredAdminEmail(em) ? 'admin' : 'candidate';
 }
 
-const isClientAreaHash = h => {
-  const s = String(h || '').replace(/^#/, '');
-  return s === 'area-clientes' || s.startsWith('area-clientes/') || s === 'mi-solicitud' || s.startsWith('mi-solicitud/');
-};
+/* isClientAreaHash importada desde src/security.js */
 
 function triggerBackgroundSync() {
   if (!CURRENT_USER || CURRENT_USER.emailVerified !== true) return;
@@ -4004,7 +2667,7 @@ async function loginUser(email, pass) {
     const cred = await signInWithEmailAndPassword(fbAuth, em, pass);
     const userEmail = cred.user.email.toLowerCase();
     const emailVerified = cred.user.emailVerified === true;
-    const role = emailVerified ? await resolveUserRoleFast(userEmail, true) : 'candidate';
+    const role = emailVerified ? await resolveUserRoleFast(userEmail, true, cred.user) : 'candidate';
     const u = { uid: cred.user.uid, email: userEmail, name: cred.user.displayName || userEmail.split('@')[0], role, emailVerified, isFirebase: true };
     AUTH_INITIALIZED = true;
     setSession(u);
@@ -4017,6 +2680,8 @@ async function loginUser(email, pass) {
       'auth/user-not-found': 'Correo o contraseña incorrectos.',
       'auth/wrong-password': 'Correo o contraseña incorrectos.',
       'auth/invalid-email': 'Introduce un correo electrónico válido.',
+      'auth/user-disabled': 'Esta cuenta está deshabilitada. Contacta con Deltacor Properties.',
+      'auth/network-request-failed': 'Sin conexión con el servidor de autenticación. Comprueba tu red e inténtalo de nuevo.',
       'auth/too-many-requests': 'Demasiados intentos. Espera unos minutos y vuelve a intentarlo.',
       'auth/operation-not-allowed': 'El acceso con correo y contraseña no está habilitado.'
     };
@@ -4041,7 +2706,7 @@ async function registerWithEmail(name, email, pass) {
     if (!emailVerified && typeof sendEmailVerification === 'function') {
       try { await sendEmailVerification(cred.user); } catch (_) {}
     }
-    const role = emailVerified ? await resolveUserRoleFast(em, true) : 'candidate';
+    const role = emailVerified ? await resolveUserRoleFast(em, true, cred.user) : 'candidate';
     const u = { uid: cred.user.uid, email: em, name: cleanName || em.split('@')[0], role, emailVerified, isFirebase: true };
     AUTH_INITIALIZED = true;
     setSession(u);
@@ -4052,6 +2717,7 @@ async function registerWithEmail(name, email, pass) {
       'auth/email-already-in-use': 'Ese correo ya está registrado. Inicia sesión o recupera tu contraseña.',
       'auth/weak-password': 'La contraseña debe tener al menos 8 caracteres.',
       'auth/invalid-email': 'Introduce un correo electrónico válido.',
+      'auth/network-request-failed': 'Sin conexión de red. Comprueba tu conexión e inténtalo de nuevo.',
       'auth/too-many-requests': 'Demasiados intentos. Espera unos minutos.',
       'auth/operation-not-allowed': 'El registro con correo no está habilitado.'
     };
@@ -4084,7 +2750,7 @@ async function refreshVerificationStatus() {
     const verified = fbUser.emailVerified === true;
     if (!verified) return { ok: true, verified: false };
     const em = (fbUser.email || '').toLowerCase();
-    const role = await resolveUserRoleFast(em, true);
+    const role = await resolveUserRoleFast(em, true, fbUser);
     setSession({ uid: fbUser.uid, email: em, name: fbUser.displayName || em.split('@')[0], role, emailVerified: true, isFirebase: true });
     if (role === 'admin') refreshAllPropertyViews();
     triggerBackgroundSync();
@@ -4120,7 +2786,7 @@ async function signInWithGoogle(onSuccess) {
     const res = await signInWithPopup(fbAuth, provider);
     const em = (res.user.email || '').toLowerCase();
     const emailVerified = res.user.emailVerified === true;
-    const role = emailVerified ? await resolveUserRoleFast(em, true) : 'candidate';
+    const role = emailVerified ? await resolveUserRoleFast(em, true, res.user) : 'candidate';
     const user = { uid: res.user.uid, email: em, name: res.user.displayName || em.split('@')[0], role, emailVerified, isFirebase: true };
     AUTH_INITIALIZED = true;
     setSession(user);
@@ -4128,8 +2794,12 @@ async function signInWithGoogle(onSuccess) {
     if (emailVerified) triggerBackgroundSync();
     if (onSuccess) onSuccess(user);
   } catch (err) {
-    if (err.code === 'auth/popup-closed-by-user') return;
-    if (err.code === 'auth/operation-not-allowed' || err.code === 'auth/unauthorized-domain') {
+    if (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request') return;
+    if (err.code === 'auth/popup-blocked') {
+      notify('Tu navegador bloqueó la ventana de Google. Permite ventanas emergentes o entra con correo y contraseña.');
+    } else if (err.code === 'auth/network-request-failed') {
+      notify('Sin conexión de red al conectar con Google. Revisa tu conexión e inténtalo de nuevo.');
+    } else if (err.code === 'auth/operation-not-allowed' || err.code === 'auth/unauthorized-domain') {
       notify('Activa Google en Firebase Auth y autoriza este dominio (' + (location.hostname || 'localhost') + ').');
     } else {
       notify('No se pudo completar el acceso con Google. Inténtalo de nuevo.');
@@ -4178,30 +2848,36 @@ function seedViviendas() {
   return list;
 }
 
-function isSafeImageSrc(src) {
-  const s = String(src || '').trim();
-  if (!s || /[\s"'<>]/.test(s)) return false;
-  if (/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(s)) return true;
-  if (/^\.\/[a-zA-Z0-9._/-]+\.(png|jpe?g|webp)$/i.test(s) && !s.includes('..')) return true;
-  return isSafeHttpUrl(s);
-}
+/* isSafeImageSrc importada desde src/security.js */
 
-function compressImageFile(file, maxWidth = 1200, quality = 0.78) {
+async function compressImageFile(file, maxWidth = 1200, quality = 0.78) {
+  if (!file || !/^image\/(jpeg|jpg|png|webp)$/i.test(String(file.type || ''))) {
+    throw new Error('Selecciona una imagen JPG, PNG o WebP válida');
+  }
+  if (!isAllowedImageExtension(file.name)) {
+    throw new Error('Extensión de archivo no permitida (usa .jpg, .jpeg, .png o .webp)');
+  }
+  if (file.size <= 0 || file.size > 15 * 1024 * 1024) {
+    throw new Error('La imagen debe ocupar entre 1 byte y 15 MB');
+  }
+  if (typeof file.slice === 'function') {
+    const headerBuf = await file.slice(0, 16).arrayBuffer();
+    const detectedMime = verifyImageMagicBytes(headerBuf);
+    if (!detectedMime) {
+      throw new Error('El contenido binario del archivo no corresponde a una imagen JPG, PNG o WebP auténtica');
+    }
+  }
   return new Promise((resolve, reject) => {
-    if (!file || !/^image\/(jpeg|jpg|png|webp)$/i.test(String(file.type || ''))) {
-      reject(new Error('Selecciona una imagen JPG, PNG o WebP válida'));
-      return;
-    }
-    if (file.size > 15 * 1024 * 1024) {
-      reject(new Error('La imagen supera el máximo permitido de 15 MB'));
-      return;
-    }
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('No se pudo leer la imagen'));
     reader.onload = () => {
       const img = new Image();
       img.onerror = () => reject(new Error('Formato de imagen no compatible'));
       img.onload = () => {
+        if (!validateImageDimensions(img.width, img.height)) {
+          reject(new Error('Las dimensiones de la imagen exceden el límite seguro permitido'));
+          return;
+        }
         const scale = img.width > maxWidth ? (maxWidth / img.width) : 1;
         const w = Math.max(1, Math.round(img.width * scale));
         const h = Math.max(1, Math.round(img.height * scale));
@@ -5193,10 +3869,28 @@ async function syncProtectedData() {
         });
       }
     } else {
-      const q = query(collection(fbDb, 'solicitudes'), where('email', '==', CURRENT_USER.email.toLowerCase()));
-      const sSnap = await getDocs(q);
-      FB_DB_ONLINE = true;
-      SOLS = sSnap.docs.map(d => d.data()).filter(s => s && !s.deleted);
+      const curEm = CURRENT_USER.email.toLowerCase();
+      const curUid = String(CURRENT_USER.uid || '').trim();
+      const queries = [getDocs(query(collection(fbDb, 'solicitudes'), where('email', '==', curEm)))];
+      if (curUid) {
+        queries.push(getDocs(query(collection(fbDb, 'solicitudes'), where('ownerUid', '==', curUid))));
+      }
+      const settled = await Promise.allSettled(queries);
+      const mergedById = new Map();
+      let anyOk = false;
+      for (const res of settled) {
+        if (res.status === 'fulfilled' && res.value?.docs) {
+          anyOk = true;
+          res.value.docs.forEach(d => {
+            const row = d.data();
+            if (row && !row.deleted && row.id) mergedById.set(row.id, row);
+          });
+        }
+      }
+      if (anyOk) {
+        FB_DB_ONLINE = true;
+        SOLS = [...mergedById.values()];
+      }
     }
   } catch (_) {}
 }
@@ -5476,40 +4170,7 @@ function downloadQrPng(text, filename, label = '', sublabel = '') {
   img.src = url;
 }
 
-/* ==========================================================================
-   NORMALIZACIÓN Y VALIDACIÓN FLEXIBLE DE DOCUMENTO (DNI / NIE / PASAPORTE)
-   ========================================================================== */
-function normalizeDocNumber(value, docType = '') {
-  let clean = String(value || '')
-    .trim()
-    .toUpperCase()
-    .replace(/[\s.\-\/]+/g, '');
-  // Quita prefijo opcional ES si va seguido de formato DNI/NIE estándar
-  if (/^ES([0-9XYZ][0-9]{6,7}[A-Z])$/.test(clean)) clean = clean.slice(2);
-  if (docType !== 'Pasaporte') {
-    // DNI clásico de 7 dígitos + letra -> rellena 0 a la izquierda (8 dígitos + letra)
-    if (/^[0-9]{7}[A-Z]$/.test(clean)) clean = '0' + clean;
-    // NIE de 6 dígitos tras X/Y/Z + letra -> rellena 0 tras prefijo
-    else if (/^[XYZ][0-9]{6}[A-Z]$/.test(clean)) clean = clean[0] + '0' + clean.slice(1);
-  }
-  return clean;
-}
-
-function isValidDniNie(value) {
-  const str = normalizeDocNumber(value);
-  if (!/^[0-9XYZ][0-9]{7}[A-Z]$/.test(str)) return false;
-  const niePrefix = { X: '0', Y: '1', Z: '2' };
-  const numStr = (niePrefix[str[0]] || str[0]) + str.slice(1, 8);
-  const letters = 'TRWAGMYFPDXBNJZSQVHLCKE';
-  return letters[parseInt(numStr, 10) % 23] === str[8];
-}
-
-function isFlexibleDocValid(value, docType = '') {
-  const clean = normalizeDocNumber(value, docType);
-  if (!/^[A-Z0-9]{5,20}$/.test(clean)) return false;
-  const digits = (clean.match(/[0-9]/g) || []).length;
-  return digits >= 4;
-}
+/* Normalización y validación de DNI / NIE / Pasaporte importada desde src/security.js */
 
 /* ==========================================================================
    CABECERA DE USUARIO Y DESPLEGABLE DINÁMICO POR ROL (Sin enlaces admin visibles)
@@ -6470,6 +5131,19 @@ function bindUniqueForm(hostRoot = document) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail) || cleanEmail.length < 5) {
       notify('Introduce un correo electrónico válido'); elEm.focus(); return;
     }
+    const authUser = fbAuth.currentUser;
+    if (authUser && !isVerifiedAdmin()) {
+      if (authUser.emailVerified !== true) {
+        notify('Verifica primero el correo de tu cuenta desde Área de clientes (o cierra sesión para enviar como invitado)');
+        return;
+      }
+      const authEm = String(authUser.email || '').trim().toLowerCase();
+      if (authEm && cleanEmail !== authEm) {
+        notify(`Con sesión iniciada usa tu correo verificado (${authEm}) o cierra sesión para enviar con otro correo`);
+        elEm.focus();
+        return;
+      }
+    }
     const cleanPhone = elTl.value.trim().slice(0, 20);
     if (!isValidPhone(cleanPhone) || cleanPhone.length < 9) {
       notify('Introduce un teléfono de contacto válido (mín. 9 dígitos)'); elTl.focus(); return;
@@ -6507,6 +5181,9 @@ function bindUniqueForm(hostRoot = document) {
       comentario: elTx.value.trim().slice(0, 1200),
       selecciones: SEL.slice(0, MAX_SEL_UNITS).map(r => ({ ref: r, estado: 'En estudio' }))
     };
+    if (authUser && authUser.emailVerified === true && cleanEmail === String(authUser.email || '').trim().toLowerCase() && authUser.uid) {
+      payload.ownerUid = String(authUser.uid);
+    }
     payload.promoName = getSolPromoLabel(payload);
 
     const prevBtnTxt = submitBtn ? submitBtn.textContent : '';
@@ -8651,58 +7328,8 @@ function renderApp() {
 /* ==========================================================================
    ÁREA DE CLIENTES: MIS SOLICITUDES E HISTORIAL (#area-clientes / #mi-solicitud)
    ========================================================================== */
-function parseEsDateMs(raw) {
-  const s = String(raw || '').trim();
-  if (!s) return 0;
-  const iso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s](\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
-  if (iso) {
-    return Date.UTC(+iso[1], +iso[2] - 1, +iso[3], +(iso[4] || 0), +(iso[5] || 0), +(iso[6] || 0));
-  }
-  const es = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[,\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
-  if (es) {
-    return Date.UTC(+es[3], +es[2] - 1, +es[1], +(es[4] || 0), +(es[5] || 0), +(es[6] || 0));
-  }
-  const t = Date.parse(s);
-  return Number.isFinite(t) ? t : 0;
-}
-
 function getSolLifecycle(s) {
-  const sels = Array.isArray(s?.selecciones) ? s.selecciones : [];
-  if (s?.archived) {
-    const reason = String(s.archiveReason || '').trim();
-    const label = reason === 'Vendido'
-      ? 'Cerrada · Operación formalizada'
-      : reason === 'Rechazada'
-        ? 'Finalizada · No seleccionada'
-        : (reason ? `Archivada · ${reason}` : 'Archivada');
-    return {
-      isPast: true,
-      kind: reason === 'Vendido' ? 'sold' : reason === 'Rechazada' ? 'rejected' : 'archived',
-      reason: reason || 'Archivada',
-      label,
-      badgeClass: reason === 'Vendido' ? 'D' : reason === 'Rechazada' ? 'A' : 'OFF'
-    };
-  }
-  if (!sels.length) {
-    return { isPast: false, kind: 'active', reason: '', label: 'En curso', badgeClass: 'R' };
-  }
-  const unitStates = sels.map(item => {
-    const st = normSolStatus(item.estado);
-    const prop = V.find(v => v.ref === item.ref);
-    const unitAlreadyGone = Boolean(prop && normalizeUnitSt(prop.st) === 'A' && st === 'En revisión');
-    const unitPast = st === 'Vendido' || st === 'Rechazada' || unitAlreadyGone;
-    return { item, st, prop, unitAlreadyGone, unitPast };
-  });
-  if (!unitStates.every(u => u.unitPast)) {
-    return { isPast: false, kind: 'active', reason: '', label: 'En curso', badgeClass: 'R' };
-  }
-  if (unitStates.some(u => u.st === 'Vendido')) {
-    return { isPast: true, kind: 'sold', reason: 'Vendido', label: 'Cerrada · Operación formalizada', badgeClass: 'D' };
-  }
-  if (unitStates.every(u => u.unitAlreadyGone)) {
-    return { isPast: true, kind: 'closed', reason: 'Vivienda ya alquilada', label: 'Finalizada · Vivienda ya alquilada', badgeClass: 'OFF' };
-  }
-  return { isPast: true, kind: 'rejected', reason: 'Rechazada', label: 'Finalizada · No seleccionada', badgeClass: 'A' };
+  return getSolLifecycleCore(s, ref => V.find(v => v.ref === ref), normalizeUnitSt);
 }
 
 function getUserSolicitudesBuckets(email, verificationCode = '') {
@@ -8982,11 +7609,24 @@ function renderMiSolicitud(subTab = 'solicitudes') {
       (async () => {
         try {
           const curEm = CURRENT_USER.email.toLowerCase();
-          const q = query(collection(fbDb, 'solicitudes'), where('email', '==', curEm));
-          const snap = await getDocs(q);
-          const remote = snap.docs.map(d => d.data()).filter(s => s && !s.deleted);
+          const curUid = String(CURRENT_USER.uid || '').trim();
+          const queries = [getDocs(query(collection(fbDb, 'solicitudes'), where('email', '==', curEm)))];
+          if (curUid) {
+            queries.push(getDocs(query(collection(fbDb, 'solicitudes'), where('ownerUid', '==', curUid))));
+          }
+          const settled = await Promise.allSettled(queries);
+          const mergedById = new Map();
+          for (const res of settled) {
+            if (res.status === 'fulfilled' && res.value?.docs) {
+              res.value.docs.forEach(d => {
+                const row = d.data();
+                if (row && !row.deleted && row.id) mergedById.set(row.id, row);
+              });
+            }
+          }
+          const remote = [...mergedById.values()];
           if (remote.length) {
-            SOLS = [...remote, ...SOLS.filter(s => s && !s.deleted && String(s.email || '').trim().toLowerCase() !== curEm)];
+            SOLS = [...remote, ...SOLS.filter(s => s && !s.deleted && !mergedById.has(s.id) && String(s.email || '').trim().toLowerCase() !== curEm)];
             if (renderSeq !== CLIENT_AREA_RENDER_SEQ || !sec.classList.contains('on')) return;
             if ($('ls')) $('ls').innerHTML = renderSolicitudCards(CURRENT_USER.email, { mode: activeSub });
             syncTabCounts(CURRENT_USER.email);
@@ -12713,7 +11353,7 @@ function renderAdmin(subTab) {
               <input id="cfgSheets" type="url" value="${esc(c.appsScriptUrl)}" placeholder="https://script.google.com/macros/s/XXXXX/exec">
             </label>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button type="button" class="btn g sm" id="copyAppsScriptBtn">${ICO('file')} Copiar Apps Script v4.7 (Seguro + Emails + Suscriptores)</button>
+              <button type="button" class="btn g sm" id="copyAppsScriptBtn">${ICO('file')} Copiar Apps Script v4.8 (Endurecido + Emails + Suscriptores)</button>
               <button type="button" class="btn g sm" id="testAppsScriptBtn">Comprobar versión</button>
             </div>
           </div>
@@ -12727,11 +11367,15 @@ function renderAdmin(subTab) {
 
     renderScriptVersionBanner('cfgScriptBanner');
 
-    $('copyAppsScriptBtn').onclick = () => copyTextToClipboard(
-      APPS_SCRIPT_TEMPLATE,
-      'Apps Script v4.7 copiado: pégalo en Apps Script, ejecuta «autorizarPermisos» (▶) y publica «Nueva versión»',
-      'No se pudo copiar automáticamente'
-    );
+    $('copyAppsScriptBtn').onclick = async () => {
+      const tpl = await loadAppsScriptTemplate();
+      if (!tpl) { notify('No se pudo cargar la plantilla de Apps Script'); return; }
+      copyTextToClipboard(
+        tpl,
+        'Apps Script v4.8 copiado: pégalo en Apps Script, ejecuta «autorizarPermisos» (▶) y publica «Nueva versión»',
+        'No se pudo copiar automáticamente'
+      );
+    };
 
     $('testAppsScriptBtn').onclick = async () => {
       const btn = $('testAppsScriptBtn');
@@ -12741,20 +11385,25 @@ function renderAdmin(subTab) {
       btn.disabled = false;
       btn.textContent = 'Comprobar versión';
       renderScriptVersionBanner('cfgScriptBanner');
-      if (info.version >= 4.7) {
+      if (info.version >= 4.8) {
         const qMsg = typeof info.remainingEmailQuota === 'number' && info.remainingEmailQuota >= 0
           ? ` · ${info.remainingEmailQuota} correos disp. hoy`
           : '';
-        notify(`Conectado a Apps Script v${info.version} seguro + emails + Suscriptores${qMsg}`);
+        notify(`Conectado a Apps Script v${info.version} endurecido + emails + Suscriptores${qMsg}`);
+      } else if (info.version >= 4.7) {
+        const qMsg = typeof info.remainingEmailQuota === 'number' && info.remainingEmailQuota >= 0
+          ? ` · ${info.remainingEmailQuota} correos disp. hoy`
+          : '';
+        notify(`Conectado a Apps Script v${info.version} seguro + emails + Suscriptores${qMsg}. Disponible v4.8 con cuota por correo y protección extra.`);
       } else if (info.version >= 4.6) {
         const qMsg = typeof info.remainingEmailQuota === 'number' && info.remainingEmailQuota >= 0
           ? ` · ${info.remainingEmailQuota} correos disp. hoy`
           : '';
-        notify(`Conectado a Apps Script v${info.version} seguro + emails${qMsg}. Actualiza a v4.7 para activar la pestaña Suscriptores y avisos masivos.`);
+        notify(`Conectado a Apps Script v${info.version} seguro + emails${qMsg}. Actualiza a v4.8 para activar Suscriptores y protección endurecida.`);
       } else if (info.version >= 4.5) {
-        notify(`Conectado a Apps Script v${info.version} seguro. Actualiza a v4.7 para activar emails automáticos y pestaña Suscriptores.`);
+        notify(`Conectado a Apps Script v${info.version} seguro. Actualiza a v4.8 para activar emails automáticos y pestaña Suscriptores.`);
       } else if (info.version >= 4.4) {
-        notify(`Conectado a Apps Script v${info.version}. Actualiza a v4.7 para activar Firebase Token, emails y Suscriptores.`);
+        notify(`Conectado a Apps Script v${info.version}. Actualiza a v4.8 para activar Firebase Token, emails y Suscriptores.`);
       } else if (info.version) {
         notify(`Tu enlace sigue en v${info.version}. En Apps Script pulsa Implementar → Administrar implementaciones → Editar → Nueva versión.`);
       } else {
@@ -12803,29 +11452,8 @@ function renderAdmin(subTab) {
 }
 
 /* ==========================================================================
-   ENRUTADOR SPA
+   ENRUTADOR SPA (ALLOWED_ROUTES y ROUTE_TITLES importados desde src/config.js)
    ========================================================================== */
-const ALLOWED_ROUTES = new Set([
-  'inicio', 'promociones', 'viviendas', 'ficha', 'alzado',
-  'condiciones', 'quienes', 'consejos', 'contacto',
-  'area-clientes', 'mi-solicitud', 'admin', 'privacidad'
-]);
-
-const ROUTE_TITLES = {
-  inicio: 'Deltacor Properties · Alquiler directo de obra nueva en Móstoles',
-  promociones: 'Promociones de obra nueva | Deltacor Properties',
-  viviendas: 'Catálogo de viviendas en alquiler | Deltacor Properties',
-  alzado: 'Alzado interactivo del edificio | Deltacor Properties',
-  condiciones: 'Condiciones de arrendamiento y solvencia | Deltacor Properties',
-  quienes: 'Quiénes somos | Deltacor Properties S.L.',
-  consejos: 'Consejos y guías de alquiler | Deltacor Properties',
-  contacto: 'Solicitar vivienda · Candidatura única | Deltacor Properties',
-  'area-clientes': 'Área de clientes · Mis solicitudes | Deltacor Properties',
-  'mi-solicitud': 'Área de clientes · Mis solicitudes | Deltacor Properties',
-  admin: 'Panel de administración | Deltacor Properties',
-  privacidad: 'Política de Privacidad y Protección de Datos | Deltacor Properties'
-};
-
 let LAST_ROUTE_NAME = '';
 let LAST_ROUTE_KEY = '';
 
@@ -14098,7 +12726,7 @@ onAuthStateChanged(fbAuth, async fbUser => {
     if (firstInit && needsRouteRefresh) route({ silent: true });
     return;
   }
-  const role = emailVerified ? await resolveUserRoleFast(em, true) : 'candidate';
+  const role = emailVerified ? await resolveUserRoleFast(em, true, fbUser) : 'candidate';
   setSession({ uid: fbUser.uid, email: em, name: fbUser.displayName || em.split('@')[0], role, emailVerified, isFirebase: true });
   if (window.__syncFloatingChatUser) window.__syncFloatingChatUser();
   if (role === 'admin') refreshAllPropertyViews();
