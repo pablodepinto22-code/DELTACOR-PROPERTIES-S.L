@@ -3467,11 +3467,26 @@ async function cloudDeleteUnit(ref, unitObj = null) {
 }
 async function cloudSaveSol(sol) {
   if (!sol || !isValidDocKey(sol.id)) return false;
+  const payload = stripUndefinedDeep(sol);
   try {
-    await setDoc(doc(fbDb, 'solicitudes', String(sol.id)), stripUndefinedDeep(sol));
+    await setDoc(doc(fbDb, 'solicitudes', String(sol.id)), payload);
     FB_DB_ONLINE = true;
     return true;
   } catch (err) {
+    // Compatibilidad sin caída mientras sigan activas las reglas antiguas de Firestore sin ownerUid;
+    // bajo las reglas endurecidas nuevas, un usuario autenticado sin ownerUid sigue siendo rechazado en servidor.
+    if (err?.code === 'permission-denied' && payload && Object.prototype.hasOwnProperty.call(payload, 'ownerUid')) {
+      try {
+        const legacyPayload = { ...payload };
+        delete legacyPayload.ownerUid;
+        await setDoc(doc(fbDb, 'solicitudes', String(sol.id)), legacyPayload);
+        FB_DB_ONLINE = true;
+        return true;
+      } catch (err2) {
+        console.warn('Firestore save solicitud error (fallback):', err2);
+        return false;
+      }
+    }
     console.warn('Firestore save solicitud error:', err);
     return false;
   }
@@ -5631,6 +5646,7 @@ function renderApp() {
               <button type="button" class="btn g sm" data-promo-edit="${esc(p.id)}">${ICO('edit')} Editar</button>
               <button type="button" class="vis-toggle ${!isHiddenPromo ? 'is-on' : 'is-off'}" data-promo-toggle="${esc(p.id)}" title="Mostrar u ocultar esta promoción en la web pública y en el alzado interactivo">${!isHiddenPromo ? 'Activa en web' : 'Oculta en web'}</button>
               <button type="button" class="btn g sm" data-promo-add-unit="${esc(p.id)}">${ICO('plus')} Vivienda</button>
+              <button type="button" class="btn g sm" data-promo-bulk-units="${esc(p.id)}">${ICO('plus')} Varias</button>
             ` : ''}
           </div>
         </div>
@@ -5689,6 +5705,17 @@ function renderApp() {
         trackBgOp(cloudSavePromo(pr));
         refreshAllPropertyViews();
         notify(pr.visible ? `${pr.name} activada en la web y en el alzado` : `${pr.name} ocultada de la web y del alzado`);
+        return;
+      }
+      const bulkBtn = e.target.closest('[data-promo-bulk-units]');
+      if (bulkBtn) {
+        if (!isVerifiedAdmin()) return;
+        const pid = bulkBtn.dataset.promoBulkUnits;
+        openBulkUnitsModal(pid, (_created, promoId) => {
+          adminInvPromo = promoId;
+          adminInvVis = 'PENDING';
+          location.hash = 'admin/inventario';
+        });
         return;
       }
       const addUnitBtn = e.target.closest('[data-promo-add-unit]');
@@ -5832,6 +5859,7 @@ function renderApp() {
             : `Todavía no hay viviendas activas en <b>${esc(curPromo.name)}</b>. El alzado interactivo se construye automáticamente por portales y plantas a medida que añades viviendas a esta promoción.`}</p>
           <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
             ${isAdmin && hiddenCount > 0 ? `<button type="button" class="btn g sm" id="alzShowHiddenEmptyBtn">Mostrar viviendas ocultas (${hiddenCount})</button>` : ''}
+            ${isAdmin ? `<button type="button" class="btn g sm" id="alzBulkUnitsBtn">${ICO('plus')} Crear varias viviendas</button>` : ''}
             ${isAdmin ? `<button type="button" class="btn sm" id="alzAddFirstBtn">${ICO('plus')} Añadir primera vivienda a ${esc(curPromo.name)}</button>` : ''}
           </div>
         </div>`;
@@ -5841,6 +5869,14 @@ function renderApp() {
         if (e.target.closest('#alzToggleInactiveBtn') || e.target.closest('#alzShowHiddenEmptyBtn')) {
           alzadoShowInactive = !alzadoShowInactive;
           renderAlzadoPage();
+          return;
+        }
+        if (e.target.closest('#alzBulkUnitsBtn')) {
+          openBulkUnitsModal(curPromo.id, (_created, promoId) => {
+            adminInvPromo = promoId;
+            adminInvVis = 'PENDING';
+            location.hash = 'admin/inventario';
+          });
           return;
         }
         if (e.target.closest('#alzAddFirstBtn')) {
@@ -6008,7 +6044,7 @@ function renderApp() {
               <button type="button" class="${alzadoColorMode === 'rooms' ? 'on' : ''}" data-alz-mode="rooms">Por dormitorios</button>
               <button type="button" class="${alzadoColorMode === 'price' ? 'on' : ''}" data-alz-mode="price">Mapa de renta</button>
             </div>
-            ${isAdmin ? `<button type="button" class="btn sm" id="alzAddUnitBtn">${ICO('plus')} Añadir vivienda</button>` : ''}
+            ${isAdmin ? `<button type="button" class="btn g sm" id="alzBulkUnitsBtn">${ICO('plus')} Varias</button><button type="button" class="btn sm" id="alzAddUnitBtn">${ICO('plus')} Añadir vivienda</button>` : ''}
           </div>
         </div>
 
@@ -6248,6 +6284,14 @@ function renderApp() {
           if (activePortal !== 'ALL' && activePortal !== saved.portal) activePortal = 'ALL';
           renderAlzadoPage();
         }, curPromo.id);
+        return;
+      }
+      if (e.target.closest('#alzBulkUnitsBtn')) {
+        openBulkUnitsModal(curPromo.id, (_created, promoId) => {
+          adminInvPromo = promoId;
+          adminInvVis = 'PENDING';
+          location.hash = 'admin/inventario';
+        });
         return;
       }
       if (e.target.closest('#alzEditUnitBtn')) {
