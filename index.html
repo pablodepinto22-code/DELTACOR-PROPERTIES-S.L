@@ -59,6 +59,7 @@
 <link rel="modulepreload" href="./src/config.js">
 <link rel="modulepreload" href="./src/security.js">
 <link rel="modulepreload" href="./src/solicitations.js">
+<link rel="modulepreload" href="./src/units.js">
 <link id="gfontsLink" rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"></noscript>
 <style>
@@ -1452,6 +1453,14 @@ import {
   getSolOverallStatus,
   getSolLifecycle as getSolLifecycleCore
 } from "./src/solicitations.js";
+import {
+  isNaveUnit,
+  getUnitMissingDetails,
+  canActivateUnit,
+  computeNextStartNumber,
+  generateBulkDraftUnits,
+  planPromoDeletion
+} from "./src/units.js";
 
 const fbApp = initializeApp(firebaseConfig);
 let fbAnalytics = null;
@@ -3081,7 +3090,7 @@ function getPromoCover(p) {
   return DEMO_PHOTOS[0].src;
 }
 function isUnitPublic(v) {
-  if (!v || v.deleted || v.active === false) return false;
+  if (!v || v.deleted || v.active === false || v.needsDetails === true) return false;
   const p = getPromoById(v.promoId || 'cadmia');
   return Boolean(p && p.visible !== false && p.status !== 'oculta');
 }
@@ -3179,18 +3188,20 @@ function migrateLegacyPromoText(val) {
 
 function migrateLegacyUnit(u) {
   if (!u || typeof u !== 'object') return u;
+  const needsDetails = Boolean(u.needsDetails);
   return {
     ...u,
     promoId: String(u.promoId || 'cadmia').trim() || 'cadmia',
     tipoInmueble: String(u.tipoInmueble || 'piso').toLowerCase() === 'nave' ? 'nave' : 'piso',
     st: normalizeUnitSt(u.st),
-    active: u.active !== false,
+    needsDetails,
+    active: needsDetails ? false : (u.active !== false),
     nombre: migrateLegacyPromoText(u.nombre || ''),
     desc: migrateLegacyPromoText(u.desc || '')
   };
 }
 
-const isNaveUnit = v => String(v?.tipoInmueble || 'piso').toLowerCase() === 'nave';
+/* isNaveUnit importada desde src/units.js */
 const unitRoomsShort = v => {
   if (isNaveUnit(v)) return Number(v?.h) > 0 ? `Nave · ${Number(v.h)} est.` : 'Nave';
   return `${Number(v?.h) || 0} hab.`;
@@ -6250,7 +6261,15 @@ function renderApp() {
       }
       if (e.target.closest('#alzToggleUnitActBtn')) {
         if (!isVerifiedAdmin()) return;
-        cur.active = cur.active === false;
+        const wantsActive = cur.active === false || Boolean(cur.needsDetails);
+        if (wantsActive) {
+          const check = canActivateUnit(cur);
+          if (!check.ok) {
+            notify(`Completa los detalles de ${cur.ref} antes de activarla (faltan: ${check.missing.slice(0, 3).join(', ')})`);
+            return;
+          }
+        }
+        cur.active = wantsActive;
         trackBgOp(cloudSaveUnit(cur));
         refreshAllPropertyViews();
         notify(cur.active ? `${cur.ref} activada en la web pública` : `${cur.ref} desactivada de la web pública`);
@@ -8106,7 +8125,15 @@ function renderFicha(ref) {
   if ($('fichaToggleActBtn')) {
     $('fichaToggleActBtn').onclick = () => {
       if (!isVerifiedAdmin()) return;
-      v.active = v.active === false;
+      const wantsActive = v.active === false || Boolean(v.needsDetails);
+      if (wantsActive) {
+        const check = canActivateUnit(v);
+        if (!check.ok) {
+          notify(`Completa los detalles de ${v.ref} antes de activarla (faltan: ${check.missing.slice(0, 3).join(', ')})`);
+          return;
+        }
+      }
+      v.active = wantsActive;
       trackBgOp(cloudSaveUnit(v));
       refreshAllPropertyViews();
       renderFicha(v.ref);
@@ -8447,25 +8474,62 @@ function openDeletePromoModal(promo, onDeleted = null) {
   const dlg = $('dlg');
   dlg.oncancel = null;
   dlg.classList.remove('wide');
+  const uWord = linkedUnits.length === 1 ? 'vivienda' : 'viviendas';
   dlg.innerHTML = `
     <h3>Eliminar promoción · ${esc(promo.name)}</h3>
     <p class="m" style="margin-top:6px">Se eliminará la promoción <b>${esc(promo.name)}</b> (${esc(promo.location)})${hasSheetsSync ? ` y su pestaña <b>«${esc(cleanSheetToDelete)}»</b> en Google Sheets` : ''}.</p>
     ${linkedUnits.length ? `
-      <div style="margin:12px 0;padding:10px 12px;border-radius:4px;background:var(--warn-bg);color:var(--warn-tx);font-size:.82rem">
-        Esta promoción tiene <b>${linkedUnits.length} vivienda${linkedUnits.length === 1 ? '' : 's'}</b> asociada${linkedUnits.length === 1 ? '' : 's'}. Selecciona a qué promoción deseas reasignarlas para no perder sus datos:
-        <select id="delPromoTarget" style="margin-top:8px;background:var(--card);color:var(--tx)">
-          ${otherPromos.map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.location)})</option>`).join('')}
-        </select>
+      <div style="margin:12px 0;padding:12px;border-radius:6px;background:var(--card2);border:1px solid var(--line);font-size:.83rem">
+        <div style="font-weight:700;margin-bottom:8px;color:var(--tx)">Esta promoción tiene ${linkedUnits.length} ${uWord} asociada${linkedUnits.length === 1 ? '' : 's'}. ¿Qué quieres hacer con ellas?</div>
+        <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;margin:0 0 8px;font-weight:600;color:var(--tx)">
+          <input type="radio" name="delPromoUnitsAction" id="delPromoOptMove" value="move" checked style="width:auto;margin-top:3px">
+          <span>Añadir / mover las ${linkedUnits.length} ${uWord} a otra promoción</span>
+        </label>
+        <div id="delPromoTargetWrap" style="margin:0 0 10px 24px">
+          <select id="delPromoTarget" style="margin:0;background:var(--card);color:var(--tx)">
+            ${otherPromos.map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.location)})</option>`).join('')}
+          </select>
+        </div>
+        <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;margin:0;font-weight:600;color:var(--bad-tx)">
+          <input type="radio" name="delPromoUnitsAction" id="delPromoOptDelete" value="delete" style="width:auto;margin-top:3px">
+          <span>Eliminar también todas las ${linkedUnits.length} ${uWord} de esta promoción</span>
+        </label>
+        <div id="delPromoDeleteWarn" hidden style="margin:8px 0 0 24px;padding:8px 10px;border-radius:4px;background:var(--bad-bg);color:var(--bad-tx);font-size:.78rem">
+          Atención: las ${linkedUnits.length} ${uWord} se eliminarán definitivamente del inventario y de Cloud Firestore.
+        </div>
       </div>` : ''}
     <label class="confirm-check" style="background:var(--bad-bg);color:var(--bad-tx);padding:9px 10px;border-radius:4px;border:1px solid rgba(239,68,68,.3)">
       <input type="checkbox" id="delPromoVerifyChk">
-      <span>Confirmo que deseo eliminar esta promoción${hasSheetsSync ? ' y su hoja del Excel' : ''}.</span>
+      <span id="delPromoConfirmText">Confirmo que deseo eliminar esta promoción${linkedUnits.length ? ` y mover sus ${linkedUnits.length} ${uWord} a otra promoción` : ''}${hasSheetsSync ? ' y borrar su hoja del Excel' : ''}.</span>
     </label>
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px">
       <button type="button" class="btn g sm" id="delPromoCancelBtn">Cancelar</button>
       <button type="button" class="btn bad sm" id="delPromoConfirmBtn" disabled>Eliminar promoción</button>
     </div>`;
   safeShowModal(dlg);
+
+  const getUnitsAction = () => ($('delPromoOptDelete')?.checked ? 'delete' : 'move');
+  const syncDeletePromoChoiceUi = (resetCheck = false) => {
+    const mode = getUnitsAction();
+    if ($('delPromoTargetWrap')) $('delPromoTargetWrap').hidden = mode === 'delete';
+    if ($('delPromoTarget')) $('delPromoTarget').disabled = mode === 'delete';
+    if ($('delPromoDeleteWarn')) $('delPromoDeleteWarn').hidden = mode !== 'delete';
+    if ($('delPromoConfirmText') && linkedUnits.length) {
+      const targetOpt = $('delPromoTarget')?.selectedOptions?.[0]?.textContent || 'la promoción seleccionada';
+      $('delPromoConfirmText').textContent = mode === 'delete'
+        ? `Confirmo que deseo eliminar esta promoción y borrar definitivamente sus ${linkedUnits.length} ${uWord}${hasSheetsSync ? ' (y su hoja del Excel)' : ''}.`
+        : `Confirmo que deseo eliminar esta promoción y añadir sus ${linkedUnits.length} ${uWord} a ${targetOpt}${hasSheetsSync ? ' (y borrar su hoja del Excel)' : ''}.`;
+    }
+    if (resetCheck && $('delPromoVerifyChk')) {
+      $('delPromoVerifyChk').checked = false;
+      $('delPromoConfirmBtn').disabled = true;
+    }
+  };
+  if ($('delPromoOptMove')) $('delPromoOptMove').onchange = () => syncDeletePromoChoiceUi(true);
+  if ($('delPromoOptDelete')) $('delPromoOptDelete').onchange = () => syncDeletePromoChoiceUi(true);
+  if ($('delPromoTarget')) $('delPromoTarget').onchange = () => syncDeletePromoChoiceUi(false);
+  syncDeletePromoChoiceUi(false);
+
   $('delPromoVerifyChk').onchange = () => { $('delPromoConfirmBtn').disabled = !$('delPromoVerifyChk').checked; };
   $('delPromoCancelBtn').onclick = () => dlg.close();
   $('delPromoConfirmBtn').onclick = async () => {
@@ -8473,10 +8537,32 @@ function openDeletePromoModal(promo, onDeleted = null) {
     const btn = $('delPromoConfirmBtn');
     btn.disabled = true;
     btn.textContent = 'Eliminando…';
+    const unitsAction = getUnitsAction();
     const targetId = $('delPromoTarget')?.value || otherPromos[0].id;
+    const targetPromoName = otherPromos.find(p => p.id === targetId)?.name || 'la promoción seleccionada';
+    const plan = planPromoDeletion({
+      promoId: promo.id,
+      units: V,
+      action: unitsAction,
+      targetPromoId: targetId
+    });
     const reassignedRefs = new Set();
     const ops = [];
-    if (linkedUnits.length) {
+    if (plan.mode === 'delete' && plan.deletedUnits.length) {
+      plan.deletedUnits.forEach(u => {
+        if (isValidDocKey(u.ref)) {
+          ops.push({ type: 'delete', ref: doc(fbDb, 'viviendas', String(u.ref)) });
+        }
+      });
+      V = plan.nextUnits;
+      SEL = SEL.filter(r => !plan.deletedRefs.has(r));
+      CMP = CMP.filter(r => !plan.deletedRefs.has(r));
+      if (FAVS.some(r => plan.deletedRefs.has(r))) {
+        FAVS = FAVS.filter(r => !plan.deletedRefs.has(r));
+        saveFavs();
+      }
+      saveV();
+    } else if (plan.mode === 'move' && plan.reassignedUnits.length) {
       linkedUnits.forEach(u => {
         u.promoId = targetId;
         reassignedRefs.add(String(u.ref || '').toUpperCase());
@@ -8514,7 +8600,7 @@ function openDeletePromoModal(promo, onDeleted = null) {
         await commitFirestoreOpsBatched(ops);
         PROMOS.forEach(p => FIRESTORE_PROMO_IDS.add(String(p.id)));
       } catch (err) {
-        reportCloudWriteError('la reasignación de viviendas', err);
+        reportCloudWriteError(plan.mode === 'delete' ? 'la eliminación de viviendas' : 'la reasignación de viviendas', err);
       }
     }
     await cloudDeletePromo(promo.id, promo);
@@ -8522,15 +8608,26 @@ function openDeletePromoModal(promo, onDeleted = null) {
     if (activeAlzadoPromo === promo.id) activeAlzadoPromo = targetId;
     if (adminInvPromo === promo.id) adminInvPromo = 'ALL';
     dlg.close();
+    if (plan.mode === 'delete') {
+      if (window.syncFavUi) syncFavUi();
+      if (window.syncCmpUi) syncCmpUi();
+      if (window.renderCompareBar) renderCompareBar();
+    }
     refreshAllPropertyViews();
-    if (typeof onDeleted === 'function') onDeleted(promo);
-    notify(`Promoción «${promo.name}» eliminada`);
+    if (typeof onDeleted === 'function') onDeleted(promo, plan);
+    if (linkedUnits.length) {
+      notify(plan.mode === 'delete'
+        ? `Promoción «${promo.name}» y sus ${linkedUnits.length} ${uWord} eliminadas`
+        : `Promoción «${promo.name}» eliminada y ${linkedUnits.length} ${uWord} añadidas a «${targetPromoName}»`);
+    } else {
+      notify(`Promoción «${promo.name}» eliminada`);
+    }
 
     if (getCfg().appsScriptUrl && cleanSheetToDelete) {
       enqueueSheetOp('delete_promo_sheet', cleanSheetToDelete, {}, sheetRes => {
         if (!sheetRes || sheetRes.skipped) return;
         if (sheetRes.outdatedScript) {
-          notify('Promoción borrada en la web. Actualiza Google Apps Script a v4.6 («Nueva versión») para borrar automáticamente su pestaña del Excel.');
+          notify('Promoción borrada en la web. Actualiza Google Apps Script a v4.8 («Nueva versión») para borrar automáticamente su pestaña del Excel.');
         } else if (sheetRes.ok) {
           if (sheetRes.data?.deleted) {
             notify(`Pestaña «${cleanSheetToDelete}» eliminada automáticamente de Google Sheets`);
@@ -8552,11 +8649,252 @@ function openDeletePromoModal(promo, onDeleted = null) {
 }
 
 /* ==========================================================================
+   MODAL DE ALTA MASIVA DE VIVIENDAS / NAVES EN BORRADOR (Solo Admin)
+   Crea múltiples inmuebles asignados a una promoción en estado oculto/pendiente;
+   no pueden activarse en la web pública hasta completar todos sus detalles.
+   ========================================================================== */
+function openBulkUnitsModal(defaultPromoId = null, onCreated = null) {
+  if (!isVerifiedAdmin()) return;
+  const dlg = $('dlg');
+  dlg.oncancel = null;
+  dlg.classList.add('wide');
+
+  const curPromoId = defaultPromoId && PROMOS.some(p => p.id === defaultPromoId)
+    ? defaultPromoId
+    : (PROMOS[0]?.id || 'cadmia');
+  const existingRefs = V.map(u => u.ref);
+  const initStart = computeNextStartNumber(existingRefs, 'REF-');
+
+  dlg.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px">
+      <div>
+        <h3>Crear varias viviendas o naves en lote</h3>
+        <p class="m" style="margin-top:2px">Crea varias referencias de golpe en una promoción para rellenar sus detalles después.</p>
+      </div>
+      <button type="button" class="icon-btn" id="buCloseX" aria-label="Cerrar">✕</button>
+    </div>
+
+    <div style="margin-bottom:12px;padding:10px 12px;border-radius:6px;background:var(--warn-bg);color:var(--warn-tx);border:1px solid rgba(245,158,11,.45);font-size:.82rem">
+      <b>Modo borrador seguro:</b> todas las viviendas creadas en lote se guardarán como <b>ocultas / pendientes de detalles</b> y <b>no se podrán activar en la web pública</b> hasta completar su ficha (nombre, portal, planta, renta, superficie y descripción).
+    </div>
+
+    <form id="bulkUnitsForm" novalidate>
+      <div class="edit-grid">
+        <label>Promoción destino *
+          <select id="buPromo">
+            ${PROMOS.map(p => `<option value="${esc(p.id)}" ${curPromoId === p.id ? 'selected' : ''}>${esc(p.name)} (${esc(p.location)})</option>`).join('')}
+          </select>
+        </label>
+        <label>Tipo de inmueble *
+          <select id="buTipo">
+            <option value="piso" selected>Piso / Vivienda</option>
+            <option value="nave">Nave</option>
+          </select>
+        </label>
+        <label>Cantidad a crear (1–100) *
+          <input id="buCount" type="number" min="1" max="100" step="1" required value="5">
+        </label>
+      </div>
+
+      <div class="edit-grid">
+        <label>Prefijo de referencia *
+          <input id="buPrefix" required maxlength="14" value="REF-" placeholder="Ej. REF- o NAVE-">
+        </label>
+        <label>Número inicial *
+          <input id="buStartNum" type="number" min="1" max="99999" step="1" required value="${initStart}">
+        </label>
+        <label>Estado inicial
+          <select id="buSt">
+            <option value="D" selected>Disponible</option>
+            <option value="C">En construcción</option>
+            <option value="R">Reservada</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="edit-grid">
+        <label><span id="buPortalLbl">Portal / Bloque común (opcional)</span>
+          <input id="buPortal" maxlength="60" placeholder="Dejar vacío para rellenar luego">
+        </label>
+        <label>Planta común (opcional)
+          <input id="buPlanta" type="number" min="0" max="30" step="1" placeholder="Opcional (0 = Bajo)">
+        </label>
+        <label><span id="buHabsLbl">Habitaciones comunes (opcional)</span>
+          <input id="buHabs" type="number" min="1" max="10" step="1" placeholder="Opcional">
+        </label>
+      </div>
+
+      <div id="buPreview" style="margin:10px 0;padding:10px 12px;border-radius:6px;background:var(--card2);border:1px solid var(--line);font-size:.8rem"></div>
+      <div id="buError" style="color:var(--bad-tx);font-size:.82rem;font-weight:600;margin-bottom:10px" hidden></div>
+
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px">
+        <button type="button" class="btn g sm" id="buCancelBtn">Cancelar</button>
+        <button type="submit" class="btn sm" id="buSubmitBtn">${ICO('plus')} Crear borradores en lote</button>
+      </div>
+    </form>`;
+
+  safeShowModal(dlg);
+
+  let prefixTouched = false;
+  let startTouched = false;
+
+  const showErr = msg => {
+    $('buError').textContent = msg;
+    $('buError').hidden = !msg;
+  };
+
+  const renderPreview = () => {
+    showErr('');
+    const promoName = PROMOS.find(p => p.id === $('buPromo').value)?.name || 'Promoción';
+    const tipo = $('buTipo').value === 'nave' ? 'nave' : 'piso';
+    const count = Number($('buCount').value);
+    const prefix = $('buPrefix').value.trim();
+    const startNum = Number($('buStartNum').value);
+    try {
+      const preview = generateBulkDraftUnits({
+        promoId: $('buPromo').value,
+        count,
+        prefix,
+        startNum,
+        existingRefs: V.map(u => u.ref),
+        tipoInmueble: tipo,
+        portal: $('buPortal').value,
+        pl: $('buPlanta').value,
+        h: $('buHabs').value,
+        st: $('buSt').value
+      });
+      const sampleRefs = preview.length <= 6
+        ? preview.map(u => u.ref).join(', ')
+        : `${preview.slice(0, 4).map(u => u.ref).join(', ')} … ${preview[preview.length - 1].ref}`;
+      $('buPreview').innerHTML = `Se crearán <b>${preview.length} ${tipo === 'nave' ? (preview.length === 1 ? 'nave' : 'naves') : (preview.length === 1 ? 'vivienda' : 'viviendas')} en borrador oculto</b> en <b>${esc(promoName)}</b>:<br><span style="color:var(--b1);font-weight:700">${esc(sampleRefs)}</span>`;
+    } catch (err) {
+      $('buPreview').innerHTML = `<span style="color:var(--bad-tx)">${esc(err.message)}</span>`;
+    }
+  };
+
+  $('buTipo').onchange = () => {
+    const isNave = $('buTipo').value === 'nave';
+    $('buPortalLbl').textContent = isNave ? 'Nave / Módulo común (opcional)' : 'Portal / Bloque común (opcional)';
+    $('buHabsLbl').textContent = isNave ? 'Despachos comunes (opcional)' : 'Habitaciones comunes (opcional)';
+    $('buHabs').min = isNave ? '0' : '1';
+    $('buHabs').max = isNave ? '20' : '10';
+    if (!prefixTouched) {
+      const nextPref = isNave ? 'NAVE-' : 'REF-';
+      $('buPrefix').value = nextPref;
+      if (!startTouched) $('buStartNum').value = String(computeNextStartNumber(V.map(u => u.ref), nextPref));
+    }
+    renderPreview();
+  };
+  $('buPrefix').oninput = () => {
+    prefixTouched = true;
+    if (!startTouched) {
+      $('buStartNum').value = String(computeNextStartNumber(V.map(u => u.ref), $('buPrefix').value));
+    }
+    renderPreview();
+  };
+  $('buStartNum').oninput = () => { startTouched = true; renderPreview(); };
+  $('buCount').oninput = renderPreview;
+  $('buPromo').onchange = renderPreview;
+  $('buPortal').oninput = renderPreview;
+  $('buPlanta').oninput = renderPreview;
+  $('buHabs').oninput = renderPreview;
+  $('buSt').onchange = renderPreview;
+  renderPreview();
+
+  $('buCloseX').onclick = () => dlg.close();
+  $('buCancelBtn').onclick = () => dlg.close();
+
+  $('bulkUnitsForm').onsubmit = async e => {
+    e.preventDefault();
+    showErr('');
+    const promoId = $('buPromo').value;
+    const tipoInmueble = $('buTipo').value === 'nave' ? 'nave' : 'piso';
+    const count = Number($('buCount').value);
+    const prefix = $('buPrefix').value.trim();
+    const startNum = Number($('buStartNum').value);
+    const portal = $('buPortal').value.trim();
+    const plRaw = $('buPlanta').value.trim();
+    const hRaw = $('buHabs').value.trim();
+    const st = $('buSt').value;
+
+    let created;
+    try {
+      created = generateBulkDraftUnits({
+        promoId,
+        count,
+        prefix,
+        startNum,
+        existingRefs: V.map(u => u.ref),
+        tipoInmueble,
+        portal,
+        pl: plRaw === '' ? null : Number(plRaw),
+        h: hRaw === '' ? null : Number(hRaw),
+        st
+      });
+    } catch (err) {
+      showErr(err.message);
+      return;
+    }
+
+    const btn = $('buSubmitBtn');
+    const prevTxt = btn.innerHTML;
+    btn.disabled = true;
+    btn.textContent = 'Creando lote…';
+
+    const ops = [];
+    const linkedPromo = PROMOS.find(p => p.id === promoId);
+    if (linkedPromo && !FIRESTORE_PROMO_IDS.has(String(linkedPromo.id)) && isValidDocKey(linkedPromo.id)) {
+      const cleanPromo = stripUndefinedDeep(linkedPromo);
+      delete cleanPromo.deleted;
+      ops.push({ type: 'set', ref: doc(fbDb, 'promociones', String(linkedPromo.id)), data: cleanPromo });
+    }
+    created.forEach(u => {
+      if (isValidDocKey(u.ref)) {
+        ops.push({ type: 'set', ref: doc(fbDb, 'viviendas', String(u.ref)), data: stripUndefinedDeep(u) });
+      }
+    });
+
+    V.push(...created);
+    V.sort((a, b2) => String(a.ref || '').localeCompare(String(b2.ref || ''), 'es', { numeric: true }));
+    saveV();
+
+    let cloudOk = true;
+    if (ops.length) {
+      LOCAL_WRITE_EPOCH++;
+      try {
+        await commitFirestoreOpsBatched(ops);
+        if (linkedPromo) FIRESTORE_PROMO_IDS.add(String(linkedPromo.id));
+        FB_DB_ONLINE = true;
+      } catch (err) {
+        cloudOk = false;
+        reportCloudWriteError('el lote de viviendas', err);
+      }
+    }
+
+    btn.disabled = false;
+    btn.innerHTML = prevTxt;
+
+    refreshAllPropertyViews();
+    if (typeof onCreated === 'function') onCreated(created, promoId);
+
+    if (!cloudOk) {
+      showErr('El lote se guardó en este navegador, pero falló la escritura en Cloud Firestore. Revisa tu conexión o permisos.');
+      return;
+    }
+
+    dlg.close();
+    const promoName = linkedPromo?.name || 'la promoción';
+    notify(`${created.length} ${tipoInmueble === 'nave' ? 'naves' : 'viviendas'} creadas en borrador en «${promoName}». Completa sus detalles para activarlas.`);
+  };
+}
+
+/* ==========================================================================
    MODAL COMPLETO DE EDICIÓN / ALTA DE VIVIENDAS (Solo Admin)
    ========================================================================== */
 function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId = null) {
   if (!isVerifiedAdmin()) return;
   const isNew = !existingUnit;
+  const isDraft = Boolean(existingUnit?.needsDetails);
   const baseRef = isNew ? getNextUnitRef() : existingUnit.ref;
   const unitPhotos = isNew ? [] : getUnitCustomPhotos(existingUnit).map(p => ({ ...p }));
   let clearToDemo = false;
@@ -8570,18 +8908,42 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
   const curOri = existingUnit?.ori || 'Sur';
   const curSt = existingUnit?.st || 'D';
   const curCee = existingUnit?.cee || 'A';
-  const curActive = existingUnit ? existingUnit.active !== false : true;
+  const curActive = existingUnit ? (isDraft ? false : existingUnit.active !== false) : true;
   const orientations = ['Sur', 'Sureste', 'Suroeste', 'Este', 'Oeste', 'Norte', 'Noreste', 'Noroeste'];
   const ceeOpts = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+
+  const initRentVal = existingUnit && Number(existingUnit.r) > 0 ? Number(existingUnit.r) : '';
+  const initHabsVal = existingUnit
+    ? (curTipo === 'nave'
+        ? (isDraft && Number(existingUnit.h) === 0 ? '' : Number(existingUnit.h))
+        : (Number(existingUnit.h) > 0 ? Number(existingUnit.h) : ''))
+    : '';
+  const initBanosVal = existingUnit
+    ? (curTipo === 'nave'
+        ? (isDraft && Number(existingUnit.b) === 0 ? '' : Number(existingUnit.b))
+        : (Number(existingUnit.b) > 0 ? Number(existingUnit.b) : ''))
+    : '';
+  const initM2Val = existingUnit && Number(existingUnit.m2) > 0 ? Number(existingUnit.m2) : '';
+  const initPlVal = existingUnit && existingUnit.pl !== null && existingUnit.pl !== undefined && existingUnit.pl !== ''
+    ? Number(existingUnit.pl)
+    : '';
+  const initPortalVal = existingUnit
+    ? String(existingUnit.portal || '')
+    : (curTipo === 'nave' ? 'Nave 1' : 'Portal A');
 
   dlg.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px">
       <div>
-        <h3 id="ueTitle">${isNew ? 'Añadir nueva vivienda o nave' : `Editar ${curTipo === 'nave' ? 'nave' : 'vivienda'} · ${esc(existingUnit.ref)}`}</h3>
-        <p class="m" style="margin-top:2px">${isNew ? 'Elige si es un piso/vivienda o una nave, asigna su promoción y decide si ya está activa en la web.' : 'Modifica cualquier dato, tipo de inmueble, promoción, estado, visibilidad en web, plano o fotografía.'}</p>
+        <h3 id="ueTitle">${isNew ? 'Añadir nueva vivienda o nave' : (isDraft ? `Completar detalles · ${esc(existingUnit.ref)}` : `Editar ${curTipo === 'nave' ? 'nave' : 'vivienda'} · ${esc(existingUnit.ref)}`)}</h3>
+        <p class="m" style="margin-top:2px">${isNew ? 'Elige si es un piso/vivienda o una nave, asigna su promoción y decide si ya está activa en la web.' : (isDraft ? 'Rellena todos los campos obligatorios para finalizar este borrador y poder publicarlo en la web.' : 'Modifica cualquier dato, tipo de inmueble, promoción, estado, visibilidad en web, plano o fotografía.')}</p>
       </div>
       <button type="button" class="icon-btn" id="unitEdCloseX" aria-label="Cerrar">✕</button>
     </div>
+
+    ${isDraft ? `
+      <div style="margin-bottom:12px;padding:10px 12px;border-radius:6px;background:var(--warn-bg);color:var(--warn-tx);border:1px solid rgba(245,158,11,.45);font-size:.82rem">
+        <b>Borrador pendiente de detalles:</b> este inmueble está oculto en la web pública. Completa sus detalles obligatorios y marca <b>Activa / Visible en web pública</b> si deseas publicarlo al guardar.
+      </div>` : ''}
 
     <form id="unitEditorForm" novalidate>
       <div class="edit-grid">
@@ -8603,7 +8965,7 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
           <input id="ueNombre" required value="${esc(existingUnit?.nombre || '')}" placeholder="Ej. Ático Mirador · 3D">
         </label>
         <label><span id="uePortalLbl">Portal / Bloque *</span>
-          <input id="uePortal" required value="${esc(existingUnit?.portal || (curTipo === 'nave' ? 'Nave 1' : 'Portal A'))}" placeholder="Ej. Portal C">
+          <input id="uePortal" required value="${esc(initPortalVal)}" placeholder="Ej. Portal C">
         </label>
         <label>Estado *
           <select id="ueSt">
@@ -8617,22 +8979,22 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
 
       <div class="edit-grid">
         <label>Renta mensual (€/mes) *
-          <input id="ueRent" type="number" min="100" max="20000" step="10" required value="${existingUnit ? Number(existingUnit.r) : ''}" placeholder="Ej. 1180">
+          <input id="ueRent" type="number" min="100" max="20000" step="10" required value="${initRentVal}" placeholder="Ej. 1180">
         </label>
         <label><span id="ueHabsLbl">Habitaciones *</span>
-          <input id="ueHabs" type="number" min="1" max="10" required value="${existingUnit ? Number(existingUnit.h) : ''}" placeholder="Ej. 3">
+          <input id="ueHabs" type="number" min="1" max="10" required value="${initHabsVal}" placeholder="Ej. 3">
         </label>
         <label><span id="ueBanosLbl">Baños *</span>
-          <input id="ueBanos" type="number" min="1" max="6" required value="${existingUnit ? Number(existingUnit.b) : ''}" placeholder="Ej. 2">
+          <input id="ueBanos" type="number" min="1" max="6" required value="${initBanosVal}" placeholder="Ej. 2">
         </label>
         <label>Superficie (m²) *
-          <input id="ueM2" type="number" min="15" max="999" required value="${existingUnit ? Number(existingUnit.m2) : ''}" placeholder="Ej. 92">
+          <input id="ueM2" type="number" min="15" max="999" required value="${initM2Val}" placeholder="Ej. 92">
         </label>
       </div>
 
       <div class="edit-grid">
         <label><span id="uePlantaLbl">Planta (0 = Bajo) *</span>
-          <input id="uePlanta" type="number" min="0" max="30" required value="${existingUnit !== null && existingUnit !== undefined ? Number(existingUnit.pl) : ''}" placeholder="Ej. 2">
+          <input id="uePlanta" type="number" min="0" max="30" required value="${initPlVal}" placeholder="Ej. 2">
         </label>
         <label>Orientación *
           <select id="ueOri">
@@ -9007,7 +9369,8 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
     const h = isNave && rawH === '' ? 0 : Number(rawH);
     const b = isNave && rawB === '' ? 0 : Number(rawB);
     const m2 = Number($('ueM2').value);
-    const pl = Number($('uePlanta').value);
+    const rawPl = $('uePlanta').value.trim();
+    const pl = rawPl === '' ? Number.NaN : Number(rawPl);
     const ori = $('ueOri').value;
     const cee = $('ueCee').value;
     const rentgerUrl = $('ueRentger').value.trim();
@@ -9092,10 +9455,12 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
       desc
     };
     delete updatedUnit.deleted;
+    delete updatedUnit.needsDetails;
 
     let targetUnit;
     if (existingIdx >= 0) {
       Object.assign(V[existingIdx], updatedUnit);
+      delete V[existingIdx].needsDetails;
       targetUnit = V[existingIdx];
     } else {
       V.push(updatedUnit);
@@ -9130,7 +9495,12 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
     }
 
     closeModal();
-    notify(isNew ? `${isNave ? 'Nave' : 'Vivienda'} ${ref} creada y guardada en ${getPromoById(promoId).name}` : `${isNave ? 'Nave' : 'Vivienda'} ${ref} guardada en Firestore`);
+    if (isDraft) {
+      const remDrafts = getAllPromoUnits(promoId).filter(u => u.needsDetails).length;
+      notify(`${isNave ? 'Nave' : 'Vivienda'} ${ref} completada${active ? ' y activada en la web' : ' (lista para activar)'}${remDrafts ? ` · quedan ${remDrafts} borrador${remDrafts === 1 ? '' : 'es'}` : ''}`);
+    } else {
+      notify(isNew ? `${isNave ? 'Nave' : 'Vivienda'} ${ref} creada y guardada en ${getPromoById(promoId).name}` : `${isNave ? 'Nave' : 'Vivienda'} ${ref} guardada en Firestore`);
+    }
   };
 }
 
@@ -9281,6 +9651,7 @@ function renderAdmin(subTab) {
         <p class="m" style="margin:0">Crea nuevas promociones (activas o en construcción), elige cuál aparece en la <b>portada de Inicio</b> y controla su visibilidad en web y alzado.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="btn g sm" type="button" id="admSyncCloudBtn">${ICO('check')} Sincronizar Firestore (45 viv. Cadmia)</button>
+          <button class="btn g sm" type="button" id="admBulkAddUnitsBtn">${ICO('plus')} Crear varias viviendas</button>
           <button class="btn sm" type="button" id="admAddPromoBtn">${ICO('plus')} Añadir nueva promoción</button>
         </div>
       </div>
@@ -9295,8 +9666,9 @@ function renderAdmin(subTab) {
       $('admPromosRows').innerHTML = PROMOS.map(p => {
         const meta = getPromoStatusMeta(p);
         const allU = getAllPromoUnits(p.id);
-        const actU = allU.filter(u => u.active !== false).length;
-        const dispU = allU.filter(u => u.active !== false && isUnitOpenSt(u.st)).length;
+        const actU = allU.filter(u => u.active !== false && !u.needsDetails).length;
+        const dispU = allU.filter(u => u.active !== false && !u.needsDetails && isUnitOpenSt(u.st)).length;
+        const pendU = allU.filter(u => u.needsDetails).length;
         const isVis = isPromoPublic(p);
         const isFeat = Boolean(p.isFeatured);
         return `
@@ -9317,7 +9689,7 @@ function renderAdmin(subTab) {
             <td><span class="st ${meta.cls}">${esc(meta.label)}</span></td>
             <td>
               <b>${actU}</b> activas / ${allU.length} total
-              <div class="m" style="font-size:.73rem">${dispU} disponible${dispU === 1 ? '' : 's'}</div>
+              <div class="m" style="font-size:.73rem">${dispU} disponible${dispU === 1 ? '' : 's'}${pendU ? ` · <span style="color:var(--warn-tx);font-weight:700">${pendU} borrador${pendU === 1 ? '' : 'es'}</span>` : ''}</div>
             </td>
             <td>
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
@@ -9345,6 +9717,15 @@ function renderAdmin(subTab) {
       if (btn) { btn.disabled = false; btn.innerHTML = `${ICO('check')} Sincronizar Firestore (45 viv. Cadmia)`; }
       drawPromos();
       refreshAdminHeaderCounts();
+    };
+
+    $('admBulkAddUnitsBtn').onclick = () => {
+      openBulkUnitsModal(PROMOS[0]?.id || 'cadmia', (_created, promoId) => {
+        adminInvPromo = promoId;
+        adminInvVis = 'PENDING';
+        drawPromos();
+        refreshAdminHeaderCounts();
+      });
     };
 
     $('admAddPromoBtn').onclick = () => {
@@ -9416,6 +9797,7 @@ function renderAdmin(subTab) {
   /* TAB 1: INVENTARIO */
   if (adminTab === 'inventario') {
     if (adminInvPromo !== 'ALL' && !PROMOS.some(p => p.id === adminInvPromo)) adminInvPromo = 'ALL';
+    const pendingDraftsCount = V.filter(v => v.needsDetails).length;
     body.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;flex:1">
@@ -9423,17 +9805,21 @@ function renderAdmin(subTab) {
           <option value="ALL" ${adminInvPromo === 'ALL' ? 'selected' : ''}>Todas las promociones (${V.length})</option>
           ${PROMOS.map(p => `<option value="${esc(p.id)}" ${adminInvPromo === p.id ? 'selected' : ''}>${esc(p.name)} (${getAllPromoUnits(p.id).length})</option>`).join('')}
         </select>
-        <select id="admInvVisSel" style="max-width:210px;margin:0;padding:8px 10px">
+        <select id="admInvVisSel" style="max-width:230px;margin:0;padding:8px 10px">
           <option value="ALL" ${adminInvVis === 'ALL' ? 'selected' : ''}>Todas (activas y ocultas)</option>
           <option value="ACTIVE" ${adminInvVis === 'ACTIVE' ? 'selected' : ''}>Solo activas en web</option>
           <option value="INACTIVE" ${adminInvVis === 'INACTIVE' ? 'selected' : ''}>Solo ocultas / desactivadas</option>
+          <option value="PENDING" ${adminInvVis === 'PENDING' ? 'selected' : ''}>Pendientes de detalles (${pendingDraftsCount})</option>
           <option value="ST_D" ${adminInvVis === 'ST_D' ? 'selected' : ''}>Estado: Disponibles</option>
           <option value="ST_C" ${adminInvVis === 'ST_C' ? 'selected' : ''}>Estado: En construcción</option>
           <option value="ST_A" ${adminInvVis === 'ST_A' ? 'selected' : ''}>Estado: Alquiladas</option>
         </select>
         <input id="admSearch" placeholder="Buscar REF-01, nave, tipología, portal..." style="max-width:250px;margin:0">
       </div>
-      <button class="btn sm" type="button" id="addUnitBtn">${ICO('plus')} Añadir vivienda / nave</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn g sm" type="button" id="bulkAddUnitsBtn">${ICO('plus')} Crear varias viviendas</button>
+        <button class="btn sm" type="button" id="addUnitBtn">${ICO('plus')} Añadir vivienda / nave</button>
+      </div>
     </div>
 
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;padding:10px 12px;background:var(--card2);border:1px solid var(--line);border-radius:4px">
@@ -9454,8 +9840,9 @@ function renderAdmin(subTab) {
       const q = ($('admSearch')?.value || '').trim().toLowerCase();
       return V.filter(v => {
         if (adminInvPromo !== 'ALL' && (v.promoId || 'cadmia') !== adminInvPromo) return false;
-        if (adminInvVis === 'ACTIVE' && v.active === false) return false;
-        if (adminInvVis === 'INACTIVE' && v.active !== false) return false;
+        if (adminInvVis === 'ACTIVE' && (v.active === false || v.needsDetails)) return false;
+        if (adminInvVis === 'INACTIVE' && v.active !== false && !v.needsDetails) return false;
+        if (adminInvVis === 'PENDING' && !v.needsDetails) return false;
         if (adminInvVis === 'ST_D' && v.st !== 'D') return false;
         if (adminInvVis === 'ST_C' && v.st !== 'C') return false;
         if (adminInvVis === 'ST_A' && v.st !== 'A') return false;
@@ -9463,32 +9850,45 @@ function renderAdmin(subTab) {
         const pr = getPromoById(v.promoId);
         const kindTxt = isNaveUnit(v) ? 'nave industrial' : 'piso vivienda';
         const promoStTxt = pr.status === 'usada' ? 'usada usadas' : '';
-        return `${v.ref} ${v.nombre || ''} ${v.portal || ''} ${v.ori || ''} ${pr.name} ${kindTxt} ${promoStTxt}`.toLowerCase().includes(q);
+        const draftTxt = v.needsDetails ? 'borrador pendiente detalles' : '';
+        return `${v.ref} ${v.nombre || ''} ${v.portal || ''} ${v.ori || ''} ${pr.name} ${kindTxt} ${promoStTxt} ${draftTxt}`.toLowerCase().includes(q);
       });
     };
 
+    const refreshVisPendingOption = () => {
+      const opt = $('admInvVisSel')?.querySelector('option[value="PENDING"]');
+      if (opt) opt.textContent = `Pendientes de detalles (${V.filter(v => v.needsDetails).length})`;
+    };
+
     const drawRows = () => {
+      refreshVisPendingOption();
       const list = getFilteredInv();
       $('invRows').innerHTML = list.length ? list.map(v => {
         const pr = getPromoById(v.promoId);
-        const isAct = v.active !== false;
+        const isPending = Boolean(v.needsDetails);
+        const isAct = v.active !== false && !isPending;
+        const actCheck = canActivateUnit(v);
         const vNave = isNaveUnit(v);
         const extras = vNave
           ? [v.t ? 'Patio/Muelle' : '', v.g ? 'Parking/Carga' : '', v.tr ? 'Oficina/Almacén' : ''].filter(Boolean).join(' · ')
           : [v.t ? 'Terraza' : '', v.g ? 'Garaje' : '', v.tr ? 'Trastero' : ''].filter(Boolean).join(' · ');
+        const plTxt = (v.pl === null || v.pl === undefined || v.pl === '') ? 'Planta pend.' : (Number(v.pl) === 0 ? 'Bajo' : 'P' + Number(v.pl));
+        const m2Txt = Number(v.m2) > 0 ? `${Number(v.m2)} m²` : '<span style="color:var(--warn-tx)">m² pend.</span>';
+        const distTxt = (isPending && !vNave && !Number(v.h) && !Number(v.b)) ? '<span style="color:var(--warn-tx)">Distribución pend.</span>' : esc(unitDistLabel(v));
+        const rentVal = Number(v.r) > 0 ? String(Number(v.r)) : '';
         return `
-        <tr style="${isAct ? '' : 'opacity:.76'}">
+        <tr style="${isAct ? '' : 'opacity:.82'}">
           <td><b>${esc(v.ref)}</b></td>
           <td>
-            <div style="font-size:.7rem;font-weight:800;color:var(--b1);text-transform:uppercase;letter-spacing:.04em">${esc(pr.name)}${vNave ? ' <span class="st NAVE" style="font-size:.58rem;padding:1px 5px;margin-left:4px">NAVE</span>' : ''}</div>
-            <b>${esc(v.nombre || '')}</b>
-            <div class="m" style="font-size:.74rem">${esc(v.portal)} · ${v.pl === 0 ? 'Bajo' : 'P' + v.pl} · ${esc(v.ori || 'Sur')} · CEE ${esc(v.cee || 'A')}</div>
+            <div style="font-size:.7rem;font-weight:800;color:var(--b1);text-transform:uppercase;letter-spacing:.04em">${esc(pr.name)}${vNave ? ' <span class="st NAVE" style="font-size:.58rem;padding:1px 5px;margin-left:4px">NAVE</span>' : ''}${isPending ? ' <span class="st R" style="font-size:.58rem;padding:1px 6px;margin-left:4px">PENDIENTE DETALLES</span>' : ''}</div>
+            ${v.nombre ? `<b>${esc(v.nombre)}</b>` : '<span class="m" style="font-style:italic">Sin nombre (completar detalles)</span>'}
+            <div class="m" style="font-size:.74rem">${esc(v.portal || 'Portal pend.')} · ${plTxt} · ${esc(v.ori || 'Sur')} · CEE ${esc(v.cee || 'A')}</div>
           </td>
           <td>
-            ${esc(unitDistLabel(v))} · ${Number(v.m2)} m²
+            ${distTxt} · ${m2Txt}
             ${extras ? `<div class="m" style="font-size:.73rem">${extras}</div>` : ''}
           </td>
-          <td><input type="number" value="${Number(v.r)}" data-rent="${esc(v.ref)}" style="width:88px;margin:0;padding:5px 8px"> €</td>
+          <td><input type="number" value="${rentVal}" placeholder="Pend." data-rent="${esc(v.ref)}" style="width:88px;margin:0;padding:5px 8px"> €</td>
           <td>
             <select data-st="${esc(v.ref)}" style="width:142px;margin:0;padding:5px 8px">
               <option value="D" ${v.st === 'D' ? 'selected' : ''}>Disponible</option>
@@ -9498,11 +9898,13 @@ function renderAdmin(subTab) {
             </select>
           </td>
           <td>
-            <button type="button" class="vis-toggle ${isAct ? 'is-on' : 'is-off'}" data-toggle-act="${esc(v.ref)}" title="Activar o desactivar esta vivienda en el catálogo público">${isAct ? 'Activa' : 'Oculta'}</button>
+            ${(!isAct && !actCheck.ok)
+              ? `<button type="button" class="vis-toggle is-off" data-toggle-act="${esc(v.ref)}" style="background:var(--warn-bg);color:var(--warn-tx);border-color:rgba(245,158,11,.45)" title="Completa los detalles obligatorios antes de activar: ${esc(actCheck.missing.join(', '))}">Pendiente</button>`
+              : `<button type="button" class="vis-toggle ${isAct ? 'is-on' : 'is-off'}" data-toggle-act="${esc(v.ref)}" title="Activar o desactivar esta vivienda en el catálogo público">${isAct ? 'Activa' : 'Oculta'}</button>`}
           </td>
           <td>
             <div style="display:flex;gap:6px;flex-wrap:nowrap">
-              <button type="button" class="btn sm" data-edit-unit="${esc(v.ref)}">${ICO('edit')} Editar</button>
+              <button type="button" class="btn sm" data-edit-unit="${esc(v.ref)}">${ICO('edit')} ${isPending ? 'Completar detalles' : 'Editar'}</button>
               <a class="btn g sm" href="#ficha/${encodeURIComponent(v.ref)}">Ver</a>
               <button type="button" class="btn bad sm" data-del-unit="${esc(v.ref)}" title="Eliminar vivienda">✕</button>
             </div>
@@ -9524,6 +9926,7 @@ function renderAdmin(subTab) {
       if (!sel) return;
       sel.innerHTML = `<option value="ALL" ${adminInvPromo === 'ALL' ? 'selected' : ''}>Todas las promociones (${V.length})</option>` +
         PROMOS.map(p => `<option value="${esc(p.id)}" ${adminInvPromo === p.id ? 'selected' : ''}>${esc(p.name)} (${getAllPromoUnits(p.id).length})</option>`).join('');
+      refreshVisPendingOption();
     };
 
     const persistUnitsBatch = async (targets) => {
@@ -9550,7 +9953,7 @@ function renderAdmin(subTab) {
 
     const applyBulkVisibility = (predicate, nextActive, label) => {
       const scope = adminInvPromo === 'ALL' ? V : V.filter(v => (v.promoId || 'cadmia') === adminInvPromo);
-      const targets = scope.filter(v => predicate(v) && (v.active !== false) !== nextActive);
+      const targets = scope.filter(v => predicate(v) && (v.active !== false) !== nextActive && (!nextActive || canActivateUnit(v).ok));
       if (!targets.length) { notify('No hay viviendas que necesiten cambios'); return; }
       targets.forEach(v => { v.active = nextActive; });
       trackBgOp(persistUnitsBatch(targets));
@@ -9561,14 +9964,20 @@ function renderAdmin(subTab) {
     };
 
     $('bulkActivateBtn').onclick = () => {
-      const targets = getFilteredInv().filter(v => v.active === false);
-      if (!targets.length) { notify('Todas las viviendas filtradas ya están activas'); return; }
-      targets.forEach(v => { v.active = true; });
-      trackBgOp(persistUnitsBatch(targets));
+      const inactive = getFilteredInv().filter(v => v.active === false || v.needsDetails);
+      if (!inactive.length) { notify('Todas las viviendas filtradas ya están activas'); return; }
+      const ready = inactive.filter(v => canActivateUnit(v).ok);
+      const skipped = inactive.length - ready.length;
+      if (!ready.length) {
+        notify(`No se puede activar: las ${skipped} vivienda(s) filtradas tienen detalles pendientes de completar.`);
+        return;
+      }
+      ready.forEach(v => { v.active = true; });
+      trackBgOp(persistUnitsBatch(ready));
       refreshAdminHeaderCounts();
       refreshAllPropertyViews();
       drawRows();
-      notify(`${targets.length} vivienda(s) activadas en la web pública`);
+      notify(`${ready.length} vivienda(s) activadas en la web pública${skipped ? ` (${skipped} omitidas por detalles pendientes)` : ''}`);
     };
     $('bulkHideOccupiedBtn').onclick = () => applyBulkVisibility(v => v.st === 'A', false, 'ocupadas ocultadas de la web');
     $('bulkHideBuildBtn').onclick = () => applyBulkVisibility(v => v.st === 'C', false, 'en construcción ocultadas de la web');
@@ -9590,7 +9999,7 @@ function renderAdmin(subTab) {
         if (v) {
           const maxR = isNaveUnit(v) ? 100000 : 50000;
           if (!Number.isFinite(nextRent) || nextRent < 100 || nextRent > maxR) {
-            e.target.value = String(v.r);
+            e.target.value = Number(v.r) > 0 ? String(v.r) : '';
             notify(`La renta debe estar entre 100 € y ${maxR.toLocaleString('es-ES')} €`);
             return;
           }
@@ -9607,7 +10016,15 @@ function renderAdmin(subTab) {
       if (togBtn) {
         const v = V.find(x => x.ref === togBtn.dataset.toggleAct);
         if (v) {
-          v.active = v.active === false;
+          const wantsActive = v.active === false || Boolean(v.needsDetails);
+          if (wantsActive) {
+            const check = canActivateUnit(v);
+            if (!check.ok) {
+              notify(`Completa los detalles de ${v.ref} antes de activarla (faltan: ${check.missing.slice(0, 3).join(', ')})`);
+              return;
+            }
+          }
+          v.active = wantsActive;
           trackBgOp(cloudSaveUnit(v));
           refreshAdminHeaderCounts();
           refreshAllPropertyViews();
@@ -9639,6 +10056,18 @@ function renderAdmin(subTab) {
           });
         }
       }
+    };
+
+    $('bulkAddUnitsBtn').onclick = () => {
+      openBulkUnitsModal(adminInvPromo !== 'ALL' ? adminInvPromo : (PROMOS[0]?.id || 'cadmia'), (_created, promoId) => {
+        adminInvPromo = promoId;
+        adminInvVis = 'PENDING';
+        if ($('admInvPromoSel')) $('admInvPromoSel').value = promoId;
+        if ($('admInvVisSel')) $('admInvVisSel').value = 'PENDING';
+        refreshInvPromoOptions();
+        drawRows();
+        refreshAdminHeaderCounts();
+      });
     };
 
     $('addUnitBtn').onclick = () => {
