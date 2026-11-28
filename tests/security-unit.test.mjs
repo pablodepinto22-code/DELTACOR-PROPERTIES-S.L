@@ -33,11 +33,16 @@ import {
   partitionSolicitudes
 } from '../src/solicitations.js';
 
-test('sha256Hex matches Node crypto SHA-256 and bootstrap hashes', () => {
+test('sha256Hex matches Node crypto SHA-256 and bootstrap hashes exclude legacy admin@invercor.es', () => {
   const sample = 'deltacor.properties@gmail.com';
   const expected = crypto.createHash('sha256').update(sample, 'utf8').digest('hex');
+  const secondAdmin = crypto.createHash('sha256').update('estrella.deltacorproperties@gmail.com', 'utf8').digest('hex');
+  const removedLegacy = crypto.createHash('sha256').update('admin@invercor.es', 'utf8').digest('hex');
   assert.equal(sha256Hex(sample), expected);
+  assert.equal(BOOTSTRAP_ADMIN_HASHES.length, 2);
   assert.equal(BOOTSTRAP_ADMIN_HASHES.includes(expected), true);
+  assert.equal(BOOTSTRAP_ADMIN_HASHES.includes(secondAdmin), true);
+  assert.equal(BOOTSTRAP_ADMIN_HASHES.includes(removedLegacy), false, 'Legacy admin@invercor.es hash must be removed');
   assert.equal(sha256Hex(''), crypto.createHash('sha256').update('').digest('hex'));
 });
 

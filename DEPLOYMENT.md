@@ -22,7 +22,7 @@ npm test
 La carpeta `dist/` generada contiene **únicamente** activos públicos seguros:
 - `index.html`, `manifest.webmanifest`, `robots.txt`, `_headers` (con hashes SHA-256 compilados)
 - `logo-deltacor.png`, `logo-deltacor-icon.png`, `og-deltacor.jpg`, `og-deltacor-square.jpg`
-- `src/config.js`, `src/security.js`, `src/solicitations.js`, `src/apps-script-template.js`
+- `src/config.js`, `src/security.js`, `src/solicitations.js`, `src/units.js`, `src/apps-script-template.js`
 - `assets/demo/*.webp`
 
 **Nunca se copian a `dist/`:** `server.js`, `src/server-security.js`, `firestore.rules`, `package.json`, `.env*`, `scripts/`, `tests/` ni ficheros ocultos.
@@ -62,7 +62,7 @@ Los cambios en [`firestore.rules`](./firestore.rules) **no se aplican solos** al
 
 1. Abre **Firebase Console** → proyecto `invencor-a1477` → **Firestore Database** → pestaña **Reglas**.
 2. Guarda una copia de las reglas actuales por seguridad.
-3. Revisa si debes mantener o retirar `admin@invercor.es` dentro de `isBootstrapAdmin()`.
+3. Comprueba que `isBootstrapAdmin()` contiene únicamente las cuentas corporativas activas (`deltacor.properties@gmail.com` y `estrella.deltacorproperties@gmail.com`; `admin@invercor.es` ya ha sido retirada).
 4. Pega el contenido completo de [`firestore.rules`](./firestore.rules).
 5. Usa el **Simulador de reglas** de Firebase Console para comprobar:
    - Usuario normal autenticado leyendo su propia solicitud (`ownerUid == uid`) → **Permitido**.

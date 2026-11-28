@@ -25,8 +25,7 @@ export const FIREBASE_CONFIG = Object.freeze({
 // La autorización real la imponen firestore.rules, Firebase Custom Claims y Apps Script v4.8.
 export const BOOTSTRAP_ADMIN_HASHES = Object.freeze([
   '903e23eb94b38ba15327c7c90992115ceddf9b4b9be735ee048f6fb8f9f5190a',
-  '8f9aa0c233df946c880c56989f73f927a558a9b8c06ca8e6c1d9f6731378f06d',
-  'ff24cda2a1a75869f12542f034abb412366b658baf866be8d46a0246101fd6ce'
+  '8f9aa0c233df946c880c56989f73f927a558a9b8c06ca8e6c1d9f6731378f06d'
 ]);
 
 export function getRuntimeBaseUrl() {

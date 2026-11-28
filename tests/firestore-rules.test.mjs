@@ -12,11 +12,14 @@ test('firestore.rules uses rules_version 2 and denies everything by default', ()
   assert.match(rules, /match\s*\/\{document=\*\*\}\s*\{\s*allow read, write:\s*if false;\s*\}/);
 });
 
-test('firestore.rules requires verified email and supports Custom Claims in isAdmin()', () => {
+test('firestore.rules requires verified email, supports Custom Claims, and excludes legacy admin@invercor.es', () => {
   assert.match(rules, /request\.auth\.token\.email_verified\s*==\s*true/);
   assert.match(rules, /function\s+hasAdminClaim\(\)/);
   assert.match(rules, /request\.auth\.token\.admin\s*==\s*true/);
   assert.match(rules, /function\s+isAdmin\(\)\s*\{\s*return\s+hasAdminClaim\(\)/);
+  assert.match(rules, /'deltacor\.properties@gmail\.com'/);
+  assert.match(rules, /'estrella\.deltacorproperties@gmail\.com'/);
+  assert.equal(rules.toLowerCase().includes('admin@invercor.es'), false, 'Legacy admin@invercor.es must not exist in firestore.rules');
 });
 
 test('firestore.rules prevents non-admins from escalating or enumerating /admins', () => {

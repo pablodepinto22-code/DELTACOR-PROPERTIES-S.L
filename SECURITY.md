@@ -19,7 +19,7 @@ La autorización real **nunca depende únicamente del JavaScript del navegador**
 1. **Verificación obligatoria de correo (`isSignedIn()`):** Toda operación privilegiada o lectura de datos personales exige `request.auth != null && request.auth.token.email_verified == true`.
 2. **Roles de administrador (`isAdmin()`):** Se conceden si se cumple cualquiera de estas condiciones verificadas en servidor:
    - **Firebase Custom Claims:** `request.auth.token.admin == true` o `request.auth.token.role == 'admin'`.
-   - **Administradores iniciales (`isBootstrapAdmin()`):** Correos autorizados en la regla (revisar retirada de `admin@invercor.es` con dirección antes de producción).
+   - **Administradores iniciales (`isBootstrapAdmin()`):** Cuentas corporativas activas autorizadas en la regla (`deltacor.properties@gmail.com` y `estrella.deltacorproperties@gmail.com`; la cuenta heredada `admin@invercor.es` ya ha sido retirada).
    - **Colección `/admins/{email}`:** Documento existente con `role == 'admin'`. Los usuarios normales **no pueden listar, crear, modificar ni eliminar** documentos en `/admins`.
 3. **Aislamiento de candidaturas (`/solicitudes/{solId}`):**
    - **`get`:** Solo administradores verificados o el propietario autenticado mediante `ownerUid == request.auth.uid` (y documentos históricos sin `ownerUid` que coincidan con `userEmail()`).
@@ -163,5 +163,5 @@ service firebase.storage {
    - Evaluar la carga de **Google Fonts** desde servidores externos de Google respecto a jurisprudencia europea de privacidad (o alojar las fuentes localmente en `assets/fonts/` en la fase OVH).
 6. **Procedimiento de derechos ARSULIPO (Acceso, Rectificación, Supresión, Limitación, Portabilidad y Oposición):**
    - Establecer un protocolo interno (plazo legal máx. 1 mes) que asegure la supresión coordinada en **los 4 repositorios**: Firebase Auth, Cloud Firestore, Google Sheets (`Promociones`, `Archivo`, `Suscriptores`) y buzón de correo corporativo.
-7. **Revisión de cuentas administradoras heredadas:**
-   - Confirmar con dirección si la cuenta `admin@invercor.es` debe eliminarse de `firestore.rules`, `src/config.js` (`BOOTSTRAP_ADMIN_HASHES`) y `src/apps-script-template.js`.
+7. **Cuentas administradoras heredadas (completado en código):**
+   - La cuenta heredada `admin@invercor.es` ya ha sido eliminada de `firestore.rules`, `src/config.js` (`BOOTSTRAP_ADMIN_HASHES`) y `src/apps-script-template.js`. Confirmar en Firebase Console (`Authentication` y colección `/admins`) que no queda ninguna cuenta heredada sin uso.

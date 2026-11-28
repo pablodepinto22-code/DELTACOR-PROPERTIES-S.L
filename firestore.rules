@@ -24,12 +24,11 @@ service cloud.firestore {
       );
     }
 
-    // Correos de administrador iniciales (revisar 'admin@invercor.es' con dirección antes de producción)
+    // Correos de administrador iniciales de Deltacor Properties S.L.
     function isBootstrapAdmin() {
       return isSignedIn() && userEmail() in [
         'deltacor.properties@gmail.com',
-        'estrella.deltacorproperties@gmail.com',
-        'admin@invercor.es'
+        'estrella.deltacorproperties@gmail.com'
       ];
     }
 

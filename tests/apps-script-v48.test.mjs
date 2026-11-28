@@ -238,6 +238,7 @@ const VALID_TOKEN_FS_EMPTY_ROLE = 'D'.repeat(64);
 const VALID_TOKEN_NORMAL_USER = 'E'.repeat(64);
 const VALID_TOKEN_UNVERIFIED = 'F'.repeat(64);
 const VALID_TOKEN_DISABLED = 'G'.repeat(64);
+const VALID_TOKEN_LEGACY_INVERCOR = 'H'.repeat(64);
 
 const BASE_TOKENS = {
   [VALID_TOKEN_BOOTSTRAP]: { localId: 'u-boot', email: 'deltacor.properties@gmail.com', emailVerified: true },
@@ -247,6 +248,7 @@ const BASE_TOKENS = {
   [VALID_TOKEN_NORMAL_USER]: { localId: 'u-norm', email: 'cliente@gmail.com', emailVerified: true },
   [VALID_TOKEN_UNVERIFIED]: { localId: 'u-unv', email: 'deltacor.properties@gmail.com', emailVerified: false },
   [VALID_TOKEN_DISABLED]: { localId: 'u-dis', email: 'deltacor.properties@gmail.com', emailVerified: true, disabled: true },
+  [VALID_TOKEN_LEGACY_INVERCOR]: { localId: 'u-leg', email: 'admin@invercor.es', emailVerified: true },
 };
 
 const BASE_FS_ADMINS = {
@@ -261,9 +263,14 @@ test('v4.8 doGet reports version 4.8 and excludes Archivo/Suscriptores from prom
   assert.equal(res.version, APPS_SCRIPT_VERSION);
   assert.equal(res.authRequired, true);
   assert.deepEqual(res.promoSheets, ['Residencial Cadmia']);
+  assert.equal(
+    APPS_SCRIPT_TEMPLATE.includes('ff24cda2a1a75869f12542f034abb412366b658baf866be8d46a0246101fd6ce'),
+    false,
+    'Legacy admin@invercor.es hash must be absent from APPS_SCRIPT_TEMPLATE'
+  );
 });
 
-test('all 10 admin-only actions reject unauthenticated, unverified, disabled, and non-admin callers', () => {
+test('all 10 admin-only actions reject unauthenticated, unverified, disabled, legacy admin@invercor.es, and non-admin callers', () => {
   const h = createAppsScriptHarness({ tokenUsers: BASE_TOKENS, firestoreAdminDocs: BASE_FS_ADMINS });
   const adminActions = [
     'ensure_promo_sheet', 'delete_promo_sheet', 'delete', 'archive', 'restore',
@@ -273,6 +280,7 @@ test('all 10 admin-only actions reject unauthenticated, unverified, disabled, an
   for (const action of adminActions) {
     assert.equal(h.callPost({ action }).error, 'admin_auth_required', `No token must fail for ${action}`);
     assert.equal(h.callPost({ action, idToken: VALID_TOKEN_NORMAL_USER }).error, 'admin_auth_required', `Normal user must fail for ${action}`);
+    assert.equal(h.callPost({ action, idToken: VALID_TOKEN_LEGACY_INVERCOR }).reason, 'not_admin', `Removed legacy admin@invercor.es must fail for ${action}`);
     assert.equal(h.callPost({ action, idToken: VALID_TOKEN_UNVERIFIED }).reason, 'email_not_verified', `Unverified user must fail for ${action}`);
     assert.equal(h.callPost({ action, idToken: VALID_TOKEN_DISABLED }).reason, 'invalid_user', `Disabled user must fail for ${action}`);
     assert.equal(h.callPost({ action, idToken: VALID_TOKEN_FS_EMPTY_ROLE }).reason, 'not_admin', `Firestore doc without explicit role='admin' must fail for ${action}`);

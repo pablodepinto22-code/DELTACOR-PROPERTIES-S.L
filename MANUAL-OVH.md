@@ -126,7 +126,7 @@ AddType application/manifest+json .webmanifest
    - Revisa en **Authentication → Templates** el remitente y el enlace de acción para coherencia con la marca Deltacor Properties.
 3. **Cloud Firestore — Publicar reglas endurecidas:**
    - Publica [`firestore.rules`](./firestore.rules) desde Firebase Console → Firestore Database → Reglas.
-   - Si dirección ya no usa `admin@invercor.es`, retírala antes de publicar.
+   - La cuenta heredada `admin@invercor.es` ya ha sido retirada de `firestore.rules`, `src/config.js` y Apps Script v4.8; verifica que tampoco permanezca en `/admins` ni en Firebase Auth si ya no se utiliza.
 4. **Google Cloud Console — Restricción de API Key (recomendado):**
    - En **APIs & Services → Credentials**, restringe la Browser API Key de Firebase por **HTTP Referrers** a tus dominios activos + `https://invencor-a1477.firebaseapp.com/*` y limita las APIs permitidas a Firebase Auth / Firestore / Installations / Analytics. *(Nota: Google Apps Script consulta `accounts:lookup` desde servidores de Google sin referrer HTTP; si restringes la Browser API Key por referrer, crea una segunda clave restringida por API para `FIREBASE_API_KEY` en Apps Script).*
 5. **Google Apps Script v4.8:**

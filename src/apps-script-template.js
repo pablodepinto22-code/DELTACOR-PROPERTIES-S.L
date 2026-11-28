@@ -24,8 +24,7 @@ var FIREBASE_API_KEY = 'AIzaSyAl7NBWnMGu5sTDTs4drdh7SsfxRCozpIg';
 // Hashes SHA-256 de administradores iniciales (también se aceptan Custom Claims admin=true y Firestore /admins/{email})
 var BOOTSTRAP_ADMIN_HASHES = [
   '903e23eb94b38ba15327c7c90992115ceddf9b4b9be735ee048f6fb8f9f5190a',
-  '8f9aa0c233df946c880c56989f73f927a558a9b8c06ca8e6c1d9f6731378f06d',
-  'ff24cda2a1a75869f12542f034abb412366b658baf866be8d46a0246101fd6ce'
+  '8f9aa0c233df946c880c56989f73f927a558a9b8c06ca8e6c1d9f6731378f06d'
 ];
 
 // Ejecuta esta función UNA VEZ (botón ▶ Ejecutar) para autorizar Sheets + UrlFetchApp (Firebase) + MailApp (Emails)
