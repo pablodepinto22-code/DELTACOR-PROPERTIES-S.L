@@ -32,9 +32,14 @@ jobs:
       - name: Comprobar sintaxis
         run: npm run lint
 
-      # pretest ejecuta scripts/build-static.mjs, que genera dist/ con los hashes CSP
+      # pretest ejecuta scripts/build-static.mjs, que genera dist/ con los hashes CSP.
+      # SITE_URL (Settings → Secrets and variables → Actions → Variables) es opcional: cuando la web
+      # esté en OVH, ponla con el dominio definitivo y esta copia de GitHub Pages declarará ese
+      # dominio como canónico (evita contenido duplicado en Google). Vacía = URL de GitHub Pages.
       - name: Tests (incluye build de dist/)
         run: npm test
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
 
       - uses: actions/configure-pages@v5
 

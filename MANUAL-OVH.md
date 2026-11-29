@@ -42,60 +42,39 @@ En **OVHcloud → Web Cloud → Dominios → [tu dominio] → Zona DNS**:
 
 ## 4. Preparar la compilación para el dominio definitivo
 
-1. Actualiza las etiquetas SEO/Open Graph en `index.html` (`canonical`, `og:url`, `og:image`, `twitter:image` y `JSON-LD`) **solo cuando el dominio definitivo ya responda por HTTPS**, o deja que `server.js` las reescriba dinámicamente mediante `APP_URL` y `ALLOWED_HOSTS`.
-2. Ejecuta en local la verificación y compilación limpia:
-   ```bash
-   npm run lint
-   npm run build
-   npm test
-   ```
-3. Verifica el contenido de `dist/` (debe incluir `index.html`, `src/*.js`, `assets/demo/*.webp`, `manifest.webmanifest`, `robots.txt`, logos y `_headers`; nunca `server.js` ni `firestore.rules`).
+El dominio se configura en **un solo sitio**: el build sustituye automáticamente la URL de GitHub Pages (`canonical`, `og:url`, `og:image`, `twitter:image`, iconos y `JSON-LD`) por el dominio definitivo, recalcula los hashes CSP y genera `.htaccess`, `sitemap.xml` y `robots.txt`. **No hay que editar `index.html` ni copiar hashes a mano.**
+
+### Opción 1 (recomendada, sin instalar nada): paquete desde GitHub
+1. En GitHub, pestaña **Actions → «Paquete para OVH» → Run workflow**.
+2. Escribe el dominio con `https://` (por ejemplo `https://www.deltacor.es`) y pulsa **Run workflow**.
+3. Cuando termine en verde, abre la ejecución y descarga **`deltacor-ovh-www`** en *Artifacts*. Es un `.zip` con el contenido listo para `/www/` (incluye el `.htaccess`).
+
+### Opción 2: en tu ordenador (Node.js 20+)
+```bash
+npm run lint
+npm test
+npm run build -- --site-url=https://www.tu-dominio.es
+```
+El resultado queda en `dist/`. Sin `--site-url` se compila para la URL actual de GitHub Pages.
+
+> El dominio que indiques es el **canónico**: el `.htaccess` redirige con `301` cualquier otra variante (con/sin `www`) a ese dominio exacto. Decide antes si quieres `www.tu-dominio.es` o `tu-dominio.es`.
+
+Contenido esperado del paquete: `index.html`, `.htaccess`, `sitemap.xml`, `robots.txt`, `_headers`, `manifest.webmanifest`, logos, imágenes Open Graph, `src/*.js` (5 módulos públicos) y `assets/demo/*.webp`. **Nunca** `server.js`, `firestore.rules`, `package.json`, `tests/` ni `scripts/`.
 
 ---
 
 ## 5. Despliegue en OVH (elige la modalidad contratada)
 
 ### Modalidad A — Hosting Web compartido OVH (Apache + FTP/SFTP)
-1. Sube el contenido completo de **`dist/`** dentro de la carpeta raíz pública de tu multisite (normalmente `/www/`).
-2. Crea un archivo `.htaccess` en `/www/.htaccess` con redirección HTTPS, cabeceras de seguridad, compresión y caché (sustituye los hashes SHA-256 por los que genera `npm run build` en `dist/_headers`):
+1. Descomprime el paquete del paso 4 y sube **su contenido** (no la carpeta) a la raíz pública de tu multisite, normalmente `/www/`, con FileZilla u otro cliente FTP/SFTP. Activa en el cliente FTP la opción de **mostrar archivos ocultos** para comprobar que `.htaccess` se ha subido.
+2. No hace falta crear ni editar el `.htaccess`: viene generado con:
+   - redirección `301` a HTTPS (compatible con el proxy/CDN de OVH) y al dominio canónico;
+   - cabeceras de seguridad (HSTS, `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`) y la **CSP estricta con los hashes SHA-256 exactos** de esa versión de `index.html`;
+   - bloqueo de archivos ocultos y, como defensa extra, de `server.js`, `package.json`, `firestore.rules`, `*.md`, `tests/`, `scripts/`… por si por error se sube el proyecto entero;
+   - tipos MIME correctos para los módulos ES, compresión y caché.
+3. **Cada vez que cambies la web**, genera un paquete nuevo (paso 4) y vuelve a subir *todos* los archivos: el `.htaccess` y el `index.html` deben ser siempre de la misma compilación, porque los hashes CSP dependen del contenido exacto de `index.html`.
 
-```apache
-# Forzar HTTPS
-RewriteEngine On
-RewriteCond %{HTTPS} !=on
-RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
-
-# Bloquear acceso a archivos ocultos
-RewriteRule "(^|/)\." - [F]
-
-# Cabeceras de seguridad (copiar la línea Content-Security-Policy exacta de dist/_headers)
-<IfModule mod_headers.c>
-  Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
-  Header always set X-Content-Type-Options "nosniff"
-  Header always set X-Frame-Options "SAMEORIGIN"
-  Header always set X-XSS-Protection "0"
-  Header always set Referrer-Policy "strict-origin-when-cross-origin"
-  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
-  Header always set Cross-Origin-Opener-Policy "same-origin-allow-popups"
-  Header always set Cross-Origin-Resource-Policy "same-origin"
-  # Pegar aquí el valor exacto generado por `npm run build` en dist/_headers:
-  # Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'sha256-...' ..."
-</IfModule>
-
-# Tipos MIME y caché
-AddType application/javascript .js .mjs
-AddType application/manifest+json .webmanifest
-<IfModule mod_expires.c>
-  ExpiresActive On
-  ExpiresByType text/html "access plus 0 seconds"
-  ExpiresByType application/javascript "access plus 1 hour"
-  ExpiresByType image/webp "access plus 7 days"
-  ExpiresByType image/jpeg "access plus 1 day"
-  ExpiresByType image/png "access plus 1 day"
-</IfModule>
-```
-
-> **Importante:** Cada vez que modifiques `index.html` y recompiles con `npm run build`, actualiza la línea `Content-Security-Policy` de `.htaccess` con los nuevos hashes SHA-256 generados en `dist/_headers`.
+> Validado con Apache 2.4: sintaxis correcta (`apache2 -t`), redirecciones `http://dominio.es → https://dominio.es → https://www.dominio.es`, cabeceras y CSP estricta en el navegador sin errores, y `403` para archivos internos.
 
 ### Modalidad B — VPS / Servidor Node.js en OVH (`server.js`)
 1. Clona el repositorio en el VPS y ejecuta `npm ci --omit=dev`.
@@ -114,6 +93,7 @@ AddType application/manifest+json .webmanifest
    ```
 3. Configura Nginx como proxy inverso hacia `http://127.0.0.1:3000` pasando `Host`, `X-Real-IP`, `X-Forwarded-For` y `X-Forwarded-Proto $scheme`.
 4. Inicia el proceso con `systemd` o `pm2` (`pm2 start server.js --name deltacor`). En esta modalidad `server.js` calcula automáticamente los hashes CSP SHA-256 sin editar cabeceras manualmente.
+5. `server.js` reescribe por sí solo las etiquetas SEO/Open Graph con el dominio de `APP_URL`/`ALLOWED_HOSTS` y sirve `robots.txt` y `sitemap.xml` generados con ese dominio.
 
 ---
 
@@ -133,6 +113,8 @@ AddType application/manifest+json .webmanifest
    - Sigue los pasos de la sección 5 de [`DEPLOYMENT.md`](./DEPLOYMENT.md) para publicar la versión **4.8** endurecida.
 6. **Panel Admin (`#admin/config`):**
    - Inicia sesión como admin en el nuevo dominio HTTPS y actualiza el campo **Dominio web para Códigos QR** con la URL definitiva (`https://www.tu-dominio.es/`).
+   - *Red de seguridad:* si el campo sigue con la URL antigua de GitHub Pages, la web usa automáticamente el dominio nuevo para los QR y para el enlace al Área de clientes de los correos. Aun así, actualízalo para que quede guardado.
+7. **GitHub Pages (copia antigua):** si la mantienes publicada, crea en GitHub **Settings → Secrets and variables → Actions → Variables** la variable `SITE_URL` con el dominio definitivo. La copia de GitHub Pages pasará a declarar el dominio de OVH como canónico y Google no la tratará como contenido duplicado.
 
 ---
 

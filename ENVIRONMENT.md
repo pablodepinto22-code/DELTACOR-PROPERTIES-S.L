@@ -21,6 +21,12 @@ Usa [`.env.example`](./.env.example) como plantilla. **Nunca subas un archivo `.
 | `RATE_LIMIT_WINDOW_MS` | `60000` | No | Ventana de rate limiting por IP en milisegundos (mín. 1000 ms). |
 | `RATE_LIMIT_MAX` | `240` | No | Número máximo de peticiones `GET`/`HEAD` por IP dentro de la ventana (mín. 10). |
 
+### Variable del build estático (`scripts/build-static.mjs`)
+
+| Variable / argumento | Por defecto | Descripción |
+|---|---|---|
+| `SITE_URL` o `--site-url=` | *(vacía = URL de GitHub Pages)* | Dominio público definitivo con `https://` (p. ej. `https://www.deltacor.es`). El build sustituye la URL de GitHub Pages en `dist/index.html`, recalcula los hashes CSP y genera `dist/.htaccess` (con redirección al dominio canónico), `dist/sitemap.xml` y `dist/robots.txt`. Una URL no HTTPS o mal formada detiene el build. En GitHub Actions se lee de la variable de repositorio `SITE_URL` (workflow de Pages) o del formulario del workflow «Paquete para OVH». |
+
 ---
 
 ## 2. Configuración del cliente (`src/config.js`)

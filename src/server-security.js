@@ -35,6 +35,63 @@ export const PUBLIC_SRC_MODULES = new Set([
   'apps-script-template.js',
 ]);
 
+// URL pública actual (GitHub Pages). Es la que aparece escrita en index.html (canonical, Open Graph,
+// JSON-LD...). server.js y scripts/build-static.mjs la sustituyen por el dominio definitivo
+// (APP_URL / SITE_URL) sin tener que editar index.html a mano el día de la migración a OVH.
+export const LEGACY_PUBLIC_ORIGIN = 'https://pablodepinto22-code.github.io/DELTACOR-PROPERTIES-S.L/';
+
+/**
+ * Normaliza la URL pública definitiva (p. ej. "https://www.deltacor.es") a "https://host/ruta/".
+ * Solo acepta HTTPS (o http://localhost para pruebas), sin credenciales, query ni fragmento.
+ * Devuelve '' si el valor está vacío y lanza un error si es inválido.
+ */
+export function normalizeSiteUrl(raw) {
+  const val = String(raw || '').trim();
+  if (!val) return '';
+  let u;
+  try {
+    u = new URL(val);
+  } catch {
+    throw new Error(`SITE_URL inválida: "${val}" (ejemplo válido: https://www.deltacor.es)`);
+  }
+  const isLocal = /^(localhost|127\.0\.0\.1)$/i.test(u.hostname);
+  if (u.protocol !== 'https:' && !(isLocal && u.protocol === 'http:')) {
+    throw new Error(`SITE_URL debe empezar por https:// (recibido: "${val}")`);
+  }
+  if (u.username || u.password || u.search || u.hash) {
+    throw new Error(`SITE_URL no puede llevar usuario, contraseña, "?" ni "#" (recibido: "${val}")`);
+  }
+  const pathname = u.pathname.endsWith('/') ? u.pathname : `${u.pathname}/`;
+  return `${u.protocol}//${u.host.toLowerCase()}${pathname}`;
+}
+
+function escXml(str) {
+  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// La SPA usa rutas con "#", por lo que solo hay una URL indexable: la portada
+export function buildSitemapXml(siteUrl) {
+  const url = normalizeSiteUrl(siteUrl) || LEGACY_PUBLIC_ORIGIN;
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>${escXml(url)}</loc>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+</urlset>
+`;
+}
+
+export function buildRobotsTxt(siteUrl) {
+  const url = normalizeSiteUrl(siteUrl) || LEGACY_PUBLIC_ORIGIN;
+  return `User-agent: *
+Allow: /
+
+Sitemap: ${url}sitemap.xml
+`;
+}
+
 export const VALID_HOST_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*(?::\d{1,5})?$/i;
 export const LOCAL_HOST_RE = /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(:\d+)?$/i;
 
@@ -125,22 +182,28 @@ export function getValidOrigin(req, { allowedHosts = new Set(), appUrl = '' } = 
   const hostValid = Boolean(rawHost && VALID_HOST_RE.test(rawHost));
   const hostAllowed = !allowedHosts.size || allowedHosts.has(rawHost);
 
-  if (hostValid && hostAllowed && !LOCAL_HOST_RE.test(rawHost)) {
-    return `${proto}://${rawHost}`;
-  }
-
+  let appOrigin = '';
+  let appHost = '';
   const rawEnvUrl = String(appUrl || '').trim().replace(/\/+$/, '');
   if (rawEnvUrl) {
     try {
       const parsed = new URL(rawEnvUrl);
       if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-        return parsed.origin + parsed.pathname.replace(/\/+$/, '');
+        appOrigin = parsed.origin + parsed.pathname.replace(/\/+$/, '');
+        appHost = parsed.host.toLowerCase();
       }
     } catch {
       // Ignore malformed APP_URL
     }
   }
-  return '';
+
+  if (hostValid && hostAllowed && !LOCAL_HOST_RE.test(rawHost)) {
+    // Si el host es el de APP_URL, se respeta su protocolo (https) aunque el proxy no envíe X-Forwarded-Proto
+    if (appOrigin && rawHost === appHost) return appOrigin;
+    return `${proto}://${rawHost}`;
+  }
+
+  return appOrigin;
 }
 
 export function resolveCorsOrigin(originHeader, allowedOrigins) {

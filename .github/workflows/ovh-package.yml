@@ -1,0 +1,52 @@
+# Genera un .zip listo para subir por FTP al hosting web de OVH (carpeta /www).
+# Uso: pestaña Actions → «Paquete para OVH» → Run workflow → escribe el dominio → descarga el .zip
+# desde el apartado «Artifacts» de la ejecución. No publica nada ni toca la web actual.
+name: Paquete para OVH
+
+on:
+  workflow_dispatch:
+    inputs:
+      site_url:
+        description: 'Dominio definitivo con https (ej. https://www.deltacor.es)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Build de dist/ para el dominio definitivo
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Comprobar sintaxis y tests
+        run: npm run lint && npm test
+
+      # Se pasa por variable de entorno (no interpolado en el script) para evitar inyección de comandos
+      - name: Build para el dominio definitivo
+        env:
+          SITE_URL: ${{ inputs.site_url }}
+        run: node scripts/build-static.mjs
+
+      - name: Comprobar que no queda ninguna URL de GitHub Pages
+        run: |
+          if grep -q "github.io" dist/index.html; then
+            echo "::error::dist/index.html todavía contiene github.io"
+            exit 1
+          fi
+          test -f dist/.htaccess
+
+      # include-hidden-files: el .htaccess empieza por punto y si no se omitiría del zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deltacor-ovh-www
+          path: dist/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30

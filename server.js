@@ -13,7 +13,11 @@ import {
   sanitizeRequestPath,
   getValidOrigin,
   resolveCorsOrigin,
-  createRateLimiter
+  createRateLimiter,
+  LEGACY_PUBLIC_ORIGIN,
+  normalizeSiteUrl,
+  buildSitemapXml,
+  buildRobotsTxt
 } from './src/server-security.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -27,7 +31,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
 const FORCE_HTTPS = String(process.env.FORCE_HTTPS || '').toLowerCase() === 'true';
 
-const DEFAULT_PUBLIC_ORIGIN = 'https://pablodepinto22-code.github.io/DELTACOR-PROPERTIES-S.L/';
+const DEFAULT_PUBLIC_ORIGIN = LEGACY_PUBLIC_ORIGIN;
 const INDEX_PATH = path.join(__dirname, 'index.html');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
@@ -160,7 +164,28 @@ app.get('/assets/demo/:demoAsset', (req, res, next) => {
   return res.sendFile(filePath);
 });
 
-// 7. Explicit allowlisted root public assets (OG images, logos, manifest, robots.txt)
+// 7a. robots.txt + sitemap.xml generados con el dominio público activo (APP_URL o Host permitido)
+function resolvePublicSiteUrl(req) {
+  for (const candidate of [process.env.APP_URL, getValidOrigin(req, { allowedHosts: ALLOWED_HOSTS, appUrl: process.env.APP_URL })]) {
+    try {
+      const url = normalizeSiteUrl(candidate);
+      if (url) return url;
+    } catch {
+      // URL no válida para SEO (p. ej. http en desarrollo): se prueba la siguiente
+    }
+  }
+  return LEGACY_PUBLIC_ORIGIN;
+}
+app.get('/robots.txt', (req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.type('text/plain; charset=utf-8').send(buildRobotsTxt(resolvePublicSiteUrl(req)));
+});
+app.get('/sitemap.xml', (req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.type('application/xml; charset=utf-8').send(buildSitemapXml(resolvePublicSiteUrl(req)));
+});
+
+// 7b. Explicit allowlisted root public assets (OG images, logos, manifest)
 app.get('/:rootAsset', (req, res, next) => {
   const name = req.params.rootAsset;
   if (!PUBLIC_ROOT_FILES.has(name)) return next();

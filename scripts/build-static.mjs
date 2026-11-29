@@ -1,16 +1,24 @@
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
-import { extractInlineScriptHashes, buildCspHeader } from '../src/server-security.js';
+import { fileURLToPath, pathToFileURL } from 'url';
+import {
+  extractInlineScriptHashes,
+  buildCspHeader,
+  LEGACY_PUBLIC_ORIGIN,
+  normalizeSiteUrl,
+  buildSitemapXml,
+  buildRobotsTxt
+} from '../src/server-security.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, '..');
-const DIST = path.join(ROOT, 'dist');
+const DEFAULT_DIST = path.join(ROOT, 'dist');
 
 // Explicit allowlist of public static files deployed to static hosting (Cloudflare Pages / GitHub Pages / OVH).
 // Never copies server.js, src/server-security.js, firestore.rules, package.json, scripts/, tests/, docs, or dotfiles.
-const PUBLIC_FILES = [
+// (dist/.htaccess, dist/sitemap.xml and dist/robots.txt are GENERATED below, not copied.)
+export const PUBLIC_FILES = [
   'index.html',
   'manifest.webmanifest',
   'robots.txt',
@@ -32,53 +40,174 @@ const PUBLIC_FILES = [
   'assets/demo/bano_porcelanico_gres.webp',
 ];
 
-fs.rmSync(DIST, { recursive: true, force: true });
-fs.mkdirSync(DIST, { recursive: true });
+/**
+ * Genera el .htaccess para hosting Apache (OVH Web Hosting): HTTPS forzado, dominio canónico
+ * opcional, bloqueo de archivos ocultos, cabeceras de seguridad con la CSP SHA-256 exacta,
+ * compresión y caché. Se regenera en cada build, así que nunca hay que copiar hashes a mano.
+ */
+export function buildHtaccess({ csp, siteUrl = '' }) {
+  const canonicalHost = siteUrl ? new URL(siteUrl).host : '';
+  const isLocal = /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(canonicalHost);
+  const hostRule = canonicalHost && !isLocal
+    ? `
+# Dominio canónico: redirige cualquier otro host (p. ej. sin/con www) a ${canonicalHost}
+RewriteCond %{HTTP_HOST} !^${canonicalHost.replace(/[.]/g, '\\.')}$ [NC]
+RewriteCond %{HTTP_HOST} !^(localhost|127\\.0\\.0\\.1)(:[0-9]+)?$ [NC]
+RewriteRule ^ https://${canonicalHost}%{REQUEST_URI} [L,R=301]
+`
+    : '';
+  return `# ============================================================================
+# DELTACOR PROPERTIES S.L. · .htaccess para OVH Web Hosting (Apache)
+# GENERADO AUTOMÁTICAMENTE por "npm run build" — no lo edites a mano:
+# se sobrescribe en cada build con los hashes CSP correctos de index.html.
+# ============================================================================
 
-let copied = 0;
-for (const rel of PUBLIC_FILES) {
-  const src = path.join(ROOT, rel);
-  if (!fs.existsSync(src)) {
-    throw new Error(`Missing required public file: ${rel}`);
-  }
-  const dst = path.join(DIST, rel);
-  fs.mkdirSync(path.dirname(dst), { recursive: true });
-  fs.copyFileSync(src, dst);
-  copied += 1;
+Options -Indexes
+DirectoryIndex index.html
+
+<IfModule mod_rewrite.c>
+RewriteEngine On
+
+# Let's Encrypt / validaciones de dominio
+RewriteRule ^\\.well-known/ - [L]
+
+# Bloquear archivos ocultos (.htaccess, .env, .git...)
+RewriteRule (^|/)\\. - [F]
+
+# Defensa extra si por error se sube por FTP el proyecto entero en vez de dist/
+RewriteRule ^(tests|scripts|node_modules|dist)(/|$) - [F,NC]
+RewriteRule (^|/)(server\\.js|server-security\\.js|package(-lock)?\\.json|firestore\\.rules|metadata\\.json)$ - [F,NC]
+RewriteRule \\.(md|mjs|bak|old|orig|swp|log|sql|sh|pem|key|zip|tar|gz|rar|7z)$ - [F,NC]
+
+# Forzar HTTPS (compatible con el proxy/CDN de OVH)
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+RewriteCond %{HTTP_HOST} !^(localhost|127\\.0\\.0\\.1)(:[0-9]+)?$ [NC]
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+${hostRule}</IfModule>
+
+<IfModule mod_headers.c>
+  Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set X-XSS-Protection "0"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
+  Header always set Cross-Origin-Opener-Policy "same-origin-allow-popups"
+  Header always set Cross-Origin-Resource-Policy "same-origin"
+  Header always set Content-Security-Policy "${csp}"
+  Header unset X-Powered-By
+
+  <FilesMatch "^index\\.html$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+  <FilesMatch "\\.(js|webmanifest)$">
+    Header set Cache-Control "public, max-age=3600"
+  </FilesMatch>
+  <FilesMatch "\\.(png|jpe?g)$">
+    Header set Cache-Control "public, max-age=86400"
+  </FilesMatch>
+  <FilesMatch "\\.webp$">
+    Header set Cache-Control "public, max-age=604800"
+  </FilesMatch>
+</IfModule>
+
+# Tipos MIME (los módulos ES necesitan JavaScript con charset UTF-8)
+AddType application/javascript .js .mjs
+AddType application/manifest+json .webmanifest
+AddType image/webp .webp
+AddDefaultCharset utf-8
+AddCharset utf-8 .js .webmanifest .xml .txt
+
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/plain text/xml application/xml application/javascript application/manifest+json image/svg+xml
+</IfModule>
+`;
 }
 
-// Automatically compile exact SHA-256 CSP script hashes into dist/_headers (eliminating 'unsafe-inline' in script-src)
-const indexHtml = fs.readFileSync(path.join(DIST, 'index.html'), 'utf8');
-const scriptHashes = extractInlineScriptHashes(indexHtml);
-if (scriptHashes.length > 0) {
-  const strictCsp = buildCspHeader({ isHttps: true, scriptHashes });
-  const headersPath = path.join(DIST, '_headers');
-  const rawHeaders = fs.readFileSync(headersPath, 'utf8');
-  const updatedHeaders = rawHeaders.replace(
-    /^(\s*Content-Security-Policy:\s*).*$/m,
-    `$1${strictCsp}`
-  );
-  fs.writeFileSync(headersPath, updatedHeaders, 'utf8');
+/**
+ * Construye dist/ (o outDir) para hosting estático.
+ * @param {object} [opts]
+ * @param {string} [opts.siteUrl] Dominio definitivo (p. ej. https://www.deltacor.es). Vacío = URL actual de GitHub Pages.
+ * @param {string} [opts.outDir]  Carpeta de salida (por defecto dist/).
+ */
+export function buildStatic({ siteUrl = '', outDir = DEFAULT_DIST } = {}) {
+  const site = normalizeSiteUrl(siteUrl);
+  const DIST = path.resolve(outDir);
 
-  // Endurece también el <meta http-equiv="Content-Security-Policy"> de dist/index.html
-  // (hostings que ignoran _headers, como GitHub Pages). Solo se sustituye 'unsafe-inline'
-  // dentro de script-src: el resto de directivas del meta se conserva intacto y los
-  // cuerpos de los <script> no cambian, por lo que los hashes siguen siendo válidos.
-  const metaRe = /(<meta\s+http-equiv="Content-Security-Policy"\s+content=")([^"]*)(")/i;
-  if (metaRe.test(indexHtml)) {
-    const hardenedHtml = indexHtml.replace(metaRe, (_m, pre, content, post) => {
+  fs.rmSync(DIST, { recursive: true, force: true });
+  fs.mkdirSync(DIST, { recursive: true });
+
+  let copied = 0;
+  for (const rel of PUBLIC_FILES) {
+    const src = path.join(ROOT, rel);
+    if (!fs.existsSync(src)) {
+      throw new Error(`Missing required public file: ${rel}`);
+    }
+    const dst = path.join(DIST, rel);
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    fs.copyFileSync(src, dst);
+    copied += 1;
+  }
+
+  // 1) Dominio definitivo: sustituye la URL de GitHub Pages en todo index.html ANTES de calcular
+  //    los hashes (si cambia texto dentro de un <script>, el hash se calcula ya sobre el texto final).
+  const indexPath = path.join(DIST, 'index.html');
+  let indexHtml = fs.readFileSync(indexPath, 'utf8');
+  if (site && site !== LEGACY_PUBLIC_ORIGIN) {
+    indexHtml = indexHtml.split(LEGACY_PUBLIC_ORIGIN).join(site);
+  }
+
+  // 2) Hashes SHA-256 exactos de los <script> inline (elimina 'unsafe-inline' de script-src)
+  const scriptHashes = extractInlineScriptHashes(indexHtml);
+  const strictCsp = scriptHashes.length > 0 ? buildCspHeader({ isHttps: true, scriptHashes }) : '';
+
+  if (scriptHashes.length > 0) {
+    // 2a) dist/_headers (Cloudflare Pages / Netlify)
+    const headersPath = path.join(DIST, '_headers');
+    const rawHeaders = fs.readFileSync(headersPath, 'utf8');
+    fs.writeFileSync(headersPath, rawHeaders.replace(
+      /^(\s*Content-Security-Policy:\s*).*$/m,
+      `$1${strictCsp}`
+    ), 'utf8');
+
+    // 2b) <meta http-equiv="Content-Security-Policy"> de dist/index.html (hostings que ignoran
+    //     _headers, como GitHub Pages). Solo se sustituye 'unsafe-inline' dentro de script-src:
+    //     el resto de directivas se conserva y los <script> no cambian, así que los hashes valen.
+    const metaRe = /(<meta\s+http-equiv="Content-Security-Policy"\s+content=")([^"]*)(")/i;
+    indexHtml = indexHtml.replace(metaRe, (_m, pre, content, post) => {
       const hardened = content
         .split(';')
-        .map(d => {
-          const dir = d.trim();
-          if (!dir.startsWith('script-src ')) return d;
-          return d.replace(/\s'unsafe-inline'/, ` ${scriptHashes.join(' ')}`);
-        })
+        .map(d => (d.trim().startsWith('script-src ') ? d.replace(/\s'unsafe-inline'/, ` ${scriptHashes.join(' ')}`) : d))
         .join(';');
       return `${pre}${hardened}${post}`;
     });
-    fs.writeFileSync(path.join(DIST, 'index.html'), hardenedHtml, 'utf8');
   }
+  fs.writeFileSync(indexPath, indexHtml, 'utf8');
+
+  // 3) Archivos generados para el dominio activo: .htaccess (OVH/Apache), sitemap.xml y robots.txt
+  if (strictCsp) {
+    fs.writeFileSync(path.join(DIST, '.htaccess'), buildHtaccess({ csp: strictCsp, siteUrl: site }), 'utf8');
+  }
+  fs.writeFileSync(path.join(DIST, 'sitemap.xml'), buildSitemapXml(site), 'utf8');
+  fs.writeFileSync(path.join(DIST, 'robots.txt'), buildRobotsTxt(site), 'utf8');
+
+  return { outDir: DIST, copied, scriptHashes, siteUrl: site || LEGACY_PUBLIC_ORIGIN, csp: strictCsp };
 }
 
-console.log(`Built clean static dist/ with ${copied} public files (${scriptHashes.length} SHA-256 CSP script hashes).`);
+function readSiteUrlFromCli(argv) {
+  const arg = argv.find(a => a.startsWith('--site-url='));
+  return arg ? arg.slice('--site-url='.length) : (process.env.SITE_URL || '');
+}
+
+// Ejecución directa: `node scripts/build-static.mjs [--site-url=https://www.tu-dominio.es]`
+// (o variable de entorno SITE_URL). Sin dominio, se mantiene la URL actual de GitHub Pages.
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  try {
+    const res = buildStatic({ siteUrl: readSiteUrlFromCli(process.argv.slice(2)) });
+    console.log(`Built clean static dist/ with ${res.copied} public files (${res.scriptHashes.length} SHA-256 CSP script hashes) for ${res.siteUrl}`);
+  } catch (err) {
+    console.error(`Build failed: ${err.message}`);
+    process.exit(1);
+  }
+}

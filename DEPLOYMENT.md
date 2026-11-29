@@ -20,7 +20,8 @@ npm test
 ```
 
 La carpeta `dist/` generada contiene **únicamente** activos públicos seguros:
-- `index.html`, `manifest.webmanifest`, `robots.txt`, `_headers` (con hashes SHA-256 compilados)
+- `index.html`, `manifest.webmanifest`, `_headers` (con hashes SHA-256 compilados)
+- Generados en cada build: `.htaccess` (OVH/Apache, con la misma CSP SHA-256), `sitemap.xml` y `robots.txt` para el dominio indicado en `SITE_URL` / `--site-url` (por defecto, GitHub Pages)
 - `logo-deltacor.png`, `logo-deltacor-icon.png`, `og-deltacor.jpg`, `og-deltacor-square.jpg`
 - `src/config.js`, `src/security.js`, `src/solicitations.js`, `src/units.js`, `src/apps-script-template.js`
 - `assets/demo/*.webp`
