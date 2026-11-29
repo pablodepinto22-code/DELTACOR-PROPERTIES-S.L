@@ -100,6 +100,10 @@ test('getValidOrigin prevents Host Header Injection and falls back to APP_URL', 
   assert.equal(getValidOrigin(mkReq('evil.attacker.com'), { allowedHosts: allowed, appUrl: 'https://preview.ejemplo.es' }), 'https://preview.ejemplo.es');
   assert.equal(getValidOrigin(mkReq('evil.com\r\nX-Inject: 1'), { allowedHosts: new Set() }), '');
   assert.equal(getValidOrigin(mkReq('localhost:3000'), { allowedHosts: new Set(), appUrl: '' }), '');
+  // Detrás de un proxy que no envía X-Forwarded-Proto, el host de APP_URL conserva https
+  const ovh = new Set(['www.deltacor.es', 'deltacor.es']);
+  assert.equal(getValidOrigin(mkReq('www.deltacor.es', 'http'), { allowedHosts: ovh, appUrl: 'https://www.deltacor.es' }), 'https://www.deltacor.es');
+  assert.equal(getValidOrigin(mkReq('deltacor.es', 'https'), { allowedHosts: ovh, appUrl: 'https://www.deltacor.es' }), 'https://deltacor.es');
 });
 
 test('resolveCorsOrigin enforces strict allowlist without reflecting arbitrary origins', () => {

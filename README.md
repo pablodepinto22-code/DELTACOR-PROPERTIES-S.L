@@ -67,6 +67,9 @@ npm run lint
 # 2. Construir carpeta limpia dist/ para hosting estático (compila hashes CSP SHA-256)
 npm run build
 
+# 2b. Construir dist/ para el dominio definitivo de OVH (genera también .htaccess, sitemap.xml y robots.txt)
+npm run build -- --site-url=https://www.tu-dominio.es
+
 # 3. Ejecutar suite de pruebas unitarias y de seguridad (sin tocar Firebase ni Sheets reales)
 npm test
 

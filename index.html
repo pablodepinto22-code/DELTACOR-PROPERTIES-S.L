@@ -2291,11 +2291,24 @@ const checkRateLimit = (key, cooldownMs = 15000) => {
   return { ok: true, allowed: true, waitSec: 0 };
 };
 
+// Tras migrar a OVH, un dominio de GitHub Pages guardado en #admin/config dejaría los QR y los
+// enlaces de los correos apuntando a la web antigua: si la web ya se sirve por HTTPS desde otro
+// dominio, se usa automáticamente el dominio actual. En GitHub Pages y en local no cambia nada.
+function isStaleHostingBase(savedBase) {
+  try {
+    const saved = new URL(savedBase);
+    const isOldHost = /(^|\.)github\.io$/i.test(saved.hostname);
+    return isOldHost && location.protocol === 'https:' && saved.hostname.toLowerCase() !== location.hostname.toLowerCase();
+  } catch (_) {
+    return false;
+  }
+}
+
 const getCfg = () => {
   const saved = safeGetJson(localStorage, 'inv-cfg', {});
   const liveBase = location.href.split('#')[0].split('?')[0];
   const savedBase = String(saved.baseUrl || '').trim();
-  const baseUrl = (!savedBase || /\/ivencor\b/i.test(savedBase) || !isSafeHttpUrl(savedBase)) ? liveBase : savedBase;
+  const baseUrl = (!savedBase || /\/ivencor\b/i.test(savedBase) || !isSafeHttpUrl(savedBase) || isStaleHostingBase(savedBase)) ? liveBase : savedBase;
   const googleSheetUrl = isSafeHttpUrl(saved.googleSheetUrl, ['docs.google.com']) ? saved.googleSheetUrl : DEFAULT_CFG.googleSheetUrl;
   const appsScriptUrl = isSafeHttpUrl(saved.appsScriptUrl, ['script.google.com']) ? saved.appsScriptUrl : DEFAULT_CFG.appsScriptUrl;
   return {
