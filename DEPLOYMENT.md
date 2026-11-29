@@ -36,7 +36,13 @@ La carpeta `dist/` generada contiene **únicamente** activos públicos seguros:
 3. **Cabeceras de seguridad:**
    - **Cloudflare Pages / Netlify:** reconocen automáticamente `dist/_headers` (con CSP estricta por hashes SHA-256).
    - **OVH Web Hosting (Apache):** añade las cabeceras y reglas de caché/HTTPS en un archivo `.htaccess` (ver plantilla exacta en [MANUAL-OVH.md](./MANUAL-OVH.md)).
-   - **GitHub Pages:** no procesa `_headers`; la aplicación sigue protegida por el `<meta http-equiv="Content-Security-Policy">` de `index.html` y se recomienda activar *Enforce HTTPS*.
+   - **GitHub Pages:** no procesa `_headers`, pero `npm run build` endurece también el `<meta http-equiv="Content-Security-Policy">` de `dist/index.html` (hashes SHA-256, sin `'unsafe-inline'`). La publicación es automática con el workflow `.github/workflows/deploy-pages.yml` (ver abajo). Se recomienda activar *Enforce HTTPS*.
+
+### GitHub Pages automático (`.github/workflows/deploy-pages.yml`)
+
+Cada `push` a `main` (o una ejecución manual desde la pestaña *Actions*) ejecuta `npm run lint` y `npm test` (que genera `dist/` con los hashes CSP) y publica **solo `dist/`** en GitHub Pages. Si el lint o algún test falla, no se publica nada y la web sigue con la versión anterior.
+
+Configuración única: **Settings → Pages → Build and deployment → Source: «GitHub Actions»**. Con el origen antiguo («Deploy from a branch») GitHub publicaría el `index.html` de la raíz, que conserva `'unsafe-inline'` para desarrollo local.
 
 ---
 
