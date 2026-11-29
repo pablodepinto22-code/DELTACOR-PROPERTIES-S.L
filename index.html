@@ -352,6 +352,7 @@ h1 em{color:var(--b1);font-style:normal}
 .promo-card-desc{font-size:.85rem;color:var(--mut);line-height:1.5;margin:0}
 .promo-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:10px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .promo-kpis div{display:flex;flex-direction:column;gap:2px}
+.promo-kpis.promo-kpis-soon{grid-template-columns:1fr}
 .promo-kpis b{font-size:.98rem;color:var(--tx);font-variant-numeric:tabular-nums}
 .promo-kpis span{font-size:.72rem;color:var(--mut);font-weight:600}
 .promo-card-kpis{display:flex;gap:14px;flex-wrap:wrap;font-size:.79rem;color:var(--mut);font-weight:600;font-variant-numeric:tabular-nums;padding-top:8px;border-top:1px solid var(--line)}
@@ -3272,6 +3273,12 @@ function mergeSiteContent(raw) {
 let SITE_CONTENT = mergeSiteContent(safeGetJson(localStorage, 'inv-site-content', null));
 const saveSiteContent = () => safeSetItem(localStorage, 'inv-site-content', JSON.stringify(SITE_CONTENT));
 
+// Los nombres de archivo (p. ej. "salon_comedor.jpg") son datos internos: no se muestran al público
+function photoFileLabel(file) {
+  const f = String(file || '').trim();
+  return /\.(jpe?g|png|webp|gif|avif|heic|svg)$/i.test(f) ? '' : f;
+}
+
 function getPromoPhotos() {
   return SITE_CONTENT.promoPhotos.map((ph, idx) => {
     const fallback = DEMO_PHOTOS[idx] || DEMO_PHOTOS[0];
@@ -5284,6 +5291,24 @@ function bindUniqueForm(hostRoot = document) {
 /* ==========================================================================
    VISTAS PRINCIPALES
    ========================================================================== */
+function heroUnitsBtnLabel(n) {
+  if (n > 1) return `Explorar las ${n} viviendas`;
+  if (n === 1) return 'Ver la vivienda disponible';
+  return 'Avísame de nuevas viviendas';
+}
+// Lleva al bloque "Entérate antes que nadie" visible en la vista actual
+function scrollToAlertBox() {
+  const box = document.querySelector('.view.on #homeAlertBox, .view.on #promosAlertBox');
+  if (box) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  return Boolean(box);
+}
+function syncHeroUnitsBtn(n) {
+  const btn = $('heroBtnUnits');
+  if (!btn) return;
+  btn.textContent = heroUnitsBtnLabel(n);
+  btn.onclick = n > 0 ? null : e => { if (scrollToAlertBox()) e.preventDefault(); };
+}
+
 function renderApp() {
 
   $('app').innerHTML = `
@@ -5295,7 +5320,7 @@ function renderApp() {
         <h1 id="heroTitle">Tu nuevo hogar de obra nueva con <em>Deltacor Properties</em></h1>
         <p id="heroDesc">Estrena vivienda en Residencial Cadmia (Móstoles) y descubre todas las promociones de alquiler directo de Deltacor Properties. Consulta el alzado interactivo en tiempo real, compara viviendas y postúlate sin intermediarios.</p>
         <div class="cta">
-          <a class="btn" id="heroBtnUnits" href="#viviendas">Explorar las ${getPublicUnits().length} viviendas</a>
+          <a class="btn" id="heroBtnUnits" href="#viviendas">${heroUnitsBtnLabel(getPublicUnits().length)}</a>
           <a class="btn g" href="#promociones">${ICO('building')} Ver promociones</a>
           <a class="btn g" href="#alzado">Alzado interactivo</a>
         </div>
@@ -5334,7 +5359,7 @@ function renderApp() {
       <div class="promo-grid" id="promoGrid"></div>
     </div>
 
-    <div class="head">
+    <div class="head" id="homeFeaturedHead">
       <div>
         <h2>Viviendas destacadas disponibles</h2>
         <p>Consulta la ficha completa con galería fotográfica, plano técnico, QR individual y formulario pre-marcado.</p>
@@ -5345,7 +5370,7 @@ function renderApp() {
 
     <div id="homeAlertBox"></div>
 
-    <div class="qr-showcase" id="homeQrShowcase"></div>
+    <div class="qr-showcase" id="homeQrShowcase" hidden></div>
   </section>
 
   <!-- 1B. PROMOCIONES -->
@@ -5613,19 +5638,23 @@ function renderApp() {
         </div>
         <div class="promo-card-body">
           <p class="promo-card-desc">${esc(p.summary || p.description || '')}</p>
+          ${!isAdmin && !activeUnits.length ? `
+          <div class="promo-kpis promo-kpis-soon"><div><b>Viviendas en preparación</b><span>Apúntate a la lista prioritaria y te avisamos antes de publicarlas</span></div></div>` : `
           <div class="promo-kpis">
             <div><b>${activeUnits.length}${isAdmin && hiddenUnits ? `<small style="font-size:.68rem;color:var(--mut);font-weight:700"> /${allUnits.length}</small>` : ''}</b><span>${isAdmin && hiddenUnits ? 'Activas / Total' : 'Viviendas'}</span></div>
             <div><b>${availUnits.length}</b><span>Disponibles</span></div>
             <div><b>${minRent > 0 ? eur(minRent) : 'Próximamente'}</b><span>${minRent > 0 ? 'Desde / mes' : 'En preparación'}</span></div>
-          </div>
+          </div>`}
           ${isAdmin && (isHiddenPromo || hiddenUnits > 0) ? `
             <div style="font-size:.74rem;color:var(--mut);display:flex;gap:8px;flex-wrap:wrap;align-items:center">
               ${isHiddenPromo ? '<span class="st OFF">Promoción oculta en web pública y alzado</span>' : ''}
               ${hiddenUnits > 0 ? `<span class="st OFF">${hiddenUnits} vivienda${hiddenUnits === 1 ? '' : 's'} desactivada${hiddenUnits === 1 ? '' : 's'}</span>` : ''}
             </div>` : ''}
           <div class="promo-card-acts">
-            <button type="button" class="btn sm" data-open-promo-cat="${esc(p.id)}" ${!activeUnits.length && !isAdmin ? 'disabled style="opacity:.55;cursor:not-allowed"' : ''}>Ver viviendas (${activeUnits.length})</button>
-            <button type="button" class="btn g sm" data-open-promo-alz="${esc(p.id)}" ${!canOpenAlzado ? 'disabled style="opacity:.55;cursor:not-allowed"' : ''}>Alzado</button>
+            ${!activeUnits.length && !isAdmin
+              ? `<button type="button" class="btn sm" data-promo-notify="${esc(p.id)}">${ICO('bell')} Avísame</button>`
+              : `<button type="button" class="btn sm" data-open-promo-cat="${esc(p.id)}">Ver viviendas (${activeUnits.length})</button>`}
+            ${canOpenAlzado ? `<button type="button" class="btn g sm" data-open-promo-alz="${esc(p.id)}">Alzado</button>` : ''}
             ${isAdmin ? `
               <button type="button" class="feat-btn ${isFeatured ? 'is-on' : ''}" data-promo-feature="${esc(p.id)}" title="${isFeatured ? 'Esta promoción es la portada principal de Inicio' : 'Mostrar esta promoción como portada principal en Inicio'}">${isFeatured ? '★ En portada' : '☆ Marcar como portada'}</button>
               <button type="button" class="btn g sm" data-promo-edit="${esc(p.id)}">${ICO('edit')} Editar</button>
@@ -5641,6 +5670,10 @@ function renderApp() {
   const bindPromoGridActions = container => {
     if (!container) return;
     container.onclick = e => {
+      if (e.target.closest('[data-promo-notify]')) {
+        scrollToAlertBox();
+        return;
+      }
       const catBtn = e.target.closest('[data-open-promo-cat]');
       if (catBtn) {
         activeCatalogPromo = catBtn.dataset.openPromoCat;
@@ -6400,7 +6433,7 @@ function renderApp() {
       }
     }
     if ($('heroDesc')) $('heroDesc').textContent = sc.heroSubtitle;
-    if ($('heroBtnUnits')) $('heroBtnUnits').textContent = `Explorar las ${pubUnits.length} viviendas`;
+    syncHeroUnitsBtn(pubUnits.length);
     if ($('promoTitle')) {
       const pname = featuredPromo?.name || sc.promoName;
       $('promoTitle').textContent = `${pname} · Nueva obra, galería y calidades`;
@@ -6422,7 +6455,7 @@ function renderApp() {
             <img src="${esc(ph.src)}" alt="${esc(ph.caption)}" loading="lazy" decoding="async">
             <div class="pg-cap">
               <span>${esc(ph.caption)}</span>
-              <small>${esc(ph.file)}</small>
+              ${photoFileLabel(ph.file) ? `<small>${esc(photoFileLabel(ph.file))}</small>` : ''}
             </div>
           </div>`).join('');
       }
@@ -6762,23 +6795,38 @@ function renderApp() {
         ? sc.heroTag
         : `${featuredPromo.isNew ? 'NUEVA PROMOCIÓN · OBRA NUEVA' : getPromoStatusMeta(featuredPromo).label.toUpperCase()} · ${featuredPromo.location.toUpperCase()}`;
     }
-    if ($('heroBtnUnits')) $('heroBtnUnits').textContent = `Explorar las ${pubUnits.length} viviendas`;
+    syncHeroUnitsBtn(pubUnits.length);
     if ($('homeStats')) {
-      $('homeStats').innerHTML = `
-        <div><b>${pubPromos.length}</b><span>${pubPromos.length === 1 ? 'Promoción activa' : 'Promociones activas'}</span></div>
-        <div><b>${pubUnits.length}</b><span>Viviendas activas</span></div>
-        <div><b>${dispNow.length}</b><span>Disponibles ahora</span></div>
-        <div><b>${pubUnits.length ? `desde ${eur(minNow)}` : 'Próximamente'}</b><span>Renta mensual</span></div>`;
+      // Solo se muestran cifras con valor: un "0" en portada transmite abandono
+      const tiles = [];
+      if (pubPromos.length) tiles.push([pubPromos.length, pubPromos.length === 1 ? 'Promoción activa' : 'Promociones activas']);
+      if (pubUnits.length) {
+        tiles.push([pubUnits.length, pubUnits.length === 1 ? 'Vivienda activa' : 'Viviendas activas']);
+        if (dispNow.length) tiles.push([dispNow.length, 'Disponibles ahora']);
+        tiles.push([`desde ${eur(minNow)}`, 'Renta mensual']);
+      } else {
+        tiles.push(['Próximamente', 'Nuevas viviendas en preparación']);
+      }
+      $('homeStats').innerHTML = tiles.map(([b, l]) => `<div><b>${esc(String(b))}</b><span>${esc(l)}</span></div>`).join('');
     }
     if (opts.includePromos !== false) renderPromocionesPage();
 
+    // Sin viviendas disponibles se oculta la sección: el bloque de alertas de debajo ya cubre ese caso
+    if ($('homeFeaturedHead')) $('homeFeaturedHead').hidden = !dispNow.length;
+    if ($('homeFeatured')) $('homeFeatured').hidden = !dispNow.length;
     if ($('homeFeatured')) {
       $('homeFeatured').innerHTML = dispNow.length
         ? dispNow.slice(0, 4).map(propertyCard).join('')
         : `<div class="panel"><p class="m">Actualmente no hay viviendas disponibles activas. Consulta nuestras promociones para próximos lanzamientos.</p></div>`;
     }
     mountNewHomesAlert('homeAlertBox', 'Portada');
-    if ($('homeQrShowcase')) {
+    // El QR de cartelería es una herramienta interna: solo lo ven los administradores
+    if ($('homeQrShowcase') && !isAdmin) {
+      $('homeQrShowcase').hidden = true;
+      $('homeQrShowcase').innerHTML = '';
+      $('homeQrShowcase').dataset.sig = '';
+    } else if ($('homeQrShowcase')) {
+      $('homeQrShowcase').hidden = false;
       const qrUrl = getCfg().baseUrl + '?qr=1#viviendas';
       const qrSub = featuredPromo ? `${featuredPromo.name.toUpperCase()} · OBRA NUEVA` : 'DELTACOR PROPERTIES · OBRA NUEVA';
       const qrSig = `${qrUrl}|${pubUnits.length}|${qrSub}`;
@@ -6836,8 +6884,8 @@ function renderApp() {
           const existingImg = existingMedia?.querySelector('img');
           const statusCls = `st ${fMeta.cls}`;
           const statusTxt = featuredPromo.isNew ? 'NUEVA · OBRA NUEVA' : fMeta.label;
-          const badgeTxt = `${featDisp.length} libres · ${featuredPromo.location}`;
-          const capSmall = `${featuredPromo.delivery || sc.heroCardCaption} · ${featUnits.length} viviendas activas${featRoomsTxt}`;
+          const badgeTxt = featDisp.length ? `${featDisp.length} libres · ${featuredPromo.location}` : featuredPromo.location;
+          const capSmall = `${featuredPromo.delivery || sc.heroCardCaption}${featUnits.length ? ` · ${featUnits.length} vivienda${featUnits.length === 1 ? '' : 's'} activa${featUnits.length === 1 ? '' : 's'}` : ''}${featRoomsTxt}`;
           if (existingMedia && existingImg && $('heroOpenAlzadoBtn')) {
             if (existingImg.getAttribute('src') !== facadeSrc) existingImg.setAttribute('src', facadeSrc);
             existingImg.setAttribute('alt', featuredPromo.name);
@@ -6925,7 +6973,7 @@ function renderApp() {
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:10px">
           <div style="min-width:0">
             <b style="font-size:.95rem;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(ph.caption || 'Imagen')}</b>
-            <div class="m" style="font-family:ui-monospace,monospace;font-size:.74rem">${esc(ph.file || '')}${ph.file ? ' · ' : ''}${idx + 1} / ${photos.length}</div>
+            <div class="m" style="font-family:ui-monospace,monospace;font-size:.74rem">${esc(photoFileLabel(ph.file))}${photoFileLabel(ph.file) ? ' · ' : ''}${idx + 1} / ${photos.length}</div>
           </div>
           <button type="button" class="icon-btn" data-close-dlg aria-label="Cerrar">✕</button>
         </div>
@@ -7924,7 +7972,7 @@ function renderFicha(ref) {
         <div class="gallery-bar">
           <div>
             <b id="galCaption" style="font-size:.86rem;display:block">${esc(photos[0].caption)}</b>
-            <small id="galFile">${esc(photos[0].file)}</small>
+            <small id="galFile">${esc(photoFileLabel(photos[0].file))}</small>
           </div>
           <button type="button" class="btn g sm" id="openLightboxBtn">${ICO('search')} Ampliar</button>
         </div>
@@ -8100,7 +8148,7 @@ function renderFicha(ref) {
       const ph = photos[currentSlide] || photos[0];
       $('galMain').innerHTML = `<img id="galImg" src="${esc(ph.src)}" alt="${esc(ph.caption)}" decoding="async"><div class="gallery-overlay"><span class="ref-badge">${safeRef} · ${esc(v.portal)} · ${floorFullLabel(v.pl)}</span><span class="st ${safeSt}">${stLabel(safeSt)}</span></div><span class="gallery-counter" id="galCounter">${currentSlide + 1} / ${photos.length}</span>`;
       $('galCaption').textContent = ph.caption;
-      $('galFile').textContent = ph.file;
+      $('galFile').textContent = photoFileLabel(ph.file);
     }
   };
 

@@ -67,6 +67,15 @@ test('dist/ static build enforces allowlist and compiles matching SHA-256 CSP in
   for (const h of distHashes) {
     assert.equal(scriptSrc.includes(h), true, `Missing hash ${h} in dist/_headers`);
   }
+
+  // El <meta> CSP de dist/index.html también debe ir sin 'unsafe-inline' en script-src
+  const metaContent = (distHtml.match(/<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]*)"/i) || [])[1] || '';
+  const metaScriptSrc = metaContent.split(';').map(d => d.trim()).find(d => d.startsWith('script-src ')) || '';
+  assert.notEqual(metaScriptSrc, '', 'dist/index.html must keep its CSP meta tag');
+  assert.equal(metaScriptSrc.includes("'unsafe-inline'"), false, 'dist/index.html meta script-src MUST NOT contain unsafe-inline');
+  for (const h of distHashes) {
+    assert.equal(metaScriptSrc.includes(h), true, `Missing hash ${h} in dist/index.html meta CSP`);
+  }
 });
 
 test('sanitizeRequestPath blocks directory traversal, dotfiles, null bytes, and malformed encoding', () => {

@@ -59,6 +59,26 @@ if (scriptHashes.length > 0) {
     `$1${strictCsp}`
   );
   fs.writeFileSync(headersPath, updatedHeaders, 'utf8');
+
+  // Endurece también el <meta http-equiv="Content-Security-Policy"> de dist/index.html
+  // (hostings que ignoran _headers, como GitHub Pages). Solo se sustituye 'unsafe-inline'
+  // dentro de script-src: el resto de directivas del meta se conserva intacto y los
+  // cuerpos de los <script> no cambian, por lo que los hashes siguen siendo válidos.
+  const metaRe = /(<meta\s+http-equiv="Content-Security-Policy"\s+content=")([^"]*)(")/i;
+  if (metaRe.test(indexHtml)) {
+    const hardenedHtml = indexHtml.replace(metaRe, (_m, pre, content, post) => {
+      const hardened = content
+        .split(';')
+        .map(d => {
+          const dir = d.trim();
+          if (!dir.startsWith('script-src ')) return d;
+          return d.replace(/\s'unsafe-inline'/, ` ${scriptHashes.join(' ')}`);
+        })
+        .join(';');
+      return `${pre}${hardened}${post}`;
+    });
+    fs.writeFileSync(path.join(DIST, 'index.html'), hardenedHtml, 'utf8');
+  }
 }
 
 console.log(`Built clean static dist/ with ${copied} public files (${scriptHashes.length} SHA-256 CSP script hashes).`);
