@@ -1480,11 +1480,16 @@ async function initAnalyticsIfConsented() {
   return fbAnalytics;
 }
 const fbAuth = getAuth(fbApp);
-async function ensurePersistentAuth() {
+async function configurePersistentAuth() {
   try { await setPersistence(fbAuth, indexedDBLocalPersistence); return; } catch (_) {}
   try { await setPersistence(fbAuth, browserLocalPersistence); return; } catch (_) {}
   try { await setPersistence(fbAuth, browserSessionPersistence); return; } catch (_) {}
 }
+// La persistencia se configura UNA vez al cargar. Así el inicio de sesión con Google puede abrir
+// su ventana emergente sin esperas previas: Safari (iOS/macOS) y Firefox bloquean el popup si
+// entre el clic del usuario y window.open hay un await.
+const AUTH_PERSISTENCE_READY = configurePersistentAuth();
+const ensurePersistentAuth = () => AUTH_PERSISTENCE_READY;
 let fbDb;
 try {
   fbDb = initializeFirestore(fbApp, {
@@ -2804,7 +2809,7 @@ async function requestPasswordReset(email) {
 async function signInWithGoogle(onSuccess) {
   AUTH_BUSY = true;
   try {
-    await ensurePersistentAuth();
+    // Sin await antes del popup (ver AUTH_PERSISTENCE_READY): conserva el gesto del usuario
     const provider = new GoogleAuthProvider();
     const res = await signInWithPopup(fbAuth, provider);
     const em = (res.user.email || '').toLowerCase();
@@ -5215,7 +5220,8 @@ function bindUniqueForm(hostRoot = document) {
     if (authUser && authUser.emailVerified === true && cleanEmail === String(authUser.email || '').trim().toLowerCase() && authUser.uid) {
       payload.ownerUid = String(authUser.uid);
     }
-    payload.promoName = getSolPromoLabel(payload);
+    // firestore.rules limita promoName a 200 caracteres: varias promociones con nombres largos no deben bloquear la candidatura
+    payload.promoName = String(getSolPromoLabel(payload) || '').slice(0, 200);
 
     const prevBtnTxt = submitBtn ? submitBtn.textContent : '';
     if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Enviando candidatura…'; }
