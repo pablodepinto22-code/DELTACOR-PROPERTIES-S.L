@@ -123,6 +123,7 @@ service firebase.storage {
 ## 4. Seguridad del servidor HTTP (`server.js` y `_headers`)
 
 - **CSP estricta sin `'unsafe-inline'` en `script-src`:** Se eliminó el único atributo HTML `onload="..."` de `index.html`. Tanto `server.js` como `scripts/build-static.mjs` (en `dist/_headers`) calculan automáticamente los hashes **SHA-256** de los dos bloques `<script>` inline legítimos.
+  - *Nota técnica:* `scripts/build-static.mjs` sustituye también `'unsafe-inline'` por los hashes en el `<meta http-equiv="Content-Security-Policy">` de `dist/index.html`, para hostings que ignoran `_headers` (GitHub Pages). El `index.html` de la raíz lo conserva solo para desarrollo local.
   - *Nota técnica:* `style-src` mantiene `'unsafe-inline'` de forma temporal debido al bloque `<style>` integrado y los atributos `style="..."` de la SPA actual; su eliminación completa está prevista en la fase de extracción de `src/styles/main.css`.
 - **Cabeceras de seguridad:** `Strict-Transport-Security` (en HTTPS), `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `X-XSS-Protection: 0`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, `Cross-Origin-Opener-Policy: same-origin-allow-popups`, `Cross-Origin-Resource-Policy`.
 - **Control de métodos y rutas:** Solo `GET` y `HEAD` (`405 Method Not Allowed` para otros métodos); protección contra *directory traversal* (`..`, `%2e%2e`, `\`, `\0`, archivos ocultos `.*`); listas blancas explícitas (`PUBLIC_ROOT_FILES`, `PUBLIC_DEMO_ASSETS`, `PUBLIC_SRC_MODULES`).
