@@ -151,9 +151,11 @@ export function parseEsDateMs(raw) {
   if (iso) {
     return Date.UTC(+iso[1], +iso[2] - 1, +iso[3], +(iso[4] || 0), +(iso[5] || 0), +(iso[6] || 0));
   }
-  const es = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[,\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  // Acepta año de 4 o 2 cifras: toLocaleString('es-ES', { dateStyle: 'short' }) genera "29/11/26, 16:01"
+  const es = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})(?:[,\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
   if (es) {
-    return Date.UTC(+es[3], +es[2] - 1, +es[1], +(es[4] || 0), +(es[5] || 0), +(es[6] || 0));
+    const year = es[3].length === 2 ? 2000 + Number(es[3]) : Number(es[3]);
+    return Date.UTC(year, +es[2] - 1, +es[1], +(es[4] || 0), +(es[5] || 0), +(es[6] || 0));
   }
   const t = Date.parse(s);
   return Number.isFinite(t) ? t : 0;
