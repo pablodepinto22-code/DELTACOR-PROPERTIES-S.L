@@ -4150,6 +4150,7 @@ async function syncProtectedData() {
   if (!CURRENT_USER || !fbAuth.currentUser || fbAuth.currentUser.emailVerified !== true) return;
   try {
     if (isVerifiedAdmin()) {
+      const visitsReady = loadVisitsForAdmin({ reconcile: false });   // en paralelo, no en cola
       const [sSnap, aSnap, cSnap, subSnap] = await Promise.all([
         getDocs(collection(fbDb, 'solicitudes')),
         getDocs(collection(fbDb, 'admins')),
@@ -4166,7 +4167,8 @@ async function syncProtectedData() {
         .filter(s => s && s.email)
         .sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')));
       CLOUD_ADMINS = aSnap.docs.map(d => ({ email: d.id, ...d.data() }));
-      await loadVisitsForAdmin();
+      await visitsReady;
+      if (VISITS_LOADED) reconcileVisitStatuses();
       if (cSnap && cSnap.exists()) {
         const remote = cSnap.data();
         saveCfg({
@@ -4212,11 +4214,28 @@ async function syncProtectedData() {
 let VISIT_SLOTS = [];      // admin: huecos recientes y futuros · cliente: huecos de las promociones de sus invitaciones
 let VISIT_INVITES = [];    // admin: todas · cliente: solo las suyas (mismo correo verificado)
 let VISITS_LOADED = false;
+let VISITS_LOAD_ERROR = '';  // código del último fallo al cargar (p. ej. permission-denied si faltan las reglas)
+const visitsLoadErrorHtml = forAdmin => {
+  const denied = VISITS_LOAD_ERROR === 'permission-denied';
+  const msg = forAdmin
+    ? (denied
+      ? 'Firestore no permite leer las visitas: falta <b>publicar las reglas nuevas</b>. Firebase Console → Firestore Database → Reglas → pega el contenido completo de <code>firestore.rules</code> → <b>Publicar</b>. Después pulsa «Reintentar».'
+      : `No se pudieron cargar las visitas (${esc(VISITS_LOAD_ERROR || 'sin conexión')}). Comprueba la conexión y pulsa «Reintentar».`)
+    : 'Ahora mismo no podemos mostrar tus visitas. Inténtalo de nuevo en unos minutos o contacta con nosotros.';
+  return `<div class="panel"><p class="m" style="margin-bottom:10px">${msg}</p><button type="button" class="btn sm" data-visits-retry>Reintentar</button></div>`;
+};
 const VISIT_HISTORY_DAYS = 90;
 
 const visitDocData = d => ({ ...d.data(), id: d.id });
 
-async function loadVisitsForAdmin() {
+let VISITS_ADMIN_INFLIGHT = null;
+function loadVisitsForAdmin({ reconcile = true } = {}) {
+  if (!VISITS_ADMIN_INFLIGHT) {
+    VISITS_ADMIN_INFLIGHT = fetchVisitsForAdmin().finally(() => { VISITS_ADMIN_INFLIGHT = null; });
+  }
+  return VISITS_ADMIN_INFLIGHT.then(() => { if (reconcile && VISITS_LOADED && SOLS.length) reconcileVisitStatuses(); });
+}
+async function fetchVisitsForAdmin() {
   try {
     const since = Timestamp.fromMillis(Date.now() - VISIT_HISTORY_DAYS * 86400000);
     const [slotSnap, invSnap] = await Promise.all([
@@ -4226,8 +4245,9 @@ async function loadVisitsForAdmin() {
     VISIT_SLOTS = slotSnap.docs.map(visitDocData);
     VISIT_INVITES = invSnap.docs.map(visitDocData);
     VISITS_LOADED = true;
-    reconcileVisitStatuses();
+    VISITS_LOAD_ERROR = '';
   } catch (err) {
+    VISITS_LOAD_ERROR = String(err?.code || 'error');
     console.warn('No se pudieron cargar las visitas:', err);
   }
 }
@@ -4240,7 +4260,9 @@ async function loadVisitsForClient(email) {
     const snaps = await Promise.all(promoIds.map(pid => getDocs(query(collection(fbDb, 'visitSlots'), where('promoId', '==', pid)))));
     VISIT_SLOTS = snaps.flatMap(sn => sn.docs.map(visitDocData));
     VISITS_LOADED = true;
+    VISITS_LOAD_ERROR = '';
   } catch (err) {
+    VISITS_LOAD_ERROR = String(err?.code || 'error');
     VISIT_INVITES = [];
     VISIT_SLOTS = [];
     console.warn('No se pudieron cargar tus visitas:', err);
@@ -8260,9 +8282,15 @@ function bindMyVisits(isStillActive) {
   const host = $('v-mi-solicitud');
   if (!host) return;
   host.onclick = async e => {
-    const btn = e.target.closest('[data-book-slot],[data-cancel-visit],[data-change-visit]');
+    const btn = e.target.closest('[data-book-slot],[data-cancel-visit],[data-change-visit],[data-visits-retry]');
     if (!btn || !isStillActive()) return;
-    const rerender = () => { if ($('lsVisits')) $('lsVisits').innerHTML = renderMyVisitsHtml(); };
+    const rerender = () => { if ($('lsVisits')) $('lsVisits').innerHTML = VISITS_LOAD_ERROR ? visitsLoadErrorHtml(false) : renderMyVisitsHtml(); };
+    if (btn.hasAttribute('data-visits-retry')) {
+      btn.disabled = true;
+      await loadVisitsForClient(CURRENT_USER?.email);
+      rerender();
+      return;
+    }
     if (btn.dataset.changeVisit) {
       myVisitsChangeOpen = myVisitsChangeOpen === btn.dataset.changeVisit ? '' : btn.dataset.changeVisit;
       rerender();
@@ -8400,7 +8428,7 @@ function renderMiSolicitud(subTab = 'solicitudes') {
         </label>
         <div id="ls" style="margin-top:14px"><p class="m">Introduce el correo de un solicitante para consultar ${activeSub === 'historial' ? 'sus solicitudes pasadas en el historial' : 'el estado de sus solicitudes activas'}.</p></div>
       ` : activeSub === 'visitas' ? `
-        <div id="lsVisits">${VISITS_LOADED ? renderMyVisitsHtml() : '<p class="m">Cargando tus visitas…</p>'}</div>
+        <div id="lsVisits">${VISITS_LOADED ? renderMyVisitsHtml() : VISITS_LOAD_ERROR ? visitsLoadErrorHtml(false) : '<p class="m">Cargando tus visitas…</p>'}</div>
       ` : `
         <div id="ls">${renderSolicitudCards(CURRENT_USER.email, { mode: activeSub })}</div>
       `}
@@ -8410,7 +8438,7 @@ function renderMiSolicitud(subTab = 'solicitudes') {
       bindMyVisits(() => renderSeq === CLIENT_AREA_RENDER_SEQ && sec.classList.contains('on'));
       loadVisitsForClient(CURRENT_USER.email).then(() => {
         if (renderSeq !== CLIENT_AREA_RENDER_SEQ || !sec.classList.contains('on')) return;
-        if ($('lsVisits')) $('lsVisits').innerHTML = renderMyVisitsHtml();
+        if ($('lsVisits')) $('lsVisits').innerHTML = VISITS_LOAD_ERROR ? visitsLoadErrorHtml(false) : renderMyVisitsHtml();
         const openVisits = VISIT_INVITES.filter(isInviteOpen).length;
         if ($('caTabVisits')) $('caTabVisits').innerHTML = `${ICO('clock')} Mis visitas${openVisits ? ` (${openVisits})` : ''}`;
       });
@@ -11995,6 +12023,12 @@ function renderAdmin(subTab) {
   /* TAB: VISITAS (calendario por promoción, huecos y reservas) */
   if (adminTab === 'visitas') {
     if (!VISITS_LOADED) {
+      // Un solo intento por apertura: si falla, se explica el motivo (sin reintentos en bucle)
+      if (VISITS_LOAD_ERROR) {
+        body.innerHTML = visitsLoadErrorHtml(true);
+        body.querySelector('[data-visits-retry]').onclick = () => { VISITS_LOAD_ERROR = ''; renderAdmin('visitas'); };
+        return;
+      }
       body.innerHTML = '<div class="panel"><p class="m">Cargando visitas…</p></div>';
       loadVisitsForAdmin().then(() => { if (adminTab === 'visitas') renderAdmin('visitas'); });
       return;
