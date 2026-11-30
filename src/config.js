@@ -99,8 +99,8 @@ export const ALLOWED_ROUTES = new Set([
 ]);
 
 export const ROUTE_TITLES = Object.freeze({
-  inicio: 'Deltacor Properties · Alquiler directo de obra nueva en Móstoles',
-  promociones: 'Promociones de obra nueva | Deltacor Properties',
+  inicio: 'Pisos de obra nueva en alquiler en Móstoles (Madrid) · Deltacor Properties',
+  promociones: 'Promociones de obra nueva en alquiler en Móstoles | Deltacor Properties',
   viviendas: 'Catálogo de viviendas en alquiler | Deltacor Properties',
   alzado: 'Alzado interactivo del edificio | Deltacor Properties',
   condiciones: 'Condiciones de arrendamiento y solvencia | Deltacor Properties',

@@ -9,6 +9,7 @@ import {
   buildSitemapXml,
   buildRobotsTxt
 } from '../src/server-security.js';
+import { writeSeoPages, buildFullSitemapXml, fetchPublicCatalog } from './seo-pages.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -133,8 +134,10 @@ AddCharset utf-8 .js .webmanifest .xml .txt
  * @param {object} [opts]
  * @param {string} [opts.siteUrl] Dominio definitivo (p. ej. https://www.deltacor.es). Vacío = URL actual de GitHub Pages.
  * @param {string} [opts.outDir]  Carpeta de salida (por defecto dist/).
+ * @param {object|null} [opts.catalog] Promociones y viviendas públicas ({ promos, units }) para las
+ *   páginas SEO. Sin catálogo se genera solo el listado general /promociones/.
  */
-export function buildStatic({ siteUrl = '', outDir = DEFAULT_DIST } = {}) {
+export function buildStatic({ siteUrl = '', outDir = DEFAULT_DIST, catalog = null } = {}) {
   const site = normalizeSiteUrl(siteUrl);
   const DIST = path.resolve(outDir);
 
@@ -195,10 +198,13 @@ export function buildStatic({ siteUrl = '', outDir = DEFAULT_DIST } = {}) {
   if (strictCsp) {
     fs.writeFileSync(path.join(DIST, '.htaccess'), buildHtaccess({ csp: strictCsp, siteUrl: site }), 'utf8');
   }
-  fs.writeFileSync(path.join(DIST, 'sitemap.xml'), buildSitemapXml(site), 'utf8');
+  // 4) Páginas SEO reales (una por promoción y vivienda) + sitemap con todas ellas
+  const publicBase = normalizeSiteUrl(site || LEGACY_PUBLIC_ORIGIN);
+  const seo = writeSeoPages({ outDir: DIST, siteUrl: publicBase, catalog });
+  fs.writeFileSync(path.join(DIST, 'sitemap.xml'), seo.urls.length ? buildFullSitemapXml(publicBase, seo.urls) : buildSitemapXml(site), 'utf8');
   fs.writeFileSync(path.join(DIST, 'robots.txt'), buildRobotsTxt(site), 'utf8');
 
-  return { outDir: DIST, copied, scriptHashes, siteUrl: site || LEGACY_PUBLIC_ORIGIN, csp: strictCsp };
+  return { outDir: DIST, copied, scriptHashes, siteUrl: site || LEGACY_PUBLIC_ORIGIN, csp: strictCsp, seo };
 }
 
 function readSiteUrlFromCli(argv) {
@@ -208,10 +214,28 @@ function readSiteUrlFromCli(argv) {
 
 // Ejecución directa: `node scripts/build-static.mjs [--site-url=https://www.tu-dominio.es]`
 // (o variable de entorno SITE_URL). Sin dominio, se mantiene la URL actual de GitHub Pages.
+// Páginas SEO con datos reales: `SEO_PAGES=1` (lo activa el workflow de publicación) o `--seo`.
+// Si Firestore no responde, se publica igualmente sin ellas (nunca bloquea una publicación).
+async function loadCatalogIfRequested(argv) {
+  if (process.env.SEO_PAGES !== '1' && !argv.includes('--seo')) return null;
+  try {
+    const { FIREBASE_CONFIG } = await import('../src/config.js');
+    const catalog = await fetchPublicCatalog({ projectId: FIREBASE_CONFIG.projectId, apiKey: FIREBASE_CONFIG.apiKey });
+    console.log(`SEO: ${catalog.promos.length} promociones y ${catalog.units.length} viviendas leídas de Firestore`);
+    return catalog;
+  } catch (err) {
+    console.warn(`SEO: no se pudo leer Firestore (${err.message}); se publica sin páginas por promoción/vivienda`);
+    return null;
+  }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
-    const res = buildStatic({ siteUrl: readSiteUrlFromCli(process.argv.slice(2)) });
+    const argv = process.argv.slice(2);
+    const catalog = await loadCatalogIfRequested(argv);
+    const res = buildStatic({ siteUrl: readSiteUrlFromCli(argv), catalog });
     console.log(`Built clean static dist/ with ${res.copied} public files (${res.scriptHashes.length} SHA-256 CSP script hashes) for ${res.siteUrl}`);
+    console.log(`SEO: ${res.seo.urls.length} páginas indexables (${res.seo.promoCount} promociones, ${res.seo.unitCount} viviendas) en sitemap.xml`);
   } catch (err) {
     console.error(`Build failed: ${err.message}`);
     process.exit(1);

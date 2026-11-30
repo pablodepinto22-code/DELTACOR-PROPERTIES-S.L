@@ -94,5 +94,6 @@ npm run dev
 - [DEPLOYMENT.md](./DEPLOYMENT.md) — Despliegue seguro en hosting estático, servidor Node.js, Firebase Firestore y Google Apps Script.
 - [ENVIRONMENT.md](./ENVIRONMENT.md) — Variables de entorno, configuración cliente y separación entre desarrollo, staging y producción.
 - [MANUAL-CLOUDFLARE.md](./MANUAL-CLOUDFLARE.md) — **Configuración elegida:** dominio y correo en OVH, DNS + web + fotos en Cloudflare (paso a paso y checklist final).
+- [SEO.md](./SEO.md) — Páginas indexables por promoción y vivienda, datos estructurados, sitemap y pasos en Google (Search Console, Perfil de Empresa).
 - [VISITAS.md](./VISITAS.md) — Sistema de visitas: estados, flujo, puesta en marcha (reglas + Apps Script v5.0) y pruebas.
 - [MANUAL-OVH.md](./MANUAL-OVH.md) — Alternativa: publicar en el hosting web de OVH (Apache/FTP o Node.js).

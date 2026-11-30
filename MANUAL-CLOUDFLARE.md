@@ -186,6 +186,7 @@ Detalles:
 ## Paso 10 · Después de migrar
 
 - **GitHub Pages:** cuando todo funcione en el dominio nuevo, crea en GitHub **Settings → Secrets and variables → Actions → Variables** la variable `SITE_URL` = `https://www.tudominio.es` (la copia de GitHub Pages declarará el dominio nuevo como principal y Google no la tratará como duplicada) o desactiva GitHub Pages en **Settings → Pages**.
+- **SEO:** da de alta el dominio en **Google Search Console** y envía `https://www.tudominio.es/sitemap.xml`; para la publicación diaria de las páginas SEO en Cloudflare, crea un *Deploy hook* (ver [SEO.md](./SEO.md)).
 - **Fotos antiguas:** las fotos ya subidas siguen funcionando tal cual (dentro de Firestore). Las nuevas van a R2.
 - **Fotos borradas:** al quitar una foto de una vivienda, el archivo permanece en R2 (no se borra automáticamente). Ocupa poco; si algún día quieres limpiar, se hace desde el bucket en Cloudflare.
 

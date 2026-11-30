@@ -6,6 +6,10 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Republica cada día para que las páginas SEO (una por promoción y vivienda) y el sitemap
+  # recojan las viviendas nuevas, los cambios de precio y las alquiladas sin tocar el código.
+  schedule:
+    - cron: '37 4 * * *'
 
 permissions:
   contents: read
@@ -40,6 +44,14 @@ jobs:
         run: npm test
         env:
           SITE_URL: ${{ vars.SITE_URL }}
+
+      # Build final con las páginas SEO generadas a partir de los datos PÚBLICOS de Firestore
+      # (promociones y viviendas). Si Firestore no respondiera, publica igualmente sin ellas.
+      - name: Build con páginas SEO
+        run: node scripts/build-static.mjs
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+          SEO_PAGES: '1'
 
       - uses: actions/configure-pages@v5
 
