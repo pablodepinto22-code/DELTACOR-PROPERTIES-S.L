@@ -1684,11 +1684,11 @@ function getSolPromoLabel(s) {
 /* normSolStatus importada desde src/solicitations.js */
 
 function getActiveSols() {
-  return SOLS.filter(s => !s.archived && !s.deleted);
+  return SOLS.filter(s => !s.archived && !s.deleted && !s.clientHistoryOnly);
 }
 
 function getArchivedSols() {
-  return SOLS.filter(s => Boolean(s.archived) && !s.deleted);
+  return SOLS.filter(s => Boolean(s.archived) && !s.deleted && !s.clientHistoryOnly);
 }
 
 function solToArchiveRow(s) {
@@ -2134,7 +2134,7 @@ async function syncToGoogleSheets(mode, payloadOrAll, options = {}) {
   }
 
   if (mode === 'sync_archive') {
-    const list = (payloadOrAll || []).filter(s => s && s.id && s.archived && !s.deleted);
+    const list = (payloadOrAll || []).filter(s => s && s.id && s.archived && !s.deleted && !s.clientHistoryOnly);
     const res = await postToAppsScript(url, {
       action: 'sync_archive',
       archiveSheet: ARCHIVE_SHEET_NAME,
@@ -3767,6 +3767,42 @@ async function cloudSaveSol(sol) {
     return false;
   }
 }
+/**
+ * Borra la candidatura del panel (Candidaturas/Archivo) pero deja al cliente una copia en su
+ * «Historial», independiente del Excel. Por minimización de datos (RGPD) la copia NO guarda DNI,
+ * teléfono, ingresos ni comentarios: solo referencia, fechas, viviendas y el resultado.
+ */
+const buildClientHistoryRecord = (sol, reason) => {
+  const out = {
+    id: String(sol.id),
+    fecha: String(sol.fecha || ''),
+    nombre: String(sol.nombre || ''),
+    email: String(sol.email || '').trim().toLowerCase(),
+    selecciones: (sol.selecciones || []).map(x => ({
+      ref: String(x.ref || ''),
+      estado: reason === 'Rechazada' ? 'Rechazada' : normSolStatus(x.estado)
+    })),
+    archived: true,
+    archiveReason: String(reason || sol.archiveReason || 'Archivada'),
+    archivedAt: String(sol.archivedAt || new Date().toLocaleString('es-ES')),
+    clientHistoryOnly: true
+  };
+  if (sol.ownerUid) out.ownerUid = String(sol.ownerUid);
+  if (sol.promoName || sol.archivePromo) out.promoName = String(sol.promoName || sol.archivePromo);
+  return out;
+};
+async function cloudKeepClientHistory(sol, reason) {
+  if (!isVerifiedAdmin() || !sol || !isValidDocKey(sol.id)) return { ok: false, error: 'Permisos insuficientes' };
+  try {
+    // setDoc SIN merge: sustituye el documento completo, así desaparecen los datos personales sobrantes
+    await setDoc(doc(fbDb, 'solicitudes', String(sol.id)), buildClientHistoryRecord(sol, reason));
+    FB_DB_ONLINE = true;
+    return { ok: true, mode: 'client-history' };
+  } catch (err) {
+    console.warn('Firestore historial cliente error:', err);
+    return cloudDeleteSol(sol.id, sol);
+  }
+}
 async function cloudDeleteSol(id, solObj = null) {
   if (!isVerifiedAdmin() || !isValidDocKey(id)) return { ok: false, error: 'Permisos insuficientes' };
   try {
@@ -4160,7 +4196,7 @@ async function syncProtectedData() {
       FB_DB_ONLINE = true;
       SOLS = sSnap.docs
         .map(d => d.data())
-        .filter(s => s && !s.deleted)
+        .filter(s => s && !s.deleted && !s.clientHistoryOnly)
         .sort((a, b) => String(b.id).localeCompare(String(a.id)));
       SUBS = (subSnap?.docs || [])
         .map(d => ({ id: d.id, ...d.data() }))
@@ -11615,7 +11651,7 @@ function renderAdmin(subTab) {
         </div>
         <label class="confirm-check">
           <input type="checkbox" id="rejArchiveOpt" checked>
-          <span>Guardar copia en <b>Archivo</b> e <b>Historial</b> del cliente (y en la hoja <b>Archivo</b> de Excel)</span>
+          <span>Guardar copia en <b>Archivo</b> (y en la hoja <b>Archivo</b> de Excel). El cliente la verá siempre en su <b>Historial</b>, también si lo desmarcas.</span>
         </label>
         ${hasLiveSync && sol.email ? `
           <label class="confirm-check">
@@ -11675,7 +11711,7 @@ function renderAdmin(subTab) {
             }
           });
         } else {
-          trackBgOp(cloudDeleteSol(sol.id, sol));
+          trackBgOp(cloudKeepClientHistory(sol, 'Rechazada'));
           enqueueSheetOp('delete', sol.id, {}, sheetRes => {
             if (sheetRes?.outdatedScript) {
               notify('Eliminada de la web, pero actualiza Apps Script a v4.6 («Nueva versión») para borrar filas por promoción.');
@@ -12042,7 +12078,7 @@ function renderAdmin(subTab) {
         dlg.classList.remove('wide');
         dlg.innerHTML = `
           <h3>Eliminar definitivamente del Archivo</h3>
-          <p class="m" style="margin-top:6px">Esta acción eliminará la candidatura de <b>${esc(sol.nombre)}</b> (${esc(sol.id)}) de la web, de Firestore y de la hoja <b>Archivo</b> en Google Sheets.</p>
+          <p class="m" style="margin-top:6px">Esta acción eliminará la candidatura de <b>${esc(sol.nombre)}</b> (${esc(sol.id)}) del panel y de la hoja <b>Archivo</b> en Google Sheets. El cliente seguirá viéndola en su <b>Historial</b> (sin DNI, teléfono ni ingresos).</p>
           <label class="confirm-check" style="background:var(--bad-bg);color:var(--bad-tx);padding:9px 10px;border-radius:4px;border:1px solid rgba(239,68,68,.3)">
             <input type="checkbox" id="purgeVerifyChk">
             <span>Verificación: confirmo que deseo eliminar definitivamente este registro (${esc(CURRENT_USER.email)}).</span>
@@ -12063,7 +12099,7 @@ function renderAdmin(subTab) {
           refreshArchiveChips();
           notify(`Registro de ${sol.nombre} eliminado definitivamente`);
 
-          trackBgOp(cloudDeleteSol(sol.id, sol));
+          trackBgOp(cloudKeepClientHistory(sol, sol.archiveReason || 'Archivada'));
           enqueueSheetOp('delete', sol.id, { sheetName: ARCHIVE_SHEET_NAME }, sheetRes => {
             if (sheetRes?.outdatedScript) {
               notify('Eliminada de la web, pero actualiza Apps Script a v4.6 («Nueva versión») para borrarla del Excel.');
