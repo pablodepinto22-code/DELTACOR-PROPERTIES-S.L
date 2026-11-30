@@ -91,3 +91,22 @@ test('solvencia: ningún cálculo de la web usa ya el antiguo ×3 (la entrada de
   assert.equal(gas.includes('Renta máx. 3x'), false);
   assert.equal(gas.includes("'Renta máx. 40% (€)'"), true);
 });
+
+test('viviendas: la referencia es editable y al renombrar se migra todo sin perder enlaces', () => {
+  const field = (html.match(/<input id="ueRef"[^>]*>/) || [])[0] || '';
+  assert.ok(field, 'Existe el campo de referencia');
+  assert.equal(/readonly/i.test(field), false, 'La referencia ya no es de solo lectura al editar');
+  // Renombrado: guarda primero la nueva, retira la antigua, actualiza candidaturas y conserva alias
+  assert.match(html, /const renaming = !isNew && Boolean\(currentRef\) && ref !== currentRef;/);
+  assert.match(html, /const savedNew = await cloudSaveUnit\(updatedUnit\);[\s\S]{0,900}await cloudDeleteUnit\(oldRef/);
+  assert.match(html, /updatedUnit\.refAliases = /);
+  assert.match(html, /if \(!sol\.archived\) enqueueSheetOp\('upsert', sol\);/);
+  // Enlaces/QR antiguos redirigen a la referencia actual
+  assert.match(html, /const aliasUnit = V\.find\(x => !x\.deleted && Array\.isArray\(x\.refAliases\)/);
+});
+
+test('auto-reparación de Cadmia: no recrea ni recoloca REF-01…45 cuando hay datos reales en Firestore', () => {
+  assert.match(html, /const allowSeedRepair = forceRepair45 \|\| FB_VIVIENDAS_EMPTY \|\| !FB_DB_ONLINE;/);
+  assert.equal((html.match(/if \(allowSeedRepair && \(getAllPromoUnits\(cadmiaId\)\.length < 45 \|\| forceRepair45\)\)/g) || []).length, 2);
+  assert.match(html, /refAliases : \[\]\)\.forEach\(a => existingRefs\.add/);
+});
