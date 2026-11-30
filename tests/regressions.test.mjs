@@ -110,3 +110,12 @@ test('auto-reparación de Cadmia: no recrea ni recoloca REF-01…45 cuando hay d
   assert.equal((html.match(/if \(allowSeedRepair && \(getAllPromoUnits\(cadmiaId\)\.length < 45 \|\| forceRepair45\)\)/g) || []).length, 2);
   assert.match(html, /refAliases : \[\]\)\.forEach\(a => existingRefs\.add/);
 });
+
+test('inventario: modo «Editar varias» con guardado conjunto en un único lote', () => {
+  assert.match(html, /id="bulkEditToggleBtn"/);
+  assert.match(html, /id="bulkSaveBtn"/);
+  assert.match(html, /const plan = planBulkUnitEdit\(\{ units: V, edits, promoIds: new Set\(PROMOS\.map\(p => p\.id\)\) \}\);/);
+  // Las referencias antiguas se borran en el mismo lote en que se guardan las nuevas
+  assert.match(html, /\.\.\.plan\.deleteRefs\.map\(r => \(\{ type: 'delete', ref: doc\(fbDb, 'viviendas', String\(r\)\) \}\)\)/);
+  assert.match(html, /const solsUpdated = propagateUnitRefRenames\(plan\.renames\);/);
+});

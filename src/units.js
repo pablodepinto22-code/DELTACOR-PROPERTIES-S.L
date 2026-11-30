@@ -249,3 +249,149 @@ export function planPromoDeletion({ promoId, units = [], action = 'move', target
     nextUnits: [...untouched, ...reassignedUnits]
   };
 }
+
+/* ==========================================================================
+   EDICIÓN MASIVA DE VIVIENDAS («Editar varias» en Admin → Inventario)
+   ========================================================================== */
+
+export const UNIT_REF_RE = /^[A-Z0-9][A-Z0-9-]{1,23}$/;
+export const UNIT_STATES = ['D', 'R', 'A', 'C'];
+export const UNIT_ORIENTATIONS = ['Sur', 'Sureste', 'Suroeste', 'Este', 'Oeste', 'Norte', 'Noreste', 'Noroeste'];
+
+/** Genera referencias en serie: prefijo + número con al menos 2 cifras (SER-01, SER-02…). */
+export function buildSequentialRefs(count, prefix = 'REF-', start = 1) {
+  const cleanPrefix = sanitizeRefPrefix(prefix);
+  const first = Math.max(0, Math.floor(Number(start) || 0));
+  const out = [];
+  for (let i = 0; i < Math.max(0, Number(count) || 0); i++) {
+    out.push(`${cleanPrefix}${String(first + i).padStart(2, '0')}`);
+  }
+  return out;
+}
+
+function numberInRange(value, min, max, integer) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < min || n > max) return false;
+  return !integer || Number.isInteger(n);
+}
+
+/**
+ * Valida y planifica una edición masiva de viviendas.
+ * @param {object} p
+ * @param {Array}  p.units     Todas las viviendas actuales (V)
+ * @param {Array}  p.edits     [{ origRef, fields: { ref?, promoId?, nombre?, portal?, pl?, h?, b?, m2?, ori?, r?, st?, t?, g?, tr?, active? } }]
+ *                             Solo los campos modificados; los numéricos ya convertidos a número.
+ * @param {Set}    p.promoIds  Identificadores de promoción válidos
+ * @returns {{ errors: string[], updatedUnits: Array, renames: Map, deleteRefs: string[] }}
+ *   - updatedUnits: viviendas resultantes (solo las que cambian), con su referencia final
+ *   - renames: referencia antigua → nueva
+ *   - deleteRefs: referencias antiguas cuyo documento debe borrarse (no reutilizadas por otra vivienda)
+ */
+export function planBulkUnitEdit({ units = [], edits = [], promoIds = new Set() } = {}) {
+  const errors = [];
+  const byRef = new Map(units.filter(u => u && !u.deleted).map(u => [String(u.ref || '').trim().toUpperCase(), u]));
+  const updatedUnits = [];
+  const renames = new Map();
+
+  for (const edit of edits) {
+    const origRef = String(edit?.origRef || '').trim().toUpperCase();
+    const base = byRef.get(origRef);
+    const f = edit?.fields || {};
+    if (!base) { errors.push(`${origRef || '(sin referencia)'}: la vivienda ya no existe`); continue; }
+    if (!Object.keys(f).length) continue;
+
+    const nave = isNaveUnit(base);
+    const next = { ...base };
+    const label = origRef;
+
+    if (f.ref !== undefined) {
+      const ref = String(f.ref || '').trim().toUpperCase();
+      if (!UNIT_REF_RE.test(ref)) errors.push(`${label}: referencia «${f.ref}» no válida (solo letras, números y guiones, 2-24 caracteres)`);
+      next.ref = ref;
+    }
+    if (f.promoId !== undefined) {
+      if (!promoIds.has(String(f.promoId))) errors.push(`${label}: promoción no válida`);
+      next.promoId = String(f.promoId);
+    }
+    if (f.nombre !== undefined) {
+      const nombre = String(f.nombre || '').trim();
+      if (nombre.length < 3) errors.push(`${label}: el nombre / tipología necesita al menos 3 caracteres`);
+      next.nombre = nombre.slice(0, 120);
+    }
+    if (f.portal !== undefined) {
+      const portal = String(f.portal || '').trim();
+      if (!portal) errors.push(`${label}: indica el ${nave ? 'módulo / nave' : 'portal / bloque'}`);
+      next.portal = portal.slice(0, 60);
+    }
+    if (f.pl !== undefined) {
+      if (!numberInRange(f.pl, 0, 30, true)) errors.push(`${label}: planta entre 0 (bajo) y 30`);
+      next.pl = Number(f.pl);
+    }
+    if (f.h !== undefined) {
+      if (!numberInRange(f.h, nave ? 0 : 1, nave ? 20 : 10, true)) errors.push(`${label}: ${nave ? 'despachos entre 0 y 20' : 'habitaciones entre 1 y 10'}`);
+      next.h = Number(f.h);
+    }
+    if (f.b !== undefined) {
+      if (!numberInRange(f.b, nave ? 0 : 1, nave ? 10 : 6, true)) errors.push(`${label}: ${nave ? 'aseos entre 0 y 10' : 'baños entre 1 y 6'}`);
+      next.b = Number(f.b);
+    }
+    if (f.m2 !== undefined) {
+      if (!numberInRange(f.m2, 15, nave ? 50000 : 999, false)) errors.push(`${label}: superficie entre 15 y ${nave ? '50.000' : '999'} m²`);
+      next.m2 = Number(f.m2);
+    }
+    if (f.r !== undefined) {
+      if (!numberInRange(f.r, 100, nave ? 100000 : 50000, false)) errors.push(`${label}: renta entre 100 € y ${nave ? '100.000' : '50.000'} €`);
+      next.r = Math.round(Number(f.r));
+    }
+    if (f.ori !== undefined) {
+      if (!UNIT_ORIENTATIONS.includes(f.ori)) errors.push(`${label}: orientación no válida`);
+      next.ori = f.ori;
+    }
+    if (f.st !== undefined) {
+      if (!UNIT_STATES.includes(f.st)) errors.push(`${label}: estado no válido`);
+      next.st = f.st;
+    }
+    for (const k of ['t', 'g', 'tr']) {
+      if (f[k] !== undefined) next[k] = Boolean(f[k]);
+    }
+
+    // Borrador completado: si ya no le falta ningún dato obligatorio, deja de ser borrador
+    if (next.needsDetails === true && getUnitMissingDetails({ ...next, needsDetails: false }).length === 0) {
+      delete next.needsDetails;
+    }
+    if (f.active !== undefined) {
+      if (f.active) {
+        const check = canActivateUnit(next);
+        if (!check.ok) errors.push(`${label}: no se puede activar, faltan ${check.missing.slice(0, 3).join(', ')}`);
+        next.active = true;
+      } else {
+        next.active = false;
+      }
+    } else if (next.needsDetails) {
+      next.active = false;
+    }
+
+    if (next.ref !== origRef) {
+      renames.set(origRef, next.ref);
+      const prevAliases = Array.isArray(base.refAliases) ? base.refAliases : [];
+      next.refAliases = [...new Set([...prevAliases, origRef].map(x => String(x || '').trim().toUpperCase()))]
+        .filter(x => x && x !== next.ref)
+        .slice(-10);
+    }
+    updatedUnits.push(next);
+  }
+
+  // Referencias finales únicas en todo el inventario (se permiten intercambios entre filas editadas)
+  const finalRefs = new Map();
+  for (const ref of byRef.keys()) {
+    const finalRef = renames.get(ref) || ref;
+    if (finalRefs.has(finalRef)) {
+      errors.push(`La referencia ${finalRef} quedaría repetida (${finalRefs.get(finalRef)} y ${ref})`);
+    } else {
+      finalRefs.set(finalRef, ref);
+    }
+  }
+
+  const deleteRefs = [...renames.keys()].filter(oldRef => !finalRefs.has(oldRef));
+  return { errors, updatedUnits, renames, deleteRefs };
+}
