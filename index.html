@@ -1684,11 +1684,11 @@ function getSolPromoLabel(s) {
 /* normSolStatus importada desde src/solicitations.js */
 
 function getActiveSols() {
-  return SOLS.filter(s => !s.archived && !s.deleted);
+  return SOLS.filter(s => !s.archived && !s.deleted && !s.clientHistoryOnly);
 }
 
 function getArchivedSols() {
-  return SOLS.filter(s => Boolean(s.archived) && !s.deleted);
+  return SOLS.filter(s => Boolean(s.archived) && !s.deleted && !s.clientHistoryOnly);
 }
 
 function solToArchiveRow(s) {
@@ -2134,7 +2134,7 @@ async function syncToGoogleSheets(mode, payloadOrAll, options = {}) {
   }
 
   if (mode === 'sync_archive') {
-    const list = (payloadOrAll || []).filter(s => s && s.id && s.archived && !s.deleted);
+    const list = (payloadOrAll || []).filter(s => s && s.id && s.archived && !s.deleted && !s.clientHistoryOnly);
     const res = await postToAppsScript(url, {
       action: 'sync_archive',
       archiveSheet: ARCHIVE_SHEET_NAME,
@@ -3767,6 +3767,42 @@ async function cloudSaveSol(sol) {
     return false;
   }
 }
+/**
+ * Borra la candidatura del panel (Candidaturas/Archivo) pero deja al cliente una copia en su
+ * «Historial», independiente del Excel. Por minimización de datos (RGPD) la copia NO guarda DNI,
+ * teléfono, ingresos ni comentarios: solo referencia, fechas, viviendas y el resultado.
+ */
+const buildClientHistoryRecord = (sol, reason) => {
+  const out = {
+    id: String(sol.id),
+    fecha: String(sol.fecha || ''),
+    nombre: String(sol.nombre || ''),
+    email: String(sol.email || '').trim().toLowerCase(),
+    selecciones: (sol.selecciones || []).map(x => ({
+      ref: String(x.ref || ''),
+      estado: reason === 'Rechazada' ? 'Rechazada' : normSolStatus(x.estado)
+    })),
+    archived: true,
+    archiveReason: String(reason || sol.archiveReason || 'Archivada'),
+    archivedAt: String(sol.archivedAt || new Date().toLocaleString('es-ES')),
+    clientHistoryOnly: true
+  };
+  if (sol.ownerUid) out.ownerUid = String(sol.ownerUid);
+  if (sol.promoName || sol.archivePromo) out.promoName = String(sol.promoName || sol.archivePromo);
+  return out;
+};
+async function cloudKeepClientHistory(sol, reason) {
+  if (!isVerifiedAdmin() || !sol || !isValidDocKey(sol.id)) return { ok: false, error: 'Permisos insuficientes' };
+  try {
+    // setDoc SIN merge: sustituye el documento completo, así desaparecen los datos personales sobrantes
+    await setDoc(doc(fbDb, 'solicitudes', String(sol.id)), buildClientHistoryRecord(sol, reason));
+    FB_DB_ONLINE = true;
+    return { ok: true, mode: 'client-history' };
+  } catch (err) {
+    console.warn('Firestore historial cliente error:', err);
+    return cloudDeleteSol(sol.id, sol);
+  }
+}
 async function cloudDeleteSol(id, solObj = null) {
   if (!isVerifiedAdmin() || !isValidDocKey(id)) return { ok: false, error: 'Permisos insuficientes' };
   try {
@@ -4160,7 +4196,7 @@ async function syncProtectedData() {
       FB_DB_ONLINE = true;
       SOLS = sSnap.docs
         .map(d => d.data())
-        .filter(s => s && !s.deleted)
+        .filter(s => s && !s.deleted && !s.clientHistoryOnly)
         .sort((a, b) => String(b.id).localeCompare(String(a.id)));
       SUBS = (subSnap?.docs || [])
         .map(d => ({ id: d.id, ...d.data() }))
@@ -4865,6 +4901,7 @@ function updateUserHeader() {
       </div>
       <a href="#area-clientes" data-menu-close>${ICO('file')} ${needsVerify ? 'Verificar correo / Mis solicitudes' : 'Mis solicitudes'}</a>
       <a href="#area-clientes/visitas" data-menu-close>${ICO('clock')} Mis visitas</a>
+      <a href="#area-clientes/historial" data-menu-close>${ICO('clock')} Historial</a>
       <a href="#contacto" data-menu-close>${ICO('plus')} Nueva candidatura</a>
       <hr>
       <button type="button" class="danger" id="menuLogoutBtn">${ICO('logout')} Cerrar sesión</button>
@@ -5013,7 +5050,7 @@ const ensureClientMenu = () => {
       <svg class="client-opt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h.01M13 12h2M9 16h.01M13 16h2"/></svg>
       <span class="client-opt-body">
         <b class="client-opt-title">Mis solicitudes</b>
-        <small class="client-opt-sub">Estado de tus candidaturas en curso y las anteriores.</small>
+        <small class="client-opt-sub">Consulta el estado actual de tus candidaturas en curso en Deltacor.</small>
       </span>
       <svg class="client-opt-end" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>
     </a>
@@ -5023,6 +5060,15 @@ const ensureClientMenu = () => {
       <span class="client-opt-body">
         <b class="client-opt-title">Mis visitas</b>
         <small class="client-opt-sub">Elige día y hora para visitar tus viviendas preseleccionadas.</small>
+      </span>
+      <svg class="client-opt-end" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>
+    </a>
+    <hr class="client-sep">
+    <a class="client-opt" id="clientOptHistorial" href="#area-clientes/historial" role="menuitem" data-client-close>
+      <svg class="client-opt-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+      <span class="client-opt-body">
+        <b class="client-opt-title">Historial</b>
+        <small class="client-opt-sub">Recopila tus solicitudes pasadas, cerradas o archivadas.</small>
       </span>
       <svg class="client-opt-end" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>
     </a>`;
@@ -8116,12 +8162,18 @@ function getUserSolicitudesBuckets(email, verificationCode = '') {
 
 function renderSolicitudCards(email, opts = {}) {
   const verCode = String(opts.verificationCode || '').trim().toUpperCase();
+  const mode = opts.mode === 'historial' ? 'historial' : 'solicitudes';
   const { active: activeFound, past: pastFound } = getUserSolicitudesBuckets(email, verCode);
 
-  // Solicitudes que ya terminaron (formalizadas, no seleccionadas o archivadas): se muestran al final
-  // de «Mis solicitudes», desplegadas si no hay ninguna en curso y plegadas si las hay.
-  let pastSectionHtml = '';
-  if (pastFound.length) {
+  if (mode === 'historial') {
+    if (!pastFound.length) {
+      if (activeFound.length) {
+        return `<div class="panel" style="background:var(--card2)"><p class="m">Todavía no tienes solicitudes pasadas en tu historial. Actualmente tienes <b>${activeFound.length}</b> solicitud${activeFound.length === 1 ? '' : 'es'} en curso. <a href="#area-clientes" style="color:var(--b1);font-weight:700">Ver Mis solicitudes →</a></p></div>`;
+      }
+      return `<div class="panel" style="background:var(--card2)"><p class="m">${verCode
+        ? 'No encontramos solicitudes pasadas en el historial que coincidan con ese correo y código de verificación.'
+        : 'Todavía no hay solicitudes pasadas registradas en tu historial.'} <a href="#viviendas" style="color:var(--b1);font-weight:700">Explorar viviendas →</a></p></div>`;
+    }
     const soldCount = pastFound.filter(s => getSolLifecycle(s).kind === 'sold').length;
     const otherPastCount = pastFound.length - soldCount;
     const rowsHtml = pastFound.map(s => {
@@ -8159,18 +8211,21 @@ function renderSolicitudCards(email, opts = {}) {
         </div>
       </div>`;
     }).join('');
-    pastSectionHtml = `
-      <details class="past-sols" ${activeFound.length ? '' : 'open'} style="margin-top:${activeFound.length ? '18px' : '12px'}">
-        <summary style="cursor:pointer;font-weight:700;padding:8px 0">Solicitudes anteriores (${pastFound.length})
-          <span class="m" style="font-weight:500;font-size:.8rem"> · ${[soldCount ? `${soldCount} formalizada${soldCount === 1 ? '' : 's'}` : '', otherPastCount ? `${otherPastCount} no seleccionada${otherPastCount === 1 ? '' : 's'} o cerrada${otherPastCount === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')}</span>
-        </summary>
-        <div style="margin-top:8px">${rowsHtml}</div>
-      </details>`;
+    return `
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:12px">
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <span class="st C">Solicitudes pasadas: ${pastFound.length}</span>
+          ${soldCount ? `<span class="st D">Formalizadas: ${soldCount}</span>` : ''}
+          ${otherPastCount ? `<span class="st OFF">No seleccionadas / cerradas: ${otherPastCount}</span>` : ''}
+        </div>
+        ${activeFound.length ? `<a href="#area-clientes" style="font-size:.82rem;font-weight:700;color:var(--b1);text-decoration:none">Ver ${activeFound.length} en curso →</a>` : ''}
+      </div>
+      ${rowsHtml}`;
   }
 
   if (!activeFound.length) {
     if (pastFound.length) {
-      return `<div class="panel" style="background:var(--card2)"><p class="m">No tienes solicitudes en curso en este momento. <a href="#viviendas" style="color:var(--b1);font-weight:700">Explorar viviendas →</a></p></div>${pastSectionHtml}`;
+      return `<div class="panel" style="background:var(--card2)"><p class="m">No tienes solicitudes activas en este momento, pero constan <b>${pastFound.length}</b> solicitud${pastFound.length === 1 ? '' : 'es'} pasada${pastFound.length === 1 ? '' : 's'} en tu historial. <a href="#area-clientes/historial" style="color:var(--b1);font-weight:700">Ver historial →</a></p></div>`;
     }
     return `<div class="panel" style="background:var(--card2)"><p class="m">${verCode
       ? 'No encontramos ninguna candidatura activa que coincida con ese correo y código de verificación. Revisa tu referencia (SOL-...) o los últimos 4 caracteres de tu DNI/NIE.'
@@ -8197,8 +8252,6 @@ function renderSolicitudCards(email, opts = {}) {
         ${labels.map((lbl, i) => `<div class="sol-step ${stepCls(i)}" role="listitem" ${i === pos && !isSold ? 'aria-current="step"' : ''}><span class="sol-step-dot">${isSold || i < pos ? '✓' : i + 2}</span><span class="sol-step-lbl">${esc(lbl)}</span></div>`).join('')}
       </div>`;
   };
-  return pastSectionHtml ? renderActiveSolCards() + pastSectionHtml : renderActiveSolCards();
-  function renderActiveSolCards() {
   return activeFound.map(s => `
     <div class="panel" style="background:var(--card2);margin-bottom:12px">
       <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:10px">
@@ -8248,7 +8301,6 @@ function renderSolicitudCards(email, opts = {}) {
         </div>`;
       }).join('')}
     </div>`).join('');
-  }
 }
 
 let CLIENT_AREA_RENDER_SEQ = 0;
@@ -8380,22 +8432,23 @@ function bindMyVisits(isStillActive) {
 function renderMiSolicitud(subTab = 'solicitudes') {
   const renderSeq = ++CLIENT_AREA_RENDER_SEQ;
   const sec = $('v-mi-solicitud');
-  // La antigua pestaña «Historial» se integró en «Mis solicitudes» (sección «Solicitudes anteriores»);
-  // los enlaces #area-clientes/historial siguen funcionando y abren Mis solicitudes.
-  const activeSub = subTab === 'visitas' ? 'visitas' : 'solicitudes';
-  const subTitle = activeSub === 'visitas' ? 'Mis visitas' : 'Mis solicitudes';
+  const activeSub = subTab === 'historial' ? 'historial' : subTab === 'visitas' ? 'visitas' : 'solicitudes';
+  const subTitle = activeSub === 'historial' ? 'Historial' : activeSub === 'visitas' ? 'Mis visitas' : 'Mis solicitudes';
   const buildTabsHtml = (counts = null) => {
     const solSuffix = counts ? ` (${counts.active})` : '';
+    const histSuffix = counts ? ` (${counts.past})` : '';
     const openVisits = VISIT_INVITES.filter(isInviteOpen).length;
     return `
     <div class="tabs" id="clientAreaTabs" style="margin-bottom:16px">
       <a class="chip ${activeSub === 'solicitudes' ? 'on' : ''}" id="caTabSol" href="#area-clientes" style="text-decoration:none">${ICO('file')} Mis solicitudes${solSuffix}</a>
       <a class="chip ${activeSub === 'visitas' ? 'on' : ''}" id="caTabVisits" href="#area-clientes/visitas" style="text-decoration:none">${ICO('clock')} Mis visitas${openVisits ? ` (${openVisits})` : ''}</a>
+      <a class="chip ${activeSub === 'historial' ? 'on' : ''}" id="caTabHist" href="#area-clientes/historial" style="text-decoration:none">${ICO('clock')} Historial${histSuffix}</a>
     </div>`;
   };
   const syncTabCounts = email => {
     const b = getUserSolicitudesBuckets(email);
     if ($('caTabSol')) $('caTabSol').innerHTML = `${ICO('file')} Mis solicitudes (${b.active.length})`;
+    if ($('caTabHist')) $('caTabHist').innerHTML = `${ICO('clock')} Historial (${b.past.length})`;
   };
 
   if (CURRENT_USER) {
@@ -8451,7 +8504,9 @@ function renderMiSolicitud(subTab = 'solicitudes') {
         <p style="font-weight:600;color:var(--tx);margin-bottom:4px">Mi cuenta · ${esc(CURRENT_USER.name)} <span class="m" style="font-weight:500">(${esc(CURRENT_USER.email)})</span></p>
         <p>${isAdmin
           ? 'Has iniciado sesión con perfil de administrador. Usa el menú desplegable superior derecho con tu nombre para gestionar viviendas, candidaturas y QRs.'
-          : (activeSub === 'visitas'
+          : (activeSub === 'historial'
+            ? 'Aquí se recopilan tus solicitudes que ya pasaron: operaciones formalizadas, no seleccionadas o cerradas.'
+            : activeSub === 'visitas'
               ? 'Elige día y hora para visitar las viviendas que te hemos preseleccionado. Puedes cambiar o cancelar tu visita hasta 24 horas antes.'
               : 'Consulta el estado actualizado de tus solicitudes activas y accede a la fase documental cuando seas preaprobado.')}</p>
       </div>
@@ -8460,13 +8515,13 @@ function renderMiSolicitud(subTab = 'solicitudes') {
     ${buildTabsHtml(initBuckets ? { active: initBuckets.active.length, past: initBuckets.past.length } : null)}
     <div class="panel" style="max-width:760px">
       ${isAdmin ? `
-        <label>Consultar las solicitudes de un solicitante por correo
+        <label>${activeSub === 'historial' ? 'Consultar historial de solicitudes pasadas por correo' : 'Consultar solicitudes activas por correo de solicitante'}
           <div style="display:flex;gap:10px;margin-top:5px;flex-wrap:wrap">
             <input id="quickLookupEmail" type="email" maxlength="160" placeholder="correo@solicitante.com" style="margin:0;flex:1;min-width:200px">
             <button type="button" class="btn sm" id="quickLookupBtn">Buscar</button>
           </div>
         </label>
-        <div id="ls" style="margin-top:14px"><p class="m">Introduce el correo de un solicitante para consultar el estado de sus solicitudes (en curso y anteriores).</p></div>
+        <div id="ls" style="margin-top:14px"><p class="m">Introduce el correo de un solicitante para consultar ${activeSub === 'historial' ? 'sus solicitudes pasadas en el historial' : 'el estado de sus solicitudes activas'}.</p></div>
       ` : activeSub === 'visitas' ? `
         <div id="lsVisits">${VISITS_LOADED ? renderMyVisitsHtml() : VISITS_LOAD_ERROR ? visitsLoadErrorHtml(false) : '<p class="m">Cargando tus visitas…</p>'}</div>
       ` : `
@@ -8539,6 +8594,8 @@ function renderMiSolicitud(subTab = 'solicitudes') {
       <h2>Área de clientes · ${subTitle}</h2>
       <p>${activeSub === 'visitas'
         ? 'Para programar tu visita, inicia sesión con el <b>mismo correo de tu candidatura</b> (con Google o con contraseña). Si enviaste la candidatura sin cuenta, crea una con ese correo.'
+        : activeSub === 'historial'
+        ? 'Inicia sesión con tu cuenta o verifica tu correo y código para consultar las solicitudes que ya pasaron (cerradas, formalizadas o archivadas).'
         : 'Inicia sesión con tu cuenta o consulta directamente el estado de tu solicitud activa con tu correo y código de verificación.'}</p>
     </div>
   </div>
@@ -8566,7 +8623,7 @@ function renderMiSolicitud(subTab = 'solicitudes') {
     </div>
 
     <div class="panel">
-      <h3>Consulta rápida verificada</h3>
+      <h3>${activeSub === 'historial' ? 'Consultar historial verificado' : 'Consulta rápida verificada'}</h3>
       <p class="m" style="margin:6px 0 12px">Por tu privacidad (RGPD), introduce tu correo junto con la referencia de solicitud (<b>SOL-...</b>) o los <b>últimos 4 caracteres de tu DNI/NIE</b>:</p>
       <div style="display:grid;gap:10px">
         <label style="margin:0">Correo electrónico
@@ -8575,7 +8632,7 @@ function renderMiSolicitud(subTab = 'solicitudes') {
         <label style="margin:0">Referencia (SOL-...) o últimos 4 caracteres del DNI/NIE
           <input id="quickLookupCode" type="text" maxlength="24" autocomplete="off" placeholder="Ej. SOL-A1B2C3 o 5678Z" style="text-transform:uppercase">
         </label>
-        <button type="button" class="btn g" id="quickLookupBtn" style="width:100%">Consultar estado</button>
+        <button type="button" class="btn g" id="quickLookupBtn" style="width:100%">${activeSub === 'historial' ? 'Consultar historial' : 'Consultar estado'}</button>
       </div>
       <div id="ls" style="margin-top:16px"></div>
     </div>
@@ -11594,7 +11651,7 @@ function renderAdmin(subTab) {
         </div>
         <label class="confirm-check">
           <input type="checkbox" id="rejArchiveOpt" checked>
-          <span>Guardar copia en <b>Archivo</b> y en «Solicitudes anteriores» del cliente (y en la hoja <b>Archivo</b> de Excel). Si lo desmarcas, la candidatura se <b>borra por completo</b> y el cliente deja de verla.</span>
+          <span>Guardar copia en <b>Archivo</b> (y en la hoja <b>Archivo</b> de Excel). El cliente la verá siempre en su <b>Historial</b>, también si lo desmarcas.</span>
         </label>
         ${hasLiveSync && sol.email ? `
           <label class="confirm-check">
@@ -11654,7 +11711,7 @@ function renderAdmin(subTab) {
             }
           });
         } else {
-          trackBgOp(cloudDeleteSol(sol.id, sol));
+          trackBgOp(cloudKeepClientHistory(sol, 'Rechazada'));
           enqueueSheetOp('delete', sol.id, {}, sheetRes => {
             if (sheetRes?.outdatedScript) {
               notify('Eliminada de la web, pero actualiza Apps Script a v4.6 («Nueva versión») para borrar filas por promoción.');
@@ -12021,7 +12078,7 @@ function renderAdmin(subTab) {
         dlg.classList.remove('wide');
         dlg.innerHTML = `
           <h3>Eliminar definitivamente del Archivo</h3>
-          <p class="m" style="margin-top:6px">Esta acción eliminará la candidatura de <b>${esc(sol.nombre)}</b> (${esc(sol.id)}) de la web, de Firestore y de la hoja <b>Archivo</b> en Google Sheets.</p>
+          <p class="m" style="margin-top:6px">Esta acción eliminará la candidatura de <b>${esc(sol.nombre)}</b> (${esc(sol.id)}) del panel y de la hoja <b>Archivo</b> en Google Sheets. El cliente seguirá viéndola en su <b>Historial</b> (sin DNI, teléfono ni ingresos).</p>
           <label class="confirm-check" style="background:var(--bad-bg);color:var(--bad-tx);padding:9px 10px;border-radius:4px;border:1px solid rgba(239,68,68,.3)">
             <input type="checkbox" id="purgeVerifyChk">
             <span>Verificación: confirmo que deseo eliminar definitivamente este registro (${esc(CURRENT_USER.email)}).</span>
@@ -12042,7 +12099,7 @@ function renderAdmin(subTab) {
           refreshArchiveChips();
           notify(`Registro de ${sol.nombre} eliminado definitivamente`);
 
-          trackBgOp(cloudDeleteSol(sol.id, sol));
+          trackBgOp(cloudKeepClientHistory(sol, sol.archiveReason || 'Archivada'));
           enqueueSheetOp('delete', sol.id, { sheetName: ARCHIVE_SHEET_NAME }, sheetRes => {
             if (sheetRes?.outdatedScript) {
               notify('Eliminada de la web, pero actualiza Apps Script a v4.6 («Nueva versión») para borrarla del Excel.');
@@ -13434,9 +13491,11 @@ function route(opts = {}) {
   const routeKey = `${isClientRoute ? 'area-clientes' : routeName}/${param}`;
 
   if (routeName !== 'ficha') {
-    document.title = (isClientRoute && param === 'visitas')
-      ? 'Área de clientes · Mis visitas | Deltacor Properties'
-      : (ROUTE_TITLES[routeName] || ROUTE_TITLES.inicio);
+    document.title = (isClientRoute && param === 'historial')
+      ? 'Área de clientes · Historial | Deltacor Properties'
+      : (isClientRoute && param === 'visitas')
+        ? 'Área de clientes · Mis visitas | Deltacor Properties'
+        : (ROUTE_TITLES[routeName] || ROUTE_TITLES.inicio);
   }
 
   const targetEl = $(isClientRoute ? 'v-mi-solicitud' : ('v-' + routeName)) || $('v-inicio');

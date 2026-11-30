@@ -184,9 +184,15 @@ test('visitas (admin): borrar quita el hueco de la pantalla al instante, antes d
   assert.match(del, /VISIT_SLOTS = \[\.\.\.VISIT_SLOTS, \.\.\.back\]/, 'Si falla, el hueco vuelve a aparecer');
 });
 
-test('área de clientes: sin pestaña Historial; las solicitudes cerradas salen en «Mis solicitudes»', () => {
-  assert.doesNotMatch(html, /id="caTabHist"/, 'Ya no hay pestaña Historial');
-  assert.doesNotMatch(html, /id="clientOptHistorial"/, 'Ni opción Historial en el menú');
-  assert.match(html, /Solicitudes anteriores \(\$\{pastFound\.length\}\)/, 'Sección de solicitudes anteriores');
-  assert.match(html, /const activeSub = subTab === 'visitas' \? 'visitas' : 'solicitudes';/, '#area-clientes/historial abre Mis solicitudes');
+test('historial del cliente independiente del Excel y del Archivo (copia mínima sin datos sensibles)', () => {
+  assert.match(html, /id="caTabHist"/, 'La pestaña Historial existe');
+  const fn = html.slice(html.indexOf('const buildClientHistoryRecord'), html.indexOf('async function cloudDeleteSol'));
+  assert.match(fn, /clientHistoryOnly: true/);
+  for (const sensitive of ['dni', 'telefono', 'ingresos', 'comentario', 'tipoDoc']) {
+    assert.doesNotMatch(fn, new RegExp(`\\b${sensitive}\\s*:`), `La copia no guarda ${sensitive}`);
+  }
+  assert.match(html, /trackBgOp\(cloudKeepClientHistory\(sol, 'Rechazada'\)\)/, 'Rechazar sin Archivo conserva el historial del cliente');
+  assert.match(html, /trackBgOp\(cloudKeepClientHistory\(sol, sol\.archiveReason \|\| 'Archivada'\)\)/, 'Eliminar del Archivo conserva el historial del cliente');
+  assert.match(html, /\.filter\(s => s && !s\.deleted && !s\.clientHistoryOnly\)/, 'El panel admin no carga esas copias');
+  assert.match(html, /return SOLS\.filter\(s => Boolean\(s\.archived\) && !s\.deleted && !s\.clientHistoryOnly\);/);
 });
