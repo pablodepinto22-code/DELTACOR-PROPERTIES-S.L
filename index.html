@@ -472,6 +472,16 @@ details p{color:var(--mut);margin-top:10px;font-size:.9rem}
 .bulk-tbl td{padding:5px 6px;vertical-align:middle}
 .bulk-tbl input,.bulk-tbl select{margin:0;padding:5px 6px;font-size:.78rem}
 .bulk-tbl .bulk-chg{background:var(--warn-bg)}
+.solv-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:99px;font-size:.74rem;font-weight:700;white-space:nowrap;vertical-align:middle}
+.solv-badge.ok{background:var(--ok-bg);color:var(--ok-tx)}
+.solv-badge.bad{background:var(--bad-bg);color:var(--bad-tx)}
+.solv-badge.warn{background:var(--warn-bg);color:var(--warn-tx)}
+/* Editar varias: la tabla tiene su propio scroll con la cabecera y la columna de referencia fijas */
+.tbl-wrap.bulk-wrap{max-height:72vh;overflow:auto}
+.bulk-tbl thead th{position:sticky;top:0;z-index:3;background:var(--card2);box-shadow:inset 0 -1px 0 var(--line)}
+.bulk-tbl tbody td:first-child{position:sticky;left:0;z-index:2;background:var(--card);box-shadow:inset -1px 0 0 var(--line)}
+.bulk-tbl thead th:first-child{left:0;z-index:4}
+.bulk-tbl tbody td.bulk-chg:first-child{background:var(--warn-bg)}
 .bulk-tbl td.bulk-chg input,.bulk-tbl td.bulk-chg select{border-color:var(--warn-tx)}
 .bulk-chk{display:inline-flex;align-items:center;gap:3px;margin:0 4px 0 0;font-size:.74rem;font-weight:600;padding:2px 4px;border-radius:3px;cursor:pointer}
 .bulk-chk input{width:auto;margin:0}
@@ -657,6 +667,17 @@ footer a{color:var(--b1);text-decoration:none;font-weight:600}
 .ig-fab.has-cmp.has-cookie{bottom:calc(96px + var(--cmp-h,48px) + var(--ck-h,84px))}
 .ig-fab.has-wa.has-cmp.has-cookie{bottom:calc(152px + var(--cmp-h,48px) + var(--ck-h,84px))}
 
+.ig-fab,.wa-fab{display:none!important}
+.fab-menu{position:fixed;z-index:94;display:flex;flex-direction:column;gap:4px;min-width:230px;padding:8px;background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-lg);animation:fabMenuIn .14s ease-out}
+.fab-menu[hidden]{display:none}
+@keyframes fabMenuIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.fab-menu-item{display:flex;align-items:center;gap:11px;width:100%;min-height:44px;padding:9px 12px;border:0;border-radius:8px;background:transparent;color:var(--tx);font:600 .88rem 'Plus Jakarta Sans',system-ui,sans-serif;text-align:left;text-decoration:none;cursor:pointer}
+.fab-menu-item[hidden]{display:none}
+.fab-menu-item:hover,.fab-menu-item:focus-visible{background:var(--card2);outline:none}
+.fab-menu-item:focus-visible{box-shadow:inset 0 0 0 2px var(--b1)}
+.fab-menu-item svg{width:20px;height:20px;flex-shrink:0;stroke:var(--b1);fill:none;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+.fab-menu-wa svg{fill:#1fa855;stroke:none}
+.fab-menu-ig svg{stroke:#d62976}
 .chat-panel{position:fixed;right:20px;bottom:78px;z-index:93;width:min(380px,calc(100vw - 24px));max-height:min(580px,calc(100vh - 104px));background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-lg);display:flex;flex-direction:column;overflow:hidden;opacity:0;transform:translateY(10px) scale(.98);pointer-events:none;transition:opacity .18s cubic-bezier(0.16,1,0.3,1),transform .18s cubic-bezier(0.16,1,0.3,1)}
 .chat-panel.open{opacity:1;transform:translateY(0) scale(1);pointer-events:auto}
 .chat-panel.has-cmp{bottom:calc(86px + var(--cmp-h,48px))}
@@ -1172,13 +1193,13 @@ footer a{color:var(--b1);text-decoration:none;font-weight:600}
 
   /* Compact, sleek mobile Cookie Banner (vertical stack + equal button row) */
   .cookie-bar{
-    left:10px;right:10px;bottom:calc(64px + env(safe-area-inset-bottom,0px));
+    left:8px;right:8px;bottom:calc(62px + env(safe-area-inset-bottom,0px));
     flex-direction:column;align-items:stretch;
-    padding:13px 14px;gap:10px;border-radius:10px;
+    padding:10px 12px;gap:8px;border-radius:10px;
   }
-  .cookie-bar > div:first-child{min-width:0!important;font-size:.8rem!important;line-height:1.45}
+  .cookie-bar > div:first-child{min-width:0!important;font-size:.76rem!important;line-height:1.4}
   .cookie-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
-  .cookie-actions .btn{width:100%;min-height:40px;font-size:.8rem;padding:8px 10px}
+  .cookie-actions .btn{width:100%;min-height:38px;font-size:.8rem;padding:7px 10px}
 
   .toast{bottom:calc(74px + env(safe-area-inset-bottom,0px));max-width:calc(100vw - 24px);text-align:center;font-size:.8rem;padding:9px 14px;border-radius:8px}
 }
@@ -1240,7 +1261,7 @@ footer a{color:var(--b1);text-decoration:none;font-weight:600}
 
 <div class="cookie-bar" id="cookieBar" role="region" aria-label="Preferencias de cookies" hidden>
   <div style="flex:1;min-width:240px;font-size:.85rem">
-    <b>Uso de cookies y analítica:</b> Utilizamos cookies técnicas necesarias para tu sesión y medición anónima de accesos mediante código QR. <a href="#privacidad" style="color:var(--b1)">Más información</a>.
+    <b>Cookies:</b> usamos las técnicas necesarias y, solo si aceptas, analítica (Google Analytics) para medir visitas de forma agregada. <a href="#privacidad" style="color:var(--b1)">Más información</a>.
   </div>
   <div class="cookie-actions">
     <button type="button" class="btn g sm" id="ckReject">Solo necesarias</button>
@@ -1301,10 +1322,18 @@ footer a{color:var(--b1);text-decoration:none;font-weight:600}
 </a>
 
 <!-- Floating Rental Calculator & Quick-Inquiry Widget (Web3Forms) -->
-<button class="chat-fab" id="chatFab" type="button" aria-expanded="false" aria-controls="chatPanel" aria-label="Abrir calculadora de alquiler y chat de consultas de Deltacor Properties">
-  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="10" x2="8.01" y2="10"/><line x1="12" y1="10" x2="12.01" y2="10"/><line x1="16" y1="10" x2="16.01" y2="10"/><line x1="8" y1="14" x2="8.01" y2="14"/><line x1="12" y1="14" x2="12.01" y2="14"/><line x1="16" y1="14" x2="16.01" y2="14"/><line x1="8" y1="18" x2="16" y2="18"/></svg>
-  <span class="chat-fab-lbl">Calculadora</span>
+<button class="chat-fab" id="chatFab" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="fabMenu" aria-label="Contacto: calculadora de alquiler, consultas, WhatsApp e Instagram de Deltacor Properties">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+  <span class="chat-fab-lbl">Contacto</span>
 </button>
+
+<!-- Menú del botón «Contacto»: reúne calculadora, consulta, WhatsApp e Instagram en un único botón flotante -->
+<div class="fab-menu" id="fabMenu" role="menu" aria-label="Contacto y herramientas" hidden>
+  <button type="button" role="menuitem" class="fab-menu-item" data-fab-act="calc"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="10" x2="8.01" y2="10"/><line x1="12" y1="10" x2="12.01" y2="10"/><line x1="16" y1="10" x2="16.01" y2="10"/><line x1="8" y1="14" x2="8.01" y2="14"/><line x1="12" y1="14" x2="12.01" y2="14"/><line x1="16" y1="14" x2="16.01" y2="14"/><line x1="8" y1="18" x2="16" y2="18"/></svg><span>Calculadora de alquiler</span></button>
+  <button type="button" role="menuitem" class="fab-menu-item" data-fab-act="mail"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg><span>Consulta por correo</span></button>
+  <a role="menuitem" class="fab-menu-item fab-menu-wa" id="fabMenuWa" href="#" target="_blank" rel="noopener noreferrer" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.52 3.48A11.86 11.86 0 0 0 12.06 0C5.49 0 .14 5.34.14 11.91c0 2.1.55 4.15 1.59 5.95L0 24l6.33-1.66a11.86 11.86 0 0 0 5.73 1.46h.01c6.57 0 11.92-5.35 11.92-11.92 0-3.18-1.24-6.17-3.47-8.4zm-8.46 18.3h-.01a9.87 9.87 0 0 1-5.04-1.38l-.36-.21-3.75.98 1-3.66-.24-.38a9.85 9.85 0 0 1-1.51-5.24c0-5.45 4.44-9.89 9.9-9.89 2.64 0 5.13 1.03 6.99 2.9a9.84 9.84 0 0 1 2.9 7c0 5.45-4.44 9.88-9.88 9.88zm5.42-7.4c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.64.07-.3-.15-1.26-.46-2.39-1.48-.88-.79-1.48-1.76-1.65-2.06-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.61-.92-2.2-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.21 3.08c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.09 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.13-.27-.2-.57-.35z" fill="currentColor" stroke="none"/></svg><span>WhatsApp</span></a>
+  <a role="menuitem" class="fab-menu-item fab-menu-ig" id="fabMenuIg" href="https://www.instagram.com/deltacor.properties?knvt=a2lycWp6Y2NqbWt0" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg><span>Instagram</span></a>
+</div>
 
 <div class="chat-backdrop" id="chatBackdrop" hidden></div>
 <aside class="chat-panel" id="chatPanel" role="dialog" aria-label="Calculadora de alquiler y consultas de Deltacor Properties" hidden>
@@ -2405,7 +2434,10 @@ const saveCfg = (c) => {
 
 /* Helpers */
 const $ = id => document.getElementById(id);
-const eur = n => Number(n || 0).toLocaleString('es-ES') + ' €';
+// Números con punto de miles SIEMPRE: en 'es-ES' los navegadores no agrupan los de 4 cifras («3125»).
+// 'de-DE' usa las mismas convenciones (punto de miles, coma decimal) y agrupa todos: «3.125».
+const fmtNum = (n, opts = {}) => Number(n || 0).toLocaleString('de-DE', opts);
+const eur = n => fmtNum(n) + ' €';
 // Solvencia (src/config.js): la renta no puede superar el SOLVENCY_MAX_RENT_PCT (40 %) de los ingresos netos
 const solvencyPct = (rent, income) => (Number(income) > 0 ? Math.round((Number(rent) / Number(income)) * 1000) / 10 : 0);
 const fmtPct = p => `${Number(p || 0).toLocaleString('es-ES', { maximumFractionDigits: 1 })}%`;
@@ -5542,6 +5574,7 @@ function renderApp() {
       </div>
     </div>
     <div class="promos-grid" id="homePromosGrid"></div>
+    <div id="homeAlertTopSlot"></div>
 
     <div class="head">
       <div>
@@ -5563,7 +5596,7 @@ function renderApp() {
     </div>
     <div class="grid" id="homeFeatured"></div>
 
-    <div id="homeAlertBox"></div>
+    <div id="homeAlertBottomSlot"><div id="homeAlertBox"></div></div>
 
     <div class="qr-showcase" id="homeQrShowcase" hidden></div>
   </section>
@@ -7006,6 +7039,13 @@ function renderApp() {
         : `<div class="panel"><p class="m">Actualmente no hay viviendas disponibles activas. Consulta nuestras promociones para próximos lanzamientos.</p></div>`;
     }
     mountNewHomesAlert('homeAlertBox', 'Portada');
+    // Sin viviendas disponibles, la lista prioritaria es lo más útil: se sube justo bajo las promociones.
+    // Se mueve el mismo bloque (no se vuelve a crear), así no se pierde lo que el visitante haya escrito.
+    {
+      const alertBox = $('homeAlertBox');
+      const slot = dispNow.length ? $('homeAlertBottomSlot') : $('homeAlertTopSlot');
+      if (alertBox && slot && alertBox.parentNode !== slot) slot.appendChild(alertBox);
+    }
     // El QR de cartelería es una herramienta interna: solo lo ven los administradores
     if ($('homeQrShowcase') && !isAdmin) {
       $('homeQrShowcase').hidden = true;
@@ -10238,7 +10278,7 @@ function renderAdmin(subTab) {
       <button type="button" class="btn g sm" id="bulkHideBuildBtn">Ocultar en construcción</button>
     </div>
 
-    <div class="tbl-wrap">
+    <div class="tbl-wrap${invBulkMode ? ' bulk-wrap' : ''}">
       <table class="${invBulkMode ? 'bulk-tbl' : ''}">
         <thead>${invBulkMode
           ? '<tr><th>Ref.</th><th>Promoción</th><th>Nombre / tipología</th><th>Portal</th><th>Planta</th><th>Hab.</th><th>Baños</th><th>m²</th><th>Orient.</th><th>Renta €</th><th>Estado</th><th>Terraza · Garaje · Trastero</th><th>Web</th></tr>'
@@ -10839,7 +10879,9 @@ function renderAdmin(subTab) {
               <div class="sol-sel-row ${cls}">
                 <div>
                   <b>${esc(sel.ref)}</b> ${prop ? `(${Number(prop.h)} hab · ${eur(prop.r)}/mes)` : ''} ·
-                  ${cumple ? `<span style="color:var(--ok-tx);font-weight:700">${ICO('check')} Solvencia OK</span>` : `<span style="color:var(--warn-tx);font-weight:700">${ICO('warn')} Requiere aval</span>`}
+                  ${prop && safeIngresos > 0
+                    ? `<span class="solv-badge ${cumple ? 'ok' : 'bad'}" title="Renta sobre ingresos netos (máximo ${SOLVENCY_MAX_RENT_PCT}%)">${cumple ? ICO('check') : ICO('warn')} ${fmtPct(solvencyPct(prop.r, safeIngresos))} de sus ingresos${cumple ? '' : ' · requiere aval o cotitular'}</span>`
+                    : (prop ? `<span class="solv-badge warn">${ICO('warn')} Sin ingresos indicados</span>` : '')}
                 </div>
                 <div style="display:flex;align-items:center;gap:8px">
                   <select class="sol-select ${cls}" data-sol-id="${esc(s.id)}" data-sel="${selIdx}" data-prev="${esc(curSt)}">
@@ -12751,7 +12793,7 @@ function extractCalcAmounts(text) {
 
 function fmtCalcNum(n) {
   const rounded = Math.round(n * 100) / 100;
-  return rounded.toLocaleString('es-ES', { maximumFractionDigits: 2 });
+  return fmtNum(rounded, { maximumFractionDigits: 2 });
 }
 
 function initFloatingChat() {
@@ -13517,7 +13559,65 @@ function initFloatingChat() {
     }, 190);
   };
 
-  fab.onclick = () => (isOpen ? closeChat() : openChat());
+  // Botón «Contacto»: si el panel está abierto lo cierra; si no, despliega el menú de opciones
+  const fabMenu = $('fabMenu');
+  let fabMenuOpen = false;
+  const placeFabMenu = () => {
+    const r = fab.getBoundingClientRect();
+    fabMenu.style.right = `${Math.max(8, Math.round(window.innerWidth - r.right))}px`;
+    fabMenu.style.bottom = `${Math.max(8, Math.round(window.innerHeight - r.top + 8))}px`;
+  };
+  const closeFabMenu = (focusFab = false) => {
+    if (!fabMenuOpen) return;
+    fabMenuOpen = false;
+    fabMenu.hidden = true;
+    fab.setAttribute('aria-expanded', 'false');
+    if (focusFab) fab.focus();
+  };
+  const openFabMenu = () => {
+    const wa = $('waFab');
+    const menuWa = $('fabMenuWa');
+    if (menuWa) {
+      const waHref = wa && !wa.hidden ? wa.getAttribute('href') : '';
+      menuWa.hidden = !waHref || waHref === '#';
+      if (!menuWa.hidden) menuWa.setAttribute('href', waHref);
+    }
+    const ig = $('igFab');
+    if (ig && $('fabMenuIg')) $('fabMenuIg').setAttribute('href', ig.getAttribute('href'));
+    fabMenu.hidden = false;
+    placeFabMenu();
+    fabMenuOpen = true;
+    fab.setAttribute('aria-expanded', 'true');
+    fabMenu.querySelector('.fab-menu-item:not([hidden])')?.focus();
+  };
+  fab.onclick = () => {
+    if (isOpen) { closeChat(); return; }
+    if (fabMenuOpen) closeFabMenu(); else openFabMenu();
+  };
+  fabMenu.onclick = e => {
+    const item = e.target.closest('.fab-menu-item');
+    if (!item) return;
+    const act = item.dataset.fabAct;
+    closeFabMenu();
+    if (act === 'calc' || act === 'mail') {
+      setActiveTab(act);
+      openChat();
+    }
+  };
+  fabMenu.onkeydown = e => {
+    const items = [...fabMenu.querySelectorAll('.fab-menu-item:not([hidden])')];
+    const idx = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') { e.preventDefault(); items[(idx + 1) % items.length]?.focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); items[(idx - 1 + items.length) % items.length]?.focus(); }
+  };
+  document.addEventListener('click', e => {
+    if (fabMenuOpen && !e.target.closest('#fabMenu') && !e.target.closest('#chatFab')) closeFabMenu();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && fabMenuOpen) closeFabMenu(true);
+  });
+  window.addEventListener('resize', () => { if (fabMenuOpen) placeFabMenu(); });
+  addEventListener('hashchange', () => closeFabMenu());
   closeBtn.onclick = closeChat;
   if (backdrop) backdrop.onclick = closeChat;
   tabCalc.onclick = () => setActiveTab('calc');

@@ -119,3 +119,21 @@ test('inventario: modo «Editar varias» con guardado conjunto en un único lote
   assert.match(html, /\.\.\.plan\.deleteRefs\.map\(r => \(\{ type: 'delete', ref: doc\(fbDb, 'viviendas', String\(r\)\) \}\)\)/);
   assert.match(html, /const solsUpdated = propagateUnitRefRenames\(plan\.renames\);/);
 });
+
+test('interfaz: botón «Contacto» único, precios con miles, lista prioritaria móvil y % de solvencia', () => {
+  // Un único botón flotante con menú (Instagram/WhatsApp integrados en el menú)
+  assert.match(html, /<button class="chat-fab" id="chatFab"[^>]*aria-haspopup="menu"/);
+  assert.match(html, /<div class="fab-menu" id="fabMenu" role="menu"/);
+  assert.match(html, /\.ig-fab,\.wa-fab\{display:none!important\}/);
+  for (const act of ['calc', 'mail']) assert.match(html, new RegExp(`data-fab-act="${act}"`));
+  // Precios: siempre con punto de miles
+  assert.match(html, /const eur = n => fmtNum\(n\) \+ ' €';/);
+  assert.equal((1192).toLocaleString('de-DE'), '1.192');
+  // Lista prioritaria: arriba si no hay viviendas disponibles
+  assert.match(html, /const slot = dispNow\.length \? \$\('homeAlertBottomSlot'\) : \$\('homeAlertTopSlot'\);/);
+  // Inventario: cabecera y referencia fijas en «Editar varias»
+  assert.match(html, /\.bulk-tbl thead th\{position:sticky;top:0/);
+  assert.match(html, /\.bulk-tbl tbody td:first-child\{position:sticky;left:0/);
+  // Candidaturas: % de la renta sobre ingresos
+  assert.match(html, /fmtPct\(solvencyPct\(prop\.r, safeIngresos\)\)} de sus ingresos/);
+});
