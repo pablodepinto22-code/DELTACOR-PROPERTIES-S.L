@@ -1500,7 +1500,7 @@ import {
 import {
   initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager,
   collection, doc, getDoc, getDocs, setDoc, deleteDoc, Timestamp,
-  query, where, writeBatch
+  query, where, writeBatch, runTransaction
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import {
   FIREBASE_CONFIG as firebaseConfig,
@@ -4229,6 +4229,8 @@ const VISIT_HISTORY_DAYS = 90;
 const visitDocData = d => ({ ...d.data(), id: d.id });
 
 let VISITS_ADMIN_INFLIGHT = null;
+let VISITS_LOADED_AT = 0;          // última carga completa del admin
+let VISITS_REFRESH_TRIED_AT = 0;   // último intento de refresco automático (evita bucles si falla)
 function loadVisitsForAdmin({ reconcile = true } = {}) {
   if (!VISITS_ADMIN_INFLIGHT) {
     VISITS_ADMIN_INFLIGHT = fetchVisitsForAdmin().finally(() => { VISITS_ADMIN_INFLIGHT = null; });
@@ -4245,6 +4247,7 @@ async function fetchVisitsForAdmin() {
     VISIT_SLOTS = slotSnap.docs.map(visitDocData);
     VISIT_INVITES = invSnap.docs.map(visitDocData);
     VISITS_LOADED = true;
+    VISITS_LOADED_AT = Date.now();
     VISITS_LOAD_ERROR = '';
   } catch (err) {
     VISITS_LOAD_ERROR = String(err?.code || 'error');
@@ -4341,22 +4344,38 @@ async function closeVisitInvite(inviteId, status = INVITE_STATES.CANCELLED) {
   if (!isVerifiedAdmin()) return false;
   const inv = VISIT_INVITES.find(i => i.id === inviteId);
   if (!inv) return true;
-  const batch = writeBatch(fbDb);
-  const releaseSlot = status === INVITE_STATES.CANCELLED && inv.slotId;
-  if (releaseSlot) batch.update(doc(fbDb, 'visitSlots', inv.slotId), { booked: false, inviteId: '', bookedAt: null });
-  batch.update(doc(fbDb, 'visitInvites', inviteId), {
-    status,
-    ...(releaseSlot ? { slotId: '', slotStartsAt: null, slotLabel: '' } : {}),
-    updatedAt: Timestamp.now(),
-    closedBy: CURRENT_USER?.email || ''
-  });
+  const invRef = doc(fbDb, 'visitInvites', inviteId);
   try {
-    await batch.commit();
-    if (releaseSlot) {
-      const sl = getSlotById(inv.slotId);
-      if (sl) Object.assign(sl, { booked: false, inviteId: '', bookedAt: null });
-      Object.assign(inv, { slotId: '', slotStartsAt: null, slotLabel: '' });
+    // Lee la invitación actual: si el candidato cambió de hora, se libera el hueco correcto
+    const res = await runTransaction(fbDb, async tx => {
+      const iSnap = await tx.get(invRef);
+      if (!iSnap.exists()) return { gone: true };
+      const cur = iSnap.data();
+      const curSlotId = String(cur.slotId || '');
+      let releaseSlot = false;
+      if (status === INVITE_STATES.CANCELLED && curSlotId) {
+        const sSnap = await tx.get(doc(fbDb, 'visitSlots', curSlotId));
+        releaseSlot = sSnap.exists() && sSnap.data().inviteId === inviteId;
+      }
+      if (releaseSlot) tx.update(doc(fbDb, 'visitSlots', curSlotId), { booked: false, inviteId: '', bookedAt: null });
+      tx.update(invRef, {
+        status,
+        ...(status === INVITE_STATES.CANCELLED ? { slotId: '', slotStartsAt: null, slotLabel: '' } : {}),
+        updatedAt: Timestamp.now(),
+        closedBy: CURRENT_USER?.email || ''
+      });
+      return { curSlotId, releaseSlot, cur };
+    });
+    if (res.gone) {
+      VISIT_INVITES = VISIT_INVITES.filter(i => i.id !== inviteId);
+      return true;
     }
+    if (res.releaseSlot) {
+      const sl = getSlotById(res.curSlotId);
+      if (sl) Object.assign(sl, { booked: false, inviteId: '', bookedAt: null });
+    }
+    Object.assign(inv, { slotId: res.cur.slotId || '', slotStartsAt: res.cur.slotStartsAt ?? null, slotLabel: res.cur.slotLabel || '' });
+    if (status === INVITE_STATES.CANCELLED) Object.assign(inv, { slotId: '', slotStartsAt: null, slotLabel: '' });
     inv.status = status;
     return true;
   } catch (err) {
@@ -4370,7 +4389,7 @@ const hasLiveSyncForVisits = () => Boolean(getCfg().appsScriptUrl);
 /** Admin: asigna un hueco a una vivienda de una candidatura (crea la invitación si no existe). */
 async function openAdminAssignSlotModal(sol, ref, onDone = null) {
   if (!isVerifiedAdmin() || !sol) return;
-  if (!VISITS_LOADED) await loadVisitsForAdmin();
+  await loadVisitsForAdmin();   // huecos libres reales en este momento
   const inv = await ensureVisitInvite(sol, ref);
   if (!inv) return;
   const nowMs = Date.now();
@@ -4404,8 +4423,15 @@ async function openAdminAssignSlotModal(sol, ref, onDone = null) {
     try {
       await bookVisitSlot(inv, slot);
     } catch (err) {
-      btn.disabled = false;
-      reportCloudWriteError('la reserva de la visita', err);
+      if (err?.code === 'visit-conflict') {
+        notify(err.message);
+        await loadVisitsForAdmin();
+        dlg.close();
+        if (typeof onDone === 'function') onDone();
+      } else {
+        btn.disabled = false;
+        reportCloudWriteError('la reserva de la visita', err);
+      }
       return;
     }
     const sel = (sol.selecciones || []).find(x => String(x.ref).toUpperCase() === String(ref).toUpperCase());
@@ -4444,30 +4470,62 @@ function closeSolVisitInvites(sol, doneRef = '') {
  * libera el hueco anterior (si lo había), ocupa el nuevo y apunta la invitación a él.
  */
 async function bookVisitSlot(invite, slot) {
-  const batch = writeBatch(fbDb);
-  if (invite.slotId && invite.slotId !== slot.id) {
-    batch.update(doc(fbDb, 'visitSlots', invite.slotId), { booked: false, inviteId: '', bookedAt: null });
-  }
+  const slotRef = doc(fbDb, 'visitSlots', slot.id);
+  const invRef = doc(fbDb, 'visitInvites', invite.id);
   const bookedAt = Timestamp.now();
-  const slotLabel = formatSlotLabel(slot);
-  batch.update(doc(fbDb, 'visitSlots', slot.id), { booked: true, inviteId: invite.id, bookedAt });
-  batch.update(doc(fbDb, 'visitInvites', invite.id), { status: INVITE_STATES.BOOKED, slotId: slot.id, slotStartsAt: slot.startsAt, slotLabel, updatedAt: bookedAt });
-  await batch.commit();
-  const prevSlot = invite.slotId && invite.slotId !== slot.id ? getSlotById(invite.slotId) : null;
+  // Transacción: lee el hueco y la invitación ACTUALES en el servidor (no los de la pantalla) para
+  // no pisar una reserva hecha entretanto ni dejar huecos «reservados» por nadie.
+  const res = await runTransaction(fbDb, async tx => {
+    const sSnap = await tx.get(slotRef);
+    const iSnap = await tx.get(invRef);
+    if (!sSnap.exists()) throw visitConflict('Ese horario ya no existe. Elige otro, por favor.');
+    if (!iSnap.exists()) throw visitConflict('La invitación de visita ya no existe.');
+    const sl = sSnap.data();
+    const cur = iSnap.data();
+    if (!isInviteOpen(cur)) throw visitConflict('Esta visita ya está cerrada.');
+    if (sl.booked && sl.inviteId !== invite.id) throw visitConflict('Ese horario acaba de reservarse. Elige otro, por favor.');
+    if (slotStartMs(sl) <= Date.now()) throw visitConflict('Ese horario ya ha pasado.');
+    const oldSlotId = cur.slotId && cur.slotId !== slot.id ? String(cur.slotId) : '';
+    let releaseOld = false;
+    if (oldSlotId) {
+      const oSnap = await tx.get(doc(fbDb, 'visitSlots', oldSlotId));
+      releaseOld = oSnap.exists() && oSnap.data().inviteId === invite.id;
+    }
+    const slotLabel = formatSlotLabel(sl);
+    if (releaseOld) tx.update(doc(fbDb, 'visitSlots', oldSlotId), { booked: false, inviteId: '', bookedAt: null });
+    tx.update(slotRef, { booked: true, inviteId: invite.id, bookedAt });
+    tx.update(invRef, { status: INVITE_STATES.BOOKED, slotId: slot.id, slotStartsAt: sl.startsAt, slotLabel, updatedAt: bookedAt });
+    return { oldSlotId: releaseOld ? oldSlotId : '', startsAt: sl.startsAt, slotLabel };
+  });
+  const prevSlot = res.oldSlotId ? getSlotById(res.oldSlotId) : null;
   if (prevSlot) Object.assign(prevSlot, { booked: false, inviteId: '', bookedAt: null });
-  Object.assign(slot, { booked: true, inviteId: invite.id, bookedAt });
-  Object.assign(invite, { status: INVITE_STATES.BOOKED, slotId: slot.id, slotStartsAt: slot.startsAt, slotLabel, updatedAt: bookedAt });
+  Object.assign(slot, { booked: true, inviteId: invite.id, bookedAt, startsAt: res.startsAt });
+  Object.assign(invite, { status: INVITE_STATES.BOOKED, slotId: slot.id, slotStartsAt: res.startsAt, slotLabel: res.slotLabel, updatedAt: bookedAt });
   return invite;
+}
+
+function visitConflict(message) {
+  const err = new Error(message);
+  err.code = 'visit-conflict';
+  return err;
 }
 
 /** Cancela la reserva (candidato hasta 24 h antes, o admin): la invitación vuelve a «elegir día y hora». */
 async function cancelVisitBooking(invite) {
-  if (!invite?.slotId) return invite;
-  const batch = writeBatch(fbDb);
-  batch.update(doc(fbDb, 'visitSlots', invite.slotId), { booked: false, inviteId: '', bookedAt: null });
-  batch.update(doc(fbDb, 'visitInvites', invite.id), { status: INVITE_STATES.PENDING, slotId: '', slotStartsAt: null, slotLabel: '', updatedAt: Timestamp.now() });
-  await batch.commit();
-  const sl = getSlotById(invite.slotId);
+  const invRef = doc(fbDb, 'visitInvites', invite.id);
+  const released = await runTransaction(fbDb, async tx => {
+    const iSnap = await tx.get(invRef);
+    if (!iSnap.exists()) throw visitConflict('La invitación de visita ya no existe.');
+    const cur = iSnap.data();
+    if (cur.status !== INVITE_STATES.BOOKED || !cur.slotId) return '';   // ya estaba cancelada
+    const slotRef = doc(fbDb, 'visitSlots', String(cur.slotId));
+    const sSnap = await tx.get(slotRef);
+    const ownsSlot = sSnap.exists() && sSnap.data().inviteId === invite.id;
+    if (ownsSlot) tx.update(slotRef, { booked: false, inviteId: '', bookedAt: null });
+    tx.update(invRef, { status: INVITE_STATES.PENDING, slotId: '', slotStartsAt: null, slotLabel: '', updatedAt: Timestamp.now() });
+    return ownsSlot ? String(cur.slotId) : '';
+  });
+  const sl = released ? getSlotById(released) : null;
   if (sl) Object.assign(sl, { booked: false, inviteId: '', bookedAt: null });
   Object.assign(invite, { status: INVITE_STATES.PENDING, slotId: '', slotStartsAt: null, slotLabel: '' });
   return invite;
@@ -5360,6 +5418,7 @@ let adminTab = 'promociones';
 let visitAdminPromo = '';   // Admin → Visitas: promoción seleccionada
 let visitAdminMonth = '';   // 'YYYY-MM'
 let visitAdminDay = '';     // 'YYYY-MM-DD'
+let visitGenPrefs = { start: '10:00', end: '13:00', step: String(VISIT_DEFAULT_DURATION), dur: String(VISIT_DEFAULT_DURATION), repeat: '0' };  // último horario usado en el generador
 
 function buildPlanSvg(v) {
   if (!v) return '';
@@ -8326,7 +8385,7 @@ function bindMyVisits(isStillActive) {
       notifyVisitChange(inv.id, isChange ? 'changed' : 'booked');
     } catch (err) {
       console.warn('No se pudo reservar la visita:', err?.code || err);
-      notify('Ese horario acaba de reservarse o ya no está disponible. Elige otro, por favor.');
+      notify(err?.code === 'visit-conflict' ? err.message : 'Ese horario acaba de reservarse o ya no está disponible. Elige otro, por favor.');
     }
     myVisitsChangeOpen = '';
     await loadVisitsForClient(CURRENT_USER?.email);
@@ -12040,11 +12099,18 @@ function renderAdmin(subTab) {
     if (!visitAdminDay || visitAdminDay.slice(0, 7) !== visitAdminMonth) {
       visitAdminDay = todayStr.slice(0, 7) === visitAdminMonth ? todayStr : `${visitAdminMonth}-01`;
     }
-    const nowMs = Date.now();
     const inviteById = id => VISIT_INVITES.find(i => i.id === id) || null;
-    const promoSlots = VISIT_SLOTS.filter(sl => sl.promoId === visitAdminPromo);
+    // Refresco automático si los datos tienen más de 1 minuto (reservas o cambios hechos por candidatos)
+    const REFRESH_MS = 60 * 1000;
+    if (Date.now() - Math.max(VISITS_LOADED_AT, VISITS_REFRESH_TRIED_AT) > REFRESH_MS) {
+      VISITS_REFRESH_TRIED_AT = Date.now();
+      loadVisitsForAdmin().then(() => { if (adminTab === 'visitas' && location.hash.startsWith('#admin/visitas')) drawVisits(); });
+    }
 
     const drawVisits = () => {
+      // Siempre a partir de los datos actuales (tras borrar, crear o reservar se redibuja sin recargar)
+      const nowMs = Date.now();
+      const promoSlots = VISIT_SLOTS.filter(sl => sl.promoId === visitAdminPromo);
       const [yy, mm] = visitAdminMonth.split('-').map(Number);
       const first = new Date(yy, mm - 1, 1);
       const daysInMonth = new Date(yy, mm, 0).getDate();
@@ -12064,6 +12130,7 @@ function renderAdmin(subTab) {
         </button>`);
       }
       const daySlots = promoSlots.filter(sl => sl.date === visitAdminDay).sort((a, b) => slotStartMs(a) - slotStartMs(b));
+      const dayFreeCount = daySlots.filter(sl => !sl.booked && slotStartMs(sl) > nowMs).length;
       const slotRow = sl => {
         const inv = sl.booked ? inviteById(sl.inviteId) : null;
         const started = slotStartMs(sl) <= nowMs;
@@ -12112,7 +12179,7 @@ function renderAdmin(subTab) {
                 <button type="button" class="btn g sm" data-vis-month="1" aria-label="Mes siguiente">›</button>
               </div>
             </div>
-            <p class="m" style="font-size:.78rem;margin:6px 0 10px">${freeFuture} hueco${freeFuture === 1 ? '' : 's'} libre${freeFuture === 1 ? '' : 's'} en esta promoción. Pulsa un día para ver sus visitas o crear huecos.</p>
+            <p class="m" style="font-size:.78rem;margin:6px 0 10px;display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><span>${freeFuture} hueco${freeFuture === 1 ? '' : 's'} libre${freeFuture === 1 ? '' : 's'} en esta promoción. Pulsa un día para ver sus visitas o crear huecos.</span><button type="button" class="btn g sm" data-vis-refresh title="Ver las reservas y cambios más recientes de los candidatos">Actualizar</button></p>
             <div class="vis-cal-grid">
               ${['L', 'M', 'X', 'J', 'V', 'S', 'D'].map(d => `<div class="vis-cal-dow">${d}</div>`).join('')}
               ${cells.join('')}
@@ -12124,14 +12191,15 @@ function renderAdmin(subTab) {
             <p class="m" style="font-size:.78rem;margin-bottom:10px">${esc(getPromoById(visitAdminPromo).name)}</p>
             ${visitAdminDay >= todayStr ? `
             <form class="vis-gen" id="visGenForm">
-              <label>Desde<input type="time" id="visGenStart" value="10:00" required></label>
-              <label>Hasta<input type="time" id="visGenEnd" value="13:00" required></label>
-              <label>Cada (min)<input type="number" id="visGenStep" value="${VISIT_DEFAULT_DURATION}" min="10" max="240" step="5" required></label>
-              <label>Duración (min)<input type="number" id="visGenDur" value="${VISIT_DEFAULT_DURATION}" min="10" max="240" step="5" required></label>
-              <label title="Crea los mismos horarios el mismo día de las semanas siguientes">Repetir semanas<input type="number" id="visGenRepeat" value="0" min="0" max="8" step="1"></label>
+              <label>Desde<input type="time" id="visGenStart" value="${esc(visitGenPrefs.start)}" required></label>
+              <label>Hasta<input type="time" id="visGenEnd" value="${esc(visitGenPrefs.end)}" required></label>
+              <label>Cada (min)<input type="number" id="visGenStep" value="${esc(visitGenPrefs.step)}" min="10" max="240" step="5" required></label>
+              <label>Duración (min)<input type="number" id="visGenDur" value="${esc(visitGenPrefs.dur)}" min="10" max="240" step="5" required></label>
+              <label title="Crea los mismos horarios el mismo día de las semanas siguientes">Repetir semanas<input type="number" id="visGenRepeat" value="${esc(visitGenPrefs.repeat)}" min="0" max="8" step="1"></label>
               <button type="submit" class="btn sm">${ICO('plus')} Crear huecos</button>
             </form>` : '<p class="m" style="font-size:.8rem">Día pasado: no se pueden crear huecos.</p>'}
             <div class="vis-slot-list">${daySlots.length ? daySlots.map(slotRow).join('') : '<p class="m" style="font-size:.84rem;padding:10px 0">No hay huecos este día.</p>'}</div>
+            ${dayFreeCount > 1 ? `<div style="display:flex;justify-content:flex-end;margin-top:8px"><button type="button" class="btn g sm" data-vis-del-day="${esc(visitAdminDay)}">Borrar los ${dayFreeCount} huecos libres de este día</button></div>` : ''}
           </div>
         </div>
 
@@ -12161,9 +12229,29 @@ function renderAdmin(subTab) {
 
       $('visPromoSel').onchange = e => { visitAdminPromo = e.target.value; renderAdmin('visitas'); };
       const gen = $('visGenForm');
+      if (gen) gen.oninput = () => {
+        visitGenPrefs = { start: $('visGenStart').value, end: $('visGenEnd').value, step: $('visGenStep').value, dur: $('visGenDur').value, repeat: $('visGenRepeat').value };
+      };
       if (gen) gen.onsubmit = async ev => {
         ev.preventDefault();
+        if (gen.dataset.busy) return;
+        gen.dataset.busy = '1';
+        const submitBtn = gen.querySelector('button[type=submit]');
+        if (submitBtn) submitBtn.disabled = true;
+        const unlock = () => { delete gen.dataset.busy; if (submitBtn) submitBtn.disabled = false; };
         const repeat = Math.max(0, Math.min(8, Math.round(Number($('visGenRepeat').value) || 0)));
+        // Huecos que existen AHORA en el servidor para esta promoción (por si otro admin o un candidato
+        // los cambió): nunca se sobrescribe un hueco existente, y menos uno reservado.
+        try {
+          const fresh = await getDocs(query(collection(fbDb, 'visitSlots'), where('promoId', '==', visitAdminPromo)));
+          const byId = new Map(VISIT_SLOTS.map(sl => [sl.id, sl]));
+          fresh.docs.map(visitDocData).forEach(sl => byId.set(sl.id, sl));
+          VISIT_SLOTS = [...byId.values()];
+        } catch (err) {
+          unlock();
+          reportCloudWriteError('los huecos de visita', err);
+          return;
+        }
         const existingIds = new Set(VISIT_SLOTS.map(sl => sl.id));
         const created = [];
         let lastError = '';
@@ -12175,7 +12263,7 @@ function renderAdmin(subTab) {
           if (r.error && !r.slots.length) lastError = r.error;
           r.slots.forEach(sl => { existingIds.add(sl.id); created.push(sl); });
         }
-        if (!created.length) { notify(lastError || 'Esos huecos ya existen'); return; }
+        if (!created.length) { unlock(); notify(lastError || 'Esos huecos ya existen'); drawVisits(); return; }
         const ops = created.map(sl => ({
           type: 'set',
           ref: doc(fbDb, 'visitSlots', sl.id),
@@ -12185,8 +12273,9 @@ function renderAdmin(subTab) {
           await commitFirestoreOpsBatched(ops);
           ops.forEach(op => VISIT_SLOTS.push({ ...op.data }));
           notify(`${created.length} hueco(s) creados${repeat ? ` en ${repeat + 1} semanas` : ''}`);
-          renderAdmin('visitas');
+          drawVisits();
         } catch (err) {
+          unlock();
           reportCloudWriteError('los huecos de visita', err);
         }
       };
@@ -12205,14 +12294,48 @@ function renderAdmin(subTab) {
         renderAdmin('visitas');
         return;
       }
-      if (t.dataset.visDel) {
-        const sl = getSlotById(t.dataset.visDel);
-        if (!sl || sl.booked) return;
+      if (t.hasAttribute('data-vis-refresh')) {
+        t.disabled = true;
+        await loadVisitsForAdmin();
+        notify(VISITS_LOAD_ERROR ? 'No se pudieron actualizar las visitas' : 'Visitas actualizadas');
+        drawVisits();
+        return;
+      }
+      if (t.dataset.visDel || t.dataset.visDelDay) {
+        const ids = t.dataset.visDel
+          ? [t.dataset.visDel]
+          : VISIT_SLOTS.filter(sl => sl.promoId === visitAdminPromo && sl.date === t.dataset.visDelDay && !sl.booked && slotStartMs(sl) > Date.now()).map(sl => sl.id);
+        if (!ids.length) return;
+        if (t.dataset.visDelDay && !window.confirm(`¿Borrar los ${ids.length} huecos libres del ${formatVisitDate(t.dataset.visDelDay)}? Las visitas ya reservadas no se tocan.`)) return;
+        t.disabled = true;
         try {
-          await deleteDoc(doc(fbDb, 'visitSlots', sl.id));
-          VISIT_SLOTS = VISIT_SLOTS.filter(x => x.id !== sl.id);
+          // Transacción: solo se borran los huecos que SIGUEN libres en el servidor
+          const res = await runTransaction(fbDb, async tx => {
+            const snaps = [];
+            for (const id of ids) snaps.push(await tx.get(doc(fbDb, 'visitSlots', id)));
+            const deleted = [];
+            const busy = [];
+            snaps.forEach((sn, i) => {
+              if (!sn.exists()) { deleted.push(ids[i]); return; }
+              if (sn.data().booked) { busy.push(visitDocData(sn)); return; }
+              tx.delete(sn.ref);
+              deleted.push(ids[i]);
+            });
+            return { deleted, busy };
+          });
+          VISIT_SLOTS = VISIT_SLOTS.filter(x => !res.deleted.includes(x.id));
+          res.busy.forEach(fresh => { const sl = getSlotById(fresh.id); if (sl) Object.assign(sl, fresh); });
+          if (res.busy.length) {
+            await loadVisitsForAdmin();
+            notify(res.busy.length === 1 ? 'Ese hueco acaba de reservarlo un candidato: no se ha borrado.' : `${res.busy.length} huecos acaban de reservarse y no se han borrado.`);
+          } else if (res.deleted.length > 1) {
+            notify(`${res.deleted.length} huecos borrados`);
+          }
           drawVisits();
-        } catch (err) { reportCloudWriteError('el hueco', err); }
+        } catch (err) {
+          t.disabled = false;
+          reportCloudWriteError('el hueco', err);
+        }
         return;
       }
       const invId = t.dataset.visUnbook || t.dataset.visDone || t.dataset.visNoshow || t.dataset.visAssign || t.dataset.visRemind;
@@ -12222,27 +12345,33 @@ function renderAdmin(subTab) {
       const prop = V.find(v => String(v.ref).toUpperCase() === String(inv.ref).toUpperCase()) || null;
       if (t.dataset.visUnbook) {
         if (!window.confirm(`¿Anular la visita de ${inv.nombre} (${inv.slotLabel})? El hueco quedará libre y podrá elegir otro.`)) return;
+        t.disabled = true;
         try {
           await cancelVisitBooking(inv);
           reconcileVisitStatuses();
           notify('Reserva anulada: el candidato puede elegir otro día');
-          renderAdmin('visitas');
-        } catch (err) { reportCloudWriteError('la anulación de la visita', err); }
+        } catch (err) {
+          if (err?.code === 'visit-conflict') notify(err.message);
+          else reportCloudWriteError('la anulación de la visita', err);
+          await loadVisitsForAdmin();
+        }
+        drawVisits();
         return;
       }
       if (t.dataset.visDone || t.dataset.visNoshow) {
         const done = Boolean(t.dataset.visDone);
+        t.disabled = true;
         const ok = await closeVisitInvite(inv.id, done ? INVITE_STATES.DONE : INVITE_STATES.NOSHOW);
-        if (!ok) return;
+        if (!ok) { t.disabled = false; return; }
         if (done && sol && hasLiveSyncForVisits() && getAutoEmailEnabled()) {
           sendStatusChangeEmail(sol, { ref: inv.ref, status: 'Visita realizada', prop });
         }
         notify(done ? `Visita de ${inv.nombre} marcada como realizada` : `Visita de ${inv.nombre} marcada como no presentada`);
-        renderAdmin('visitas');
+        drawVisits();
         return;
       }
       if (t.dataset.visAssign) {
-        if (sol) openAdminAssignSlotModal(sol, inv.ref, () => renderAdmin('visitas'));
+        if (sol) openAdminAssignSlotModal(sol, inv.ref, () => drawVisits());
         else notify('No se encuentra la candidatura de esta invitación');
         return;
       }
