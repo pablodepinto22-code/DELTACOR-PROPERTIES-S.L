@@ -90,6 +90,7 @@ test('build con SITE_URL: sustituye todo el dominio y recalcula los hashes CSP e
 
     const html = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
     assert.equal(html.includes('github.io'), false, 'No debe quedar ninguna URL de GitHub Pages');
+    assert.equal(fs.readFileSync(path.join(out, '404.html'), 'utf8').includes('github.io'), false, '404.html también apunta al dominio definitivo');
     assert.match(html, /<link rel="canonical" href="https:\/\/www\.deltacor\.es\/">/);
     assert.match(html, /<meta property="og:url" content="https:\/\/www\.deltacor\.es\/">/);
     assert.match(html, /<meta property="og:image" content="https:\/\/www\.deltacor\.es\/og-deltacor\.jpg/);
@@ -113,6 +114,7 @@ test('build con SITE_URL: sustituye todo el dominio y recalcula los hashes CSP e
     assert.match(htaccess, /RewriteRule \^ https:\/\/www\.deltacor\.es%\{REQUEST_URI\} \[L,R=301\]/);
     assert.match(htaccess, /RewriteRule \(\^\|\/\)\\\. - \[F\]/);
     assert.match(htaccess, /Options -Indexes/);
+    assert.match(htaccess, /ErrorDocument 404 \/404\.html/);
     assert.match(htaccess, /server\\\.js\|server-security/, 'Debe bloquear archivos del servidor subidos por error');
     assert.match(htaccess, /\^\(tests\|scripts\|node_modules\|dist\)/);
     assert.match(htaccess, /AddType application\/javascript \.js/);

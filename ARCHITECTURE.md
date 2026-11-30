@@ -11,12 +11,13 @@ La aplicación es una **Single Page Application (SPA)** orientada a arquitectura
 ```mermaid
 flowchart LR
   Browser["Navegador cliente (index.html + src/*.js)"]
-  Static["Hosting estático / server.js (Express)"]
+  Static["Hosting estático (GitHub Pages → Cloudflare Pages) / server.js"]
+  R2["Cloudflare R2 (fotos) vía Pages Functions"]
   Auth["Firebase Auth (Google + Email/Link)"]
   FS["Cloud Firestore (firestore.rules)"]
-  GAS["Google Apps Script v4.8 (Web App)"]
-  Sheets["Google Sheets (Promos + Archivo + Suscriptores)"]
-  W3F["Web3Forms API"]
+  GAS["Google Apps Script v4.9 (Web App)"]
+  Sheets["Google Sheets (Promos + Archivo + Suscriptores + Consultas)"]
+  W3F["Web3Forms API (respaldo)"]
 
   Browser -->|HTML / ES Modules / Assets| Static
   Browser -->|Login / ID Token / Claims| Auth
@@ -25,7 +26,10 @@ flowchart LR
   GAS -->|Verifica ID Token + Claims /admins| Auth
   GAS -->|Valida /admins en Firestore| FS
   GAS -->|Lectura/Escritura + MailApp| Sheets
-  Browser -->|Consultas públicas / Respaldo email| W3F
+  Browser -->|Consultas, chat y lista de espera (contact_message)| GAS
+  Browser -->|Respaldo si Apps Script no responde| W3F
+  Browser -->|Subida de fotos (admin + ID Token)| R2
+  R2 -->|Verifica ID Token + /admins| Auth
 ```
 
 ---
@@ -38,10 +42,11 @@ flowchart LR
 | **Cloud Firestore** | `index.html`, `firestore.rules` | Persistencia en nube de `promociones`, `viviendas`, `consejos`, `config/siteContent`, `config/general` (solo admin), `admins`, `solicitudes` y `suscriptores` con caché local multipestaña. | Operativo; requiere publicar `firestore.rules` actualizado en Firebase Console. |
 | **Firebase Analytics** | `index.html` | Métricas de uso cargadas de forma diferida **solo** si el usuario acepta cookies analíticas (`inv-ck === 'all'`). | Operativo y condicionado a consentimiento. |
 | **Google Apps Script v4.8 + Google Sheets** | `index.html`, `src/apps-script-template.js` | Sincronización de candidaturas por pestaña de promoción, pestaña `Archivo`, pestaña `Suscriptores` y envío de correos HTML de cambio de estado / alertas. | Código v4.8 listo en repo; requiere actualización manual en Google Apps Script. |
-| **Web3Forms** | `index.html`, `src/config.js` | Relé de correo para formulario de contacto, chat flotante, aviso de nueva candidatura y lista de espera. | Operativo (clave pública de envío de formulario). |
+| **Web3Forms** | `index.html`, `src/config.js` | Respaldo de correo para consulta rápida, chat, lista de espera y aviso de candidatura cuando Apps Script v4.9 (`contact_message`) no está desplegado o no responde; respaldo del alta de suscriptores. | Operativo como respaldo (clave pública de envío de formulario). |
+| **Cloudflare Pages + R2** | `functions/`, `src/cloudflare/photo-upload.js` | Hosting definitivo y subida de fotos del panel a R2 (solo administradores verificados con ID Token de Firebase). El panel detecta `GET /api/upload` y, si no existe, usa Data URLs en Firestore. | Preparado; se activa al publicar en Cloudflare Pages con el binding `PHOTOS` (ver `MANUAL-CLOUDFLARE.md`). |
 | **OpenStreetMap / Google Maps** | `index.html`, `src/security.js` | Embebido `<iframe>` de ubicación de promociones validado mediante `isSafeMapUrl` (solo HTTPS y hosts permitidos). | Operativo. |
 | **Express (`server.js`)** | `server.js`, `src/server-security.js` | Servidor HTTP opcional con CSP SHA-256, compresión Brotli/Gzip, ETag, redirección HTTPS y rate limiting. | Opcional (en despliegues estáticos se usa `dist/` generado por `scripts/build-static.mjs`). |
-| **Firebase Storage** | *No utilizado actualmente* | No hay subidas a bucket de Storage; las fotos se almacenan como assets estáticos, URLs HTTPS o Data URLs WebP/JPEG comprimidas en cliente (≤ 260 KB). | No integrado (ver sección de Storage en `SECURITY.md`). |
+| **Firebase Storage** | *No utilizado* | Sustituido por Cloudflare R2. Sin R2, las fotos se almacenan como assets estáticos, URLs HTTPS o Data URLs WebP/JPEG comprimidas en cliente (≤ 260 KB). | No integrado. |
 
 ---
 

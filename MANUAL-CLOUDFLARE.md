@@ -1,0 +1,170 @@
+# Manual de publicación: OVH (dominio + correo) + Cloudflare (hosting + fotos)
+
+Esta es la **configuración elegida** para el dominio definitivo de Deltacor Properties:
+
+| Servicio | Proveedor | Para qué |
+|---|---|---|
+| Dominio `.es` | **OVH** | Cloudflare no vende dominios `.es` |
+| Correo `@tudominio.es` | **OVH** (oferta de correo, sin hosting) | Buzones del equipo y remitente de la web |
+| DNS | **Cloudflare** (plan gratuito) | Necesario para publicar la web en el dominio sin `www` |
+| Web | **Cloudflare Pages** | Publicación automática desde GitHub, servidores en todo el mundo (también Madrid) |
+| Fotos del panel | **Cloudflare R2** | Fotos en alta calidad sin el límite de ~750 KB por vivienda |
+| Base de datos, cuentas y hoja | Firebase + Google Sheets/Apps Script | **No cambian** |
+
+> **La web actual sigue funcionando en GitHub Pages** mientras haces estos pasos. El proyecto ya está preparado: la subida de fotos a R2 y los formularios sin Web3Forms se activan solos cuando están disponibles y, si no, la web usa el sistema actual.
+
+En los ejemplos, sustituye `tudominio.es` por tu dominio real. Decide antes si la dirección principal será **`www.tudominio.es`** (recomendado) o `tudominio.es`.
+
+---
+
+## Paso 1 · OVH: comprar el dominio y el correo
+
+1. En OVH, compra el dominio `tudominio.es`. **No hace falta contratar hosting.**
+2. Contrata una oferta de **correo para el dominio** (la que necesitéis según número de buzones y espacio) y crea los buzones, por ejemplo `info@tudominio.es`.
+3. En el área de cliente de OVH, en el apartado de correo, anota los **registros DNS de correo** que OVH indica para tu dominio:
+   - registros **MX**,
+   - registro **SPF** (TXT, normalmente con `include:mx.ovh.com`),
+   - **DKIM** (actívalo en OVH y anota los registros que muestre),
+   - y, si los muestra, registros de autoconfiguración (`autodiscover`, `autoconfig`).
+
+   Los necesitarás en el paso 3. **Sin ellos, el correo deja de funcionar al pasar el DNS a Cloudflare.**
+
+---
+
+## Paso 2 · Cloudflare: añadir el dominio
+
+1. Crea una cuenta en Cloudflare y pulsa **Add a domain** → escribe `tudominio.es` → plan **Free**.
+2. Cloudflare te dará **dos servidores de nombres** (por ejemplo `xxx.ns.cloudflare.com`).
+3. En OVH: **Dominios → tudominio.es → Servidores DNS → Modificar los servidores DNS** → sustituye los de OVH por los dos de Cloudflare.
+4. Espera a que Cloudflare marque el dominio como **Active** (de minutos a unas horas).
+
+---
+
+## Paso 3 · Cloudflare DNS: que el correo siga funcionando
+
+En **Cloudflare → tudominio.es → DNS → Records**, comprueba que están (Cloudflare suele copiar algunos al añadir el dominio, pero **no siempre todos**) y añade los que falten, con los valores exactos del paso 1:
+
+| Tipo | Nombre | Valor | Proxy |
+|---|---|---|---|
+| MX | `@` | los servidores MX de OVH (con su prioridad) | — (los MX nunca van por proxy) |
+| TXT | `@` | SPF de OVH, p. ej. `v=spf1 include:mx.ovh.com ~all` | — |
+| CNAME/TXT | (los que indique OVH) | DKIM de OVH | **DNS only** (nube gris) |
+| TXT | `_dmarc` | p. ej. `v=DMARC1; p=none; rua=mailto:info@tudominio.es` | — |
+| CNAME | `autodiscover` / `autoconfig` | si OVH los indica | **DNS only** (nube gris) |
+
+Después, envía y recibe un correo de prueba desde `info@tudominio.es`.
+
+---
+
+## Paso 4 · Cloudflare R2: almacenamiento de fotos
+
+1. **Cloudflare → R2 Object Storage** → activa R2 (puede pedir un método de pago aunque uses solo la capa gratuita; consulta sus límites actuales).
+2. **Create bucket** → nombre `deltacor-fotos` → ubicación automática o Europa.
+3. *(Recomendado)* En el bucket → **Settings → Custom Domains → Connect Domain** → `fotos.tudominio.es`. Así las fotos se sirven directamente desde la caché de Cloudflare, sin pasar por las funciones. Si no lo haces, la web las sirve igualmente desde `https://www.tudominio.es/fotos/...`.
+
+---
+
+## Paso 5 · Cloudflare Pages: publicar la web desde GitHub
+
+1. **Cloudflare → Workers & Pages → Create → Pages → Connect to Git** → autoriza GitHub → elige el repositorio `DELTACOR-PROPERTIES-S.L`.
+2. Configuración del build:
+
+   | Campo | Valor |
+   |---|---|
+   | Production branch | `main` |
+   | Framework preset | `None` |
+   | Build command | `npm run build:cloudflare` |
+   | Build output directory | `dist` |
+   | Root directory | *(vacío)* |
+
+   `npm run build:cloudflare` comprueba la sintaxis, pasa todos los tests y genera `dist/`. **Si algo falla, Cloudflare no publica** y la web sigue con la versión anterior. La versión de Node.js (22) se toma del archivo `.node-version`.
+3. **Environment variables → Production**:
+
+   | Variable | Valor | Para qué |
+   |---|---|---|
+   | `SITE_URL` | `https://www.tudominio.es` | Canonical, Open Graph, sitemap y CSP del dominio definitivo |
+   | `PHOTOS_PUBLIC_BASE` | `https://fotos.tudominio.es` | *(Solo si hiciste el paso 4.3)* dirección pública de las fotos |
+
+4. Pulsa **Save and Deploy**. Al terminar tendrás una dirección de prueba tipo `https://deltacor-properties.pages.dev`.
+5. **Conectar R2 a la web:** proyecto de Pages → **Settings → Functions → R2 bucket bindings → Production → Add binding**:
+   - Variable name: **`PHOTOS`** (exactamente así)
+   - R2 bucket: `deltacor-fotos`
+
+   Después, **Deployments → (último) → Retry deployment** para que se aplique.
+6. Comprueba que funciona abriendo `https://deltacor-properties.pages.dev/api/upload`. Debe mostrar `"ok":true` y `"configured":true`.
+
+> Cada fusión en `main` publica automáticamente en Cloudflare (y, mientras no lo desactives, también en GitHub Pages).
+
+---
+
+## Paso 6 · Conectar el dominio a la web
+
+1. Proyecto de Pages → **Custom domains → Set up a custom domain** → `www.tudominio.es` → Cloudflare crea el registro DNS solo.
+2. Repite con `tudominio.es` (sin `www`).
+3. **Redirección al dominio principal:** Cloudflare → tudominio.es → **Rules → Redirect Rules → Create rule → plantilla «Redirect from root to WWW»** (o la inversa si elegiste el dominio sin `www`), con código **301**.
+4. **SSL/TLS → Edge Certificates**: activa **Always Use HTTPS**.
+
+---
+
+## Paso 7 · Firebase, Google Cloud y panel de administración
+
+1. **Firebase Console → Authentication → Settings → Authorized domains** → añade:
+   - `tudominio.es` y `www.tudominio.es`;
+   - `deltacor-properties.pages.dev` (para poder probar el inicio de sesión en la dirección de prueba).
+
+   **Sin esto, el inicio de sesión con Google falla** (`auth/unauthorized-domain`).
+2. *(Recomendado)* **Google Cloud Console → APIs & Services → Credentials** → si restringes la API Key de Firebase por dominio (HTTP referrers), añade `https://tudominio.es/*`, `https://www.tudominio.es/*` y `https://deltacor-properties.pages.dev/*`. La función de subida de fotos envía el dominio de la web como *Referer*, así que funciona con la clave restringida. El Apps Script no envía *Referer*: si restringes la clave, sigue la nota de la sección 6.4 de [`MANUAL-OVH.md`](./MANUAL-OVH.md).
+3. **Panel admin → Configuración** → **Dominio web para Códigos QR** → `https://www.tudominio.es/`. Si se te olvida, la web usa igualmente el dominio nuevo para QR y correos (red de seguridad), pero conviene dejarlo guardado.
+
+---
+
+## Paso 8 · Apps Script v4.9: formularios sin Web3Forms
+
+Puedes hacerlo **en cualquier momento**, antes o después de migrar:
+
+1. **Panel admin → Configuración → Copiar Apps Script v4.9**.
+2. En la hoja de Google: **Extensiones → Apps Script** → sustituye todo el código → Guardar.
+3. *(Opcional)* Arriba del script, en `var NOTIFY_EMAIL = '';`, escribe el correo que debe recibir las consultas (por ejemplo `info@tudominio.es`). Vacío = la cuenta propietaria del script.
+4. Selecciona **autorizarPermisos** → ▶ Ejecutar (solo si Google lo pide).
+5. **Implementar → Administrar implementaciones → Editar → Nueva versión → Implementar**.
+
+Qué cambia:
+- Consultas rápidas, chat y lista de espera se guardan en una pestaña nueva **«Consultas»** y te llegan por correo (respondiendo al correo contestas directamente al cliente).
+- El aviso de candidatura nueva llega por correo sin el número de documento (está completo en la hoja).
+- Web3Forms queda solo como respaldo automático si el script no responde.
+- Para no agotar los ~100 correos diarios de Gmail, si quedan menos de 20 las consultas se guardan en la hoja sin enviar aviso: esos correos se reservan para los avisos de estado a candidatos.
+
+---
+
+## Paso 9 · Comprobación final
+
+- [ ] `https://tudominio.es` redirige a `https://www.tudominio.es` con candado válido.
+- [ ] La web carga sin errores en la consola del navegador.
+- [ ] `https://www.tudominio.es/api/upload` muestra `"ok":true`.
+- [ ] Desde el panel admin, subir una foto a una vivienda: la dirección guardada empieza por `https://www.tudominio.es/fotos/` (o `https://fotos.tudominio.es/`).
+- [ ] Inicio de sesión con Google (probar también desde un iPhone) y con correo/contraseña.
+- [ ] Enviar una consulta rápida de prueba: aparece en la pestaña «Consultas» y llega el correo.
+- [ ] Enviar una candidatura de prueba: aparece en el Área de clientes y en la hoja.
+- [ ] Recibir y enviar correo con `info@tudominio.es`.
+- [ ] `https://www.tudominio.es/server.js` y `/firestore.rules` devuelven **404**.
+
+---
+
+## Paso 10 · Después de migrar
+
+- **GitHub Pages:** cuando todo funcione en el dominio nuevo, crea en GitHub **Settings → Secrets and variables → Actions → Variables** la variable `SITE_URL` = `https://www.tudominio.es` (la copia de GitHub Pages declarará el dominio nuevo como principal y Google no la tratará como duplicada) o desactiva GitHub Pages en **Settings → Pages**.
+- **Fotos antiguas:** las fotos ya subidas siguen funcionando tal cual (dentro de Firestore). Las nuevas van a R2.
+- **Fotos borradas:** al quitar una foto de una vivienda, el archivo permanece en R2 (no se borra automáticamente). Ocupa poco; si algún día quieres limpiar, se hace desde el bucket en Cloudflare.
+
+## Dónde está cada cosa en el proyecto
+
+| Archivo | Qué hace |
+|---|---|
+| `functions/api/upload.js` | Función de Cloudflare: recibe la foto, comprueba que eres admin y la guarda en R2 |
+| `functions/fotos/[[path]].js` | Función de Cloudflare: sirve las fotos de R2 (si no usas `fotos.tudominio.es`) |
+| `src/cloudflare/photo-upload.js` | Lógica y seguridad de la subida (con tests en `tests/cloudflare-photo-upload.test.mjs`) |
+| `.node-version` | Versión de Node.js para el build de Cloudflare |
+| `dist/_headers` | Cabeceras de seguridad y CSP estricta que aplica Cloudflare Pages (se genera en el build) |
+| `src/apps-script-template.js` | Apps Script v4.9 con la acción `contact_message` |
+
+> El hosting web de OVH sigue siendo una alternativa válida: [`MANUAL-OVH.md`](./MANUAL-OVH.md) (con `.htaccess` y paquete por FTP). En esa opción la subida de fotos a R2 no está disponible y se usa el sistema actual.

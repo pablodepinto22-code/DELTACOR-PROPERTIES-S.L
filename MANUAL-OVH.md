@@ -2,6 +2,8 @@
 
 Guía práctica paso a paso para migrar y publicar la plataforma en el dominio definitivo contratado en **OVHcloud** cuando esté listo para entrar en servicio.
 
+> **Configuración elegida: OVH (dominio + correo) + Cloudflare (DNS, hosting y fotos).** Sigue [`MANUAL-CLOUDFLARE.md`](./MANUAL-CLOUDFLARE.md). Este manual describe la **alternativa** de alojar la web en el hosting de OVH (Apache/FTP o Node.js) y se mantiene como plan B; sus secciones 6 (Firebase/Google Cloud) y 7 (correo SPF/DKIM/DMARC) también aplican a la opción elegida.
+
 > **Estado actual:** El dominio definitivo (`deltacor.es` u otro dominio final de OVH) **aún no está operativo**. No actives redirecciones ni elimines el entorno actual hasta completar y validar los pasos 1 a 8.
 
 ---

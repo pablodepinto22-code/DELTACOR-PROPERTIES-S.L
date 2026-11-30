@@ -1727,20 +1727,20 @@ async function renderScriptVersionBanner(hostId) {
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
           <div style="flex:1;min-width:260px">
             <b style="color:var(--warn-tx);font-size:.92rem">${isEmailUpgradeOnly
-              ? `Actualización disponible de Google Apps Script (v${esc(info.version)} → nueva v4.8 · Endurecido + Emails + Suscriptores)`
-              : `Actualización recomendada de Google Apps Script (versión activa: v${esc(info.version)} → nueva v4.8)`}</b>
+              ? `Actualización disponible de Google Apps Script (v${esc(info.version)} → nueva v4.9 · Endurecido + Emails + Suscriptores + Consultas)`
+              : `Actualización recomendada de Google Apps Script (versión activa: v${esc(info.version)} → nueva v4.9)`}</b>
             <div style="font-size:.82rem;color:var(--tx);margin-top:5px;line-height:1.5">
               ${isEmailUpgradeOnly
-                ? 'La versión <b>v4.8</b> refuerza la seguridad anti-abuso (cuotas por correo, Custom Claims y protección contra sobrescritura) y mantiene el <b>envío automático de correos HTML</b> y la pestaña <b>Suscriptores</b>:'
-                : 'Actualiza a <b>v4.8</b> para activar <b>autenticación segura de administrador (Firebase Token + Custom Claims)</b>, <b>cuotas anti-abuso</b>, <b>emails automáticos</b>, pestaña <b>Suscriptores</b> y colores de Estado:'}
+                ? 'La versión <b>v4.9</b> refuerza la seguridad anti-abuso (cuotas por correo, Custom Claims y protección contra sobrescritura) y mantiene el <b>envío automático de correos HTML</b> y la pestaña <b>Suscriptores</b>:'
+                : 'Actualiza a <b>v4.9</b> para activar <b>autenticación segura de administrador (Firebase Token + Custom Claims)</b>, <b>cuotas anti-abuso</b>, <b>emails automáticos</b>, pestaña <b>Suscriptores</b> y colores de Estado:'}
               <ol style="margin:6px 0 0 18px;padding:0">
-                <li>Pulsa <b>Copiar Apps Script v4.8</b> y pégalo entero en <b>Extensiones → Apps Script</b> (sustituyendo el código anterior) y guarda.</li>
+                <li>Pulsa <b>Copiar Apps Script v4.9</b> y pégalo entero en <b>Extensiones → Apps Script</b> (sustituyendo el código anterior) y guarda.</li>
                 <li>En la barra superior del editor elige <code>autorizarPermisos</code> y pulsa <b>▶ Ejecutar</b> una sola vez (acepta los permisos de verificación y correo).</li>
                 <li>Pulsa <b>Implementar → Administrar implementaciones → Editar (lápiz) → Versión: Nueva versión → Implementar</b>.</li>
               </ol>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">
-              <button type="button" class="btn sm" id="${esc(hostId)}CopyBtn">${ICO('file')} Copiar Apps Script v4.8</button>
+              <button type="button" class="btn sm" id="${esc(hostId)}CopyBtn">${ICO('file')} Copiar Apps Script v4.9</button>
               <button type="button" class="btn g sm" id="${esc(hostId)}RecheckBtn">Comprobar ahora</button>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;align-items:center">
@@ -1760,7 +1760,7 @@ async function renderScriptVersionBanner(hostId) {
         if (!tpl) { notify('No se pudo cargar la plantilla de Apps Script'); return; }
         copyTextToClipboard(
           tpl,
-          'Apps Script v4.8 copiado: pégalo en Apps Script, ejecuta «autorizarPermisos» (▶) y publica «Nueva versión»',
+          'Apps Script v4.9 copiado: pégalo en Apps Script, ejecuta «autorizarPermisos» (▶) y publica «Nueva versión»',
           'No se pudo copiar automáticamente'
         );
       };
@@ -1807,7 +1807,7 @@ async function renderScriptVersionBanner(hostId) {
           saveUrlBtn.textContent = 'Guardar URL';
           notify(next.invalidResponse
             ? 'URL guardada, pero Apps Script devolvió error/login. Configura Acceso: «Cualquier usuario».'
-            : `URL guardada, pero responde v${next.version || 1}. Publica una «Nueva versión» con el código v4.8.`);
+            : `URL guardada, pero responde v${next.version || 1}. Publica una «Nueva versión» con el código v4.9.`);
         }
       };
     }
@@ -2348,6 +2348,24 @@ async function sendWeb3Forms(fields) {
     return { ok: false, error: err, message: err?.message || 'Error de conexión' };
   }
 }
+// Formularios de contacto (consulta rápida, chat, lista de espera y aviso de candidatura).
+// Apps Script v4.9 los guarda en la pestaña «Consultas» y avisa por correo sin servicios de terceros.
+// Si el script desplegado aún es una versión anterior o no responde, se usa Web3Forms como respaldo,
+// así que ningún mensaje se pierde mientras se actualiza el script.
+async function sendContactMessage(contact, web3Fields) {
+  const url = getCfg().appsScriptUrl;
+  if (url) {
+    try {
+      const res = await postToAppsScript(url, { action: 'contact_message', ...contact });
+      if (res && res.ok === true && !res.opaque && res.data && res.data.action === 'contact_message') {
+        return { ok: true, via: 'apps-script', data: res.data, message: '' };
+      }
+    } catch (_) {}
+  }
+  const fallback = await sendWeb3Forms(web3Fields);
+  return { ...fallback, via: 'web3forms' };
+}
+
 const saveCfg = (c) => {
   const clean = {
     baseUrl: isSafeHttpUrl(c?.baseUrl) ? String(c.baseUrl).trim() : DEFAULT_CFG.baseUrl,
@@ -2878,7 +2896,8 @@ function seedViviendas() {
 
 /* isSafeImageSrc importada desde src/security.js */
 
-async function compressImageFile(file, maxWidth = 1200, quality = 0.78) {
+// Valida el archivo (tipo, extensión, tamaño, magic bytes y dimensiones) y lo carga como imagen
+async function loadValidatedImage(file) {
   if (!file || !/^image\/(jpeg|jpg|png|webp)$/i.test(String(file.type || ''))) {
     throw new Error('Selecciona una imagen JPG, PNG o WebP válida');
   }
@@ -2906,32 +2925,109 @@ async function compressImageFile(file, maxWidth = 1200, quality = 0.78) {
           reject(new Error('Las dimensiones de la imagen exceden el límite seguro permitido'));
           return;
         }
-        const scale = img.width > maxWidth ? (maxWidth / img.width) : 1;
-        const w = Math.max(1, Math.round(img.width * scale));
-        const h = Math.max(1, Math.round(img.height * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, w, h);
-        ctx.drawImage(img, 0, 0, w, h);
-        let mime = 'image/jpeg';
-        let dataUrl = canvas.toDataURL('image/webp', quality);
-        if (dataUrl.startsWith('data:image/webp')) {
-          mime = 'image/webp';
-        } else {
-          dataUrl = canvas.toDataURL('image/jpeg', quality);
-        }
-        if (dataUrl.length > 260000) {
-          dataUrl = canvas.toDataURL(mime, 0.62);
-        }
-        resolve(dataUrl);
+        resolve(img);
       };
       img.src = reader.result;
     };
     reader.readAsDataURL(file);
   });
+}
+
+// Redimensiona sobre fondo blanco. Redibujar en canvas elimina también los metadatos (EXIF/GPS).
+function drawImageScaled(img, maxWidth, maxHeight = Infinity) {
+  const scale = Math.min(1, maxWidth / img.width, maxHeight / img.height);
+  const w = Math.max(1, Math.round(img.width * scale));
+  const h = Math.max(1, Math.round(img.height * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(img, 0, 0, w, h);
+  return canvas;
+}
+
+// Sistema actual: imagen comprimida como Data URL que se guarda dentro del documento de Firestore
+async function compressImageFile(file, maxWidth = 1200, quality = 0.78) {
+  const img = await loadValidatedImage(file);
+  const canvas = drawImageScaled(img, maxWidth);
+  let mime = 'image/jpeg';
+  let dataUrl = canvas.toDataURL('image/webp', quality);
+  if (dataUrl.startsWith('data:image/webp')) {
+    mime = 'image/webp';
+  } else {
+    dataUrl = canvas.toDataURL('image/jpeg', quality);
+  }
+  if (dataUrl.length > 260000) {
+    dataUrl = canvas.toDataURL(mime, 0.62);
+  }
+  return dataUrl;
+}
+
+const canvasToBlob = (canvas, type, quality) => new Promise(resolve => canvas.toBlob(b => resolve(b), type, quality));
+
+// Versión de alta calidad para el almacenamiento en la nube (WebP o, si el navegador no lo admite, JPEG)
+async function compressImageFileToBlob(file, maxSide = 2560, quality = 0.86) {
+  const img = await loadValidatedImage(file);
+  const canvas = drawImageScaled(img, maxSide, maxSide);
+  let blob = await canvasToBlob(canvas, 'image/webp', quality);
+  if (!blob || blob.type !== 'image/webp') blob = await canvasToBlob(canvas, 'image/jpeg', quality);
+  if (!blob) throw new Error('No se pudo procesar la imagen en este navegador');
+  return blob;
+}
+
+/* --------------------------------------------------------------------------
+   Subida de fotos a Cloudflare R2 (functions/api/upload.js)
+   Si la web está en Cloudflare Pages con el almacenamiento R2 configurado, las fotos del panel
+   se suben en alta calidad y en el documento solo se guarda su URL (sin el límite de ~750 KB).
+   En cualquier otro hosting (GitHub Pages, OVH...) se usa automáticamente el sistema actual.
+   -------------------------------------------------------------------------- */
+const PHOTO_UPLOAD_ENDPOINT = './api/upload';
+let photoUploadStatusPromise = null;
+let photoUploadFallbackNotified = false;
+
+function checkPhotoUploadAvailable() {
+  if (!photoUploadStatusPromise) {
+    photoUploadStatusPromise = fetch(PHOTO_UPLOAD_ENDPOINT, { cache: 'no-store', credentials: 'same-origin' })
+      .then(async res => {
+        if (!String(res.headers.get('content-type') || '').includes('application/json')) return false;
+        const data = await res.json().catch(() => null);
+        return Boolean(res.ok && data && data.ok === true && data.service === 'deltacor-photo-upload');
+      })
+      .catch(() => {
+        // Error de red: se vuelve a comprobar en la siguiente foto en lugar de recordar el fallo
+        setTimeout(() => { photoUploadStatusPromise = null; }, 0);
+        return false;
+      });
+  }
+  return photoUploadStatusPromise;
+}
+
+async function prepareImageForUpload(file, maxWidth = 1200, quality = 0.78, kind = 'otro') {
+  const canUseCloud = isVerifiedAdmin() && fbAuth.currentUser && await checkPhotoUploadAvailable();
+  if (canUseCloud) {
+    // Un archivo no válido debe mostrar su error al administrador (no se oculta tras el respaldo)
+    const blob = await compressImageFileToBlob(file);
+    try {
+      const idToken = await fbAuth.currentUser.getIdToken();
+      const fd = new FormData();
+      fd.append('file', blob, blob.type === 'image/webp' ? 'foto.webp' : 'foto.jpg');
+      fd.append('idToken', idToken);
+      fd.append('kind', kind);
+      const res = await fetch(PHOTO_UPLOAD_ENDPOINT, { method: 'POST', body: fd, credentials: 'same-origin' });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data && data.ok && isSafeImageSrc(data.url)) return data.url;
+      console.warn('Subida a la nube rechazada:', res.status, data?.error || '', data?.reason || '');
+    } catch (err) {
+      console.warn('Subida a la nube no disponible:', err);
+    }
+    if (!photoUploadFallbackNotified) {
+      photoUploadFallbackNotified = true;
+      notify('No se pudo subir la foto al almacenamiento en la nube. Se guardará comprimida como hasta ahora.');
+    }
+  }
+  return compressImageFile(file, maxWidth, quality);
 }
 
 function estimateInlinePhotoBytes(photos) {
@@ -4759,7 +4855,16 @@ function openWaitlistModal(unit) {
     try {
       safeSetItem(sessionStorage, 'inv-chat-user-v1', JSON.stringify({ name, email, phone }));
     } catch {}
-    const res = await sendWeb3Forms({
+    const waitlistUnitInfo = `${unit.ref} · ${promo.name} · ${unit.portal}, ${floorFullLabel(unit.pl)} · ${unitRoomsShort(unit)} · ${eur(unit.r)}/mes (Estado actual: ${stLabel(safeSt)})`;
+    const res = await sendContactMessage({
+      tipo: 'lista_espera',
+      nombre: name,
+      email,
+      telefono: phone || '',
+      referencia: `${unit.ref} · ${promo.name}`,
+      mensaje: `Quiere apuntarse a la lista de espera de ${waitlistUnitInfo}.\n${similar ? 'También quiere aviso de viviendas similares disponibles.' : 'Solo le interesa esta referencia exacta.'}`,
+      origen: 'Lista de espera'
+    }, {
       subject: `Lista de espera [${unit.ref}] · ${promo.name} - ${name}`,
       name,
       email,
@@ -5246,9 +5351,21 @@ function bindUniqueForm(hostRoot = document) {
       `Comentarios: ${payload.comentario || '(Sin comentarios)'}`
     ].join('\n');
 
+    const avisoCandidatura = resumenMensaje
+      .split('\n')
+      .map(l => (l.startsWith('Documento: ') ? `Documento: ${payload.tipoDoc} (número completo en la hoja de candidaturas)` : l))
+      .join('\n');
     const [cloudOk, mailRes] = await Promise.all([
       cloudSaveSol(payload),
-      sendWeb3Forms({
+      sendContactMessage({
+        tipo: 'candidatura',
+        nombre: payload.nombre,
+        email: payload.email,
+        telefono: payload.telefono,
+        referencia: `${payload.id} · ${refsStr}`.slice(0, 160),
+        mensaje: avisoCandidatura,
+        origen: 'Formulario de candidatura'
+      }, {
         subject: `Nueva candidatura Deltacor Properties (${refsStr}) - ${payload.nombre}`,
         name: payload.nombre,
         email: payload.email,
@@ -7420,7 +7537,13 @@ function renderApp() {
     if (btn.disabled) return;
     btn.disabled = true;
     btn.textContent = 'Enviando…';
-    const res = await sendWeb3Forms({
+    const res = await sendContactMessage({
+      tipo: 'consulta',
+      nombre: name,
+      email,
+      mensaje: msg,
+      origen: 'Formulario de consulta rápida'
+    }, {
       subject: `Consulta rápida Web Deltacor Properties - ${name}`,
       name,
       email,
@@ -8383,7 +8506,7 @@ function openPromoEditorModal(existingPromo = null, onSaved = null) {
     e.target.value = '';
     if (!f) return;
     try {
-      const dataUrl = await compressImageFile(f, 1280, 0.8);
+      const dataUrl = await prepareImageForUpload(f, 1280, 0.8, 'promocion');
       if (dataUrl.length > 650000) {
         $('peError').textContent = 'La imagen supera el límite recomendado (~650 KB). Prueba otra imagen o pega una URL.';
         $('peError').hidden = false;
@@ -8723,7 +8846,7 @@ function openDeletePromoModal(promo, onDeleted = null) {
       enqueueSheetOp('delete_promo_sheet', cleanSheetToDelete, {}, sheetRes => {
         if (!sheetRes || sheetRes.skipped) return;
         if (sheetRes.outdatedScript) {
-          notify('Promoción borrada en la web. Actualiza Google Apps Script a v4.8 («Nueva versión») para borrar automáticamente su pestaña del Excel.');
+          notify('Promoción borrada en la web. Actualiza Google Apps Script a v4.9 («Nueva versión») para borrar automáticamente su pestaña del Excel.');
         } else if (sheetRes.ok) {
           if (sheetRes.data?.deleted) {
             notify(`Pestaña «${cleanSheetToDelete}» eliminada automáticamente de Google Sheets`);
@@ -9338,7 +9461,7 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
     let added = 0;
     for (const f of files) {
       try {
-        const dataUrl = await compressImageFile(f, 1200, 0.78);
+        const dataUrl = await prepareImageForUpload(f, 1200, 0.78, 'vivienda');
         if (getTotalInlineBytes() + dataUrl.length > 760000) {
           showErr('Límite de tamaño alcanzado para imágenes subidas directamente (máx. ~750 KB por vivienda entre fotos y plano). Para añadir más puedes pegar enlaces URL.');
           break;
@@ -9394,7 +9517,7 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
     showErr('');
     $('uePlanStatus').textContent = 'Optimizando imagen del plano…';
     try {
-      const dataUrl = await compressImageFile(f, 1400, 0.82);
+      const dataUrl = await prepareImageForUpload(f, 1400, 0.82, 'plano');
       const withoutCurrentPlan = estimateInlinePhotoBytes(unitPhotos);
       if (withoutCurrentPlan + dataUrl.length > 760000) {
         showErr('El plano junto con las fotos supera el límite (~750 KB por vivienda). Puedes reducir fotos o enlazar el plano por URL.');
@@ -11326,7 +11449,7 @@ function renderAdmin(subTab) {
         e.target.value = '';
         if (!f) return;
         try {
-          const dataUrl = await compressImageFile(f, 1000, 0.76);
+          const dataUrl = await prepareImageForUpload(f, 1000, 0.76, 'blog');
           if (dataUrl.length > 650000) {
             notify('La imagen supera el límite recomendado (~650 KB). Usa otra imagen o pega una URL.');
             return;
@@ -11716,7 +11839,7 @@ function renderAdmin(subTab) {
       if (!f) return;
       showPpErr('');
       try {
-        const dataUrl = await compressImageFile(f, 1280, 0.76);
+        const dataUrl = await prepareImageForUpload(f, 1280, 0.76, 'galeria');
         const currentWithoutIdx = estimatePromoInline() - (String(promoDraft[idx].src || '').startsWith('data:') ? promoDraft[idx].src.length : 0);
         if (currentWithoutIdx + dataUrl.length > 760000) {
           showPpErr('Las 3 fotos de portada juntas superan ~750 KB. Puedes usar enlaces URL https:// para imágenes de gran tamaño.');
@@ -11878,7 +12001,7 @@ function renderAdmin(subTab) {
               <input id="cfgSheets" type="url" value="${esc(c.appsScriptUrl)}" placeholder="https://script.google.com/macros/s/XXXXX/exec">
             </label>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button type="button" class="btn g sm" id="copyAppsScriptBtn">${ICO('file')} Copiar Apps Script v4.8 (Endurecido + Emails + Suscriptores)</button>
+              <button type="button" class="btn g sm" id="copyAppsScriptBtn">${ICO('file')} Copiar Apps Script v4.9 (Endurecido + Emails + Suscriptores + Consultas)</button>
               <button type="button" class="btn g sm" id="testAppsScriptBtn">Comprobar versión</button>
             </div>
           </div>
@@ -11897,7 +12020,7 @@ function renderAdmin(subTab) {
       if (!tpl) { notify('No se pudo cargar la plantilla de Apps Script'); return; }
       copyTextToClipboard(
         tpl,
-        'Apps Script v4.8 copiado: pégalo en Apps Script, ejecuta «autorizarPermisos» (▶) y publica «Nueva versión»',
+        'Apps Script v4.9 copiado: pégalo en Apps Script, ejecuta «autorizarPermisos» (▶) y publica «Nueva versión»',
         'No se pudo copiar automáticamente'
       );
     };
@@ -11910,25 +12033,30 @@ function renderAdmin(subTab) {
       btn.disabled = false;
       btn.textContent = 'Comprobar versión';
       renderScriptVersionBanner('cfgScriptBanner');
-      if (info.version >= 4.8) {
+      if (info.version >= 4.9) {
         const qMsg = typeof info.remainingEmailQuota === 'number' && info.remainingEmailQuota >= 0
           ? ` · ${info.remainingEmailQuota} correos disp. hoy`
           : '';
-        notify(`Conectado a Apps Script v${info.version} endurecido + emails + Suscriptores${qMsg}`);
+        notify(`Conectado a Apps Script v${info.version} endurecido + emails + Suscriptores + Consultas (sin Web3Forms)${qMsg}`);
+      } else if (info.version >= 4.8) {
+        const qMsg = typeof info.remainingEmailQuota === 'number' && info.remainingEmailQuota >= 0
+          ? ` · ${info.remainingEmailQuota} correos disp. hoy`
+          : '';
+        notify(`Conectado a Apps Script v${info.version}${qMsg}. Disponible v4.9: consultas, chat y lista de espera sin Web3Forms (pestaña «Consultas»).`);
       } else if (info.version >= 4.7) {
         const qMsg = typeof info.remainingEmailQuota === 'number' && info.remainingEmailQuota >= 0
           ? ` · ${info.remainingEmailQuota} correos disp. hoy`
           : '';
-        notify(`Conectado a Apps Script v${info.version} seguro + emails + Suscriptores${qMsg}. Disponible v4.8 con cuota por correo y protección extra.`);
+        notify(`Conectado a Apps Script v${info.version} seguro + emails + Suscriptores${qMsg}. Disponible v4.9 con cuota por correo, protección extra y consultas sin Web3Forms.`);
       } else if (info.version >= 4.6) {
         const qMsg = typeof info.remainingEmailQuota === 'number' && info.remainingEmailQuota >= 0
           ? ` · ${info.remainingEmailQuota} correos disp. hoy`
           : '';
-        notify(`Conectado a Apps Script v${info.version} seguro + emails${qMsg}. Actualiza a v4.8 para activar Suscriptores y protección endurecida.`);
+        notify(`Conectado a Apps Script v${info.version} seguro + emails${qMsg}. Actualiza a v4.9 para activar Suscriptores y protección endurecida.`);
       } else if (info.version >= 4.5) {
-        notify(`Conectado a Apps Script v${info.version} seguro. Actualiza a v4.8 para activar emails automáticos y pestaña Suscriptores.`);
+        notify(`Conectado a Apps Script v${info.version} seguro. Actualiza a v4.9 para activar emails automáticos y pestaña Suscriptores.`);
       } else if (info.version >= 4.4) {
-        notify(`Conectado a Apps Script v${info.version}. Actualiza a v4.8 para activar Firebase Token, emails y Suscriptores.`);
+        notify(`Conectado a Apps Script v${info.version}. Actualiza a v4.9 para activar Firebase Token, emails y Suscriptores.`);
       } else if (info.version) {
         notify(`Tu enlace sigue en v${info.version}. En Apps Script pulsa Implementar → Administrar implementaciones → Editar → Nueva versión.`);
       } else {
@@ -13149,7 +13277,15 @@ function initFloatingChat() {
     saveHistory();
     renderMessages();
 
-    const res = await sendWeb3Forms({
+    const res = await sendContactMessage({
+      tipo: 'chat',
+      nombre: name,
+      email,
+      telefono: phone || '',
+      referencia: activeUnit ? unitDetails : '',
+      mensaje: message,
+      origen: `Chat de la web (${location.hash || '#inicio'})`
+    }, {
       subject: `Consulta Deltacor Properties${unitTag} - ${name}`,
       name,
       email,

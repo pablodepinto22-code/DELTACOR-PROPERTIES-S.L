@@ -23,7 +23,8 @@ Plataforma web empresarial de **Deltacor Properties S.L.** para la comercializac
 | Frontend | HTML5, CSS3, ES Modules nativos (`index.html` + `src/*.js`) | SPA ligera sin framework pesado ni paso de transpilación |
 | Autenticación y BBDD | Firebase Web SDK 13.4.0 (Auth + Cloud Firestore + Analytics condicionado a consentimiento) | Cuentas de usuario/admin, catálogo, candidaturas y suscriptores |
 | Sincronización y Emails admin | Google Apps Script v4.8 (`src/apps-script-template.js`) + Google Sheets | Hojas por promoción, `Archivo`, `Suscriptores` y correos automáticos HTML |
-| Formularios públicos de contacto | Web3Forms | Relé de correo para contacto, chat y avisos |
+| Formularios públicos de contacto | Google Apps Script v4.9 (`contact_message`) + Web3Forms como respaldo | Consultas, chat, lista de espera y aviso de candidatura; se guardan en la pestaña «Consultas» |
+| Hosting definitivo (preparado) | Cloudflare Pages + Pages Functions + R2 (`functions/`, `src/cloudflare/`) | Publicación automática desde GitHub y subida de fotos del panel a R2 (ver [MANUAL-CLOUDFLARE.md](./MANUAL-CLOUDFLARE.md)) |
 | Servidor opcional | Node.js 22+ / Express 4 (`server.js`) | Hosting propio / VPS / OVH Node con CSP SHA-256, Brotli/Gzip, ETag y rate limiting |
 
 > **Nota sobre verificación de correo:** El registro con correo y contraseña utiliza **verificación por enlace de Firebase Auth (`sendEmailVerification`)**, no código OTP numérico.
@@ -86,4 +87,5 @@ npm run dev
 - [SECURITY.md](./SECURITY.md) — Modelo de seguridad (Firebase, Custom Claims, Apps Script v4.8, imágenes, Express) y checklist RGPD pendiente de validación jurídica.
 - [DEPLOYMENT.md](./DEPLOYMENT.md) — Despliegue seguro en hosting estático, servidor Node.js, Firebase Firestore y Google Apps Script.
 - [ENVIRONMENT.md](./ENVIRONMENT.md) — Variables de entorno, configuración cliente y separación entre desarrollo, staging y producción.
-- [MANUAL-OVH.md](./MANUAL-OVH.md) — Guía paso a paso para publicar en el dominio definitivo de OVH (DNS, SSL, hosting, Firebase, Apps Script y checklist final).
+- [MANUAL-CLOUDFLARE.md](./MANUAL-CLOUDFLARE.md) — **Configuración elegida:** dominio y correo en OVH, DNS + web + fotos en Cloudflare (paso a paso y checklist final).
+- [MANUAL-OVH.md](./MANUAL-OVH.md) — Alternativa: publicar en el hosting web de OVH (Apache/FTP o Node.js).

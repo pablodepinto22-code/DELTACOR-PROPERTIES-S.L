@@ -27,6 +27,14 @@ Usa [`.env.example`](./.env.example) como plantilla. **Nunca subas un archivo `.
 |---|---|---|
 | `SITE_URL` o `--site-url=` | *(vacía = URL de GitHub Pages)* | Dominio público definitivo con `https://` (p. ej. `https://www.deltacor.es`). El build sustituye la URL de GitHub Pages en `dist/index.html`, recalcula los hashes CSP y genera `dist/.htaccess` (con redirección al dominio canónico), `dist/sitemap.xml` y `dist/robots.txt`. Una URL no HTTPS o mal formada detiene el build. En GitHub Actions se lee de la variable de repositorio `SITE_URL` (workflow de Pages) o del formulario del workflow «Paquete para OVH». |
 
+### Cloudflare Pages (configuración elegida, ver `MANUAL-CLOUDFLARE.md`)
+
+| Nombre | Tipo | Descripción |
+|---|---|---|
+| `SITE_URL` | Variable de entorno (Production) | Dominio definitivo; la usa el build (`npm run build:cloudflare`). |
+| `PHOTOS` | Binding de R2 (Settings → Functions) | Bucket donde `functions/api/upload.js` guarda las fotos. Sin él, `GET /api/upload` responde `configured:false` y el panel usa el sistema actual (fotos comprimidas en Firestore). |
+| `PHOTOS_PUBLIC_BASE` | Variable de entorno (opcional) | Dominio propio del bucket (p. ej. `https://fotos.tudominio.es`). Vacía = fotos servidas por `functions/fotos/[[path]].js` en `/fotos/...`. |
+
 ---
 
 ## 2. Configuración del cliente (`src/config.js`)
