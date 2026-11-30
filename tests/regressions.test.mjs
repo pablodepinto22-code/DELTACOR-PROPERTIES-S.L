@@ -174,3 +174,12 @@ test('visitas (admin): se redibuja con datos actuales y las operaciones delicada
   }
   assert.match(tab, /if \(sn\.data\(\)\.booked\) \{ busy\.push/, 'Nunca borra un hueco que se acaba de reservar');
 });
+
+test('visitas (admin): borrar quita el hueco de la pantalla al instante, antes de esperar al servidor', () => {
+  const tab = html.slice(html.indexOf("if (adminTab === 'visitas') {"), html.indexOf("if (adminTab === 'suscriptores') {"));
+  const del = tab.slice(tab.indexOf('if (t.dataset.visDel || t.dataset.visDelDay) {'));
+  const optimistic = del.indexOf('VISIT_SLOTS = VISIT_SLOTS.filter(x => !ids.includes(x.id));');
+  const server = del.indexOf('await runTransaction(fbDb');
+  assert.ok(optimistic > 0 && optimistic < server, 'Primero se quita de la pantalla, después se confirma con el servidor');
+  assert.match(del, /VISIT_SLOTS = \[\.\.\.VISIT_SLOTS, \.\.\.back\]/, 'Si falla, el hueco vuelve a aparecer');
+});
