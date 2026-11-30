@@ -1,15 +1,15 @@
 /* ==========================================================================
-   DELTACOR PROPERTIES S.L. · Plantilla Google Apps Script v4.9 (Endurecida + Consultas sin Web3Forms)
+   DELTACOR PROPERTIES S.L. · Plantilla Google Apps Script v5.0 (Endurecida + Consultas + Visitas)
    Cargada bajo demanda únicamente en el panel de administración (lazy import)
    para reducir ~65 KB de carga inicial a los visitantes públicos.
    ========================================================================== */
 
-export const APPS_SCRIPT_VERSION = 4.9;
+export const APPS_SCRIPT_VERSION = 5.0;
 
-export const APPS_SCRIPT_TEMPLATE = `// DELTACOR PROPERTIES · Google Sheets Sync, Emails, Suscriptores & Consultas v4.9 (Endurecido)
+export const APPS_SCRIPT_TEMPLATE = `// DELTACOR PROPERTIES · Google Sheets Sync, Emails, Suscriptores, Consultas & Visitas v5.0 (Endurecido)
 // IMPORTANTE (solo 1 vez tras pegar): elige «autorizarPermisos» arriba y pulsa ▶ Ejecutar para conceder permisos de Sheets + Firebase + Correo.
 // Después pulsa Implementar → Administrar implementaciones → Editar (lápiz) → Nueva versión → Implementar.
-var SCRIPT_VERSION = 4.9;
+var SCRIPT_VERSION = 5.0;
 var DEFAULT_ARCHIVE_SHEET = 'Archivo';
 var SUBSCRIBERS_SHEET_NAME = 'Suscriptores';
 var CONTACT_SHEET_NAME = 'Consultas';
@@ -364,6 +364,12 @@ function getStatusStyle_(value) {
   if (st === 'vendido' || st === 'vendida') {
     return { bg: '#bfdbfe', fg: '#1e40af' };
   }
+  if (st === 'programar visita') {
+    return { bg: '#e0e7ff', fg: '#3730a3' };
+  }
+  if (st === 'visita programada') {
+    return { bg: '#ccfbf1', fg: '#115e59' };
+  }
   if (st === 'rechazada' || st === 'rechazado' || st === 'no aprobada') {
     return { bg: '#fecaca', fg: '#991b1b' };
   }
@@ -424,6 +430,8 @@ function applyStatusConditionalRules_(sheet, statusCol) {
       { text: 'En revisión', bg: '#fef08a', fg: '#854d0e' },
       { text: 'Aprobado', bg: '#dcfce7', fg: '#166534' },
       { text: 'Vendido', bg: '#bfdbfe', fg: '#1e40af' },
+      { text: 'Programar visita', bg: '#e0e7ff', fg: '#3730a3' },
+      { text: 'Visita programada', bg: '#ccfbf1', fg: '#115e59' },
       { text: 'Rechazada', bg: '#fecaca', fg: '#991b1b' },
       { text: 'Rechazado', bg: '#fecaca', fg: '#991b1b' }
     ];
@@ -793,7 +801,15 @@ function sendStatusEmail_(data, adminEmail) {
     return { ok: false, version: SCRIPT_VERSION, action: 'send_status_email', error: 'invalid_email' };
   }
   var rawSt = stripHeaderCrlf_(data.status || 'En revisión');
-  var st = (rawSt === 'Aprobado' || rawSt === 'Vendido' || rawSt === 'Rechazada' || rawSt === 'En revisión') ? rawSt : 'En revisión';
+  var knownStates = { 'Aprobado': 1, 'Vendido': 1, 'Rechazada': 1, 'En revisión': 1, 'Programar visita': 1, 'Visita programada': 1, 'Visita realizada': 1 };
+  var st = knownStates.hasOwnProperty(rawSt) ? rawSt : 'En revisión';
+  var stLabels = { 'Aprobado': 'Preaprobado', 'Vendido': 'Alquilada' };
+  var stLabel = stLabels[st] || st;
+  var visitDays = Array.isArray(data.visitDays)
+    ? data.visitDays.slice(0, 8).map(function(d) { return stripHeaderCrlf_(d).slice(0, 180); }).filter(Boolean)
+    : [];
+  var visitSlot = stripHeaderCrlf_(data.visitSlot || '').slice(0, 120);
+  var visitAddress = stripHeaderCrlf_(data.visitAddress || '').slice(0, 140);
   var name = stripHeaderCrlf_(data.candidateName || 'Solicitante').slice(0, 120) || 'Solicitante';
   var solId = stripHeaderCrlf_(data.solId || '').slice(0, 40);
   var unitRef = stripHeaderCrlf_(data.unitRef || '').slice(0, 120);
@@ -827,6 +843,25 @@ function sendStatusEmail_(data, adminEmail) {
     subject = 'Operación cerrada · ' + (unitRef || promoName) + ' (Deltacor Properties)';
     headline = 'Operación formalizada';
     intro = 'Te confirmamos que tu solicitud' + (unitRef ? ' para ' + unitRef : '') + ' figura ya como cerrada en nuestro sistema. ¡Gracias por confiar en Deltacor Properties!';
+  } else if (st === 'Programar visita') {
+    badgeBg = '#e0e7ff'; badgeTx = '#3730a3'; accent = '#6da625';
+    subject = '¡Programa tu visita! · ' + (unitRef || promoName) + ' (Deltacor Properties)';
+    headline = '¡Ya puedes programar tu visita!';
+    intro = 'Tu candidatura' + (unitRef ? ' para ' + unitRef : '') + ' avanza a la fase de visita. Entra en tu Área de clientes con este mismo correo y elige el día y la hora que mejor te vengan.';
+    ctaLabel = 'Elegir día y hora →';
+    ctaUrl = portalUrl;
+  } else if (st === 'Visita programada') {
+    badgeBg = '#ccfbf1'; badgeTx = '#115e59'; accent = '#6da625';
+    subject = 'Visita confirmada' + (visitSlot ? ' · ' + visitSlot : '') + ' (Deltacor Properties)';
+    headline = 'Tu visita está confirmada';
+    intro = 'Te esperamos ' + (visitSlot ? 'el ' + visitSlot : 'en la fecha acordada') + (visitAddress ? ' en ' + visitAddress : '') + '. Si necesitas cambiarla, puedes hacerlo desde tu Área de clientes hasta 24 horas antes.';
+    ctaLabel = 'Ver o cambiar mi visita →';
+    ctaUrl = portalUrl;
+  } else if (st === 'Visita realizada') {
+    badgeBg = '#dcfce7'; badgeTx = '#166534'; accent = '#6da625';
+    subject = 'Gracias por tu visita · ' + (unitRef || promoName) + ' (Deltacor Properties)';
+    headline = 'Gracias por visitarnos';
+    intro = 'Ha sido un placer enseñarte ' + (unitRef || 'la vivienda') + '. Nuestro equipo te comunicará los siguientes pasos por correo; puedes seguir el estado de tu solicitud en tu Área de clientes.';
   } else if (st === 'Rechazada') {
     badgeBg = '#fee2e2'; badgeTx = '#991b1b'; accent = '#64748b';
     subject = 'Actualización de tu solicitud · ' + (solId || promoName) + ' (Deltacor Properties)';
@@ -839,7 +874,15 @@ function sendStatusEmail_(data, adminEmail) {
   var safePromo = escHtml_(promoName);
   var safeUnit = escHtml_(unitRef);
   var safeInfo = escHtml_(unitInfo);
-  var safeSt = escHtml_(st);
+  var safeSt = escHtml_(stLabel);
+  var visitDaysHtml = '';
+  if (st === 'Programar visita' && visitDays.length) {
+    visitDaysHtml = '<div style="margin:0 0 18px;padding:12px 14px;background:#f1f5f9;border-radius:6px">'
+      + '<div style="font-size:13px;font-weight:700;color:#1e293b;margin-bottom:6px">Próximos días con horarios libres</div>'
+      + '<ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.7;color:#334155">'
+      + visitDays.map(function(d) { return '<li>' + escHtml_(d) + '</li>'; }).join('')
+      + '</ul></div>';
+  }
   var safeHeadline = escHtml_(headline);
   var safeIntro = escHtml_(intro);
 
@@ -853,7 +896,7 @@ function sendStatusEmail_(data, adminEmail) {
   if (ctaUrl && ctaLabel) {
     btnsHtml += '<a href="' + escHtml_(ctaUrl) + '" style="display:inline-block;background:#6da625;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 20px;border-radius:6px;margin:0 8px 10px 0">' + escHtml_(ctaLabel) + '</a>';
   }
-  if (portalUrl) {
+  if (portalUrl && portalUrl !== ctaUrl) {
     btnsHtml += '<a href="' + escHtml_(portalUrl) + '" style="display:inline-block;background:#2b3844;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 20px;border-radius:6px;margin:0 0 10px 0">Ver estado en Área de clientes</a>';
   }
 
@@ -868,6 +911,7 @@ function sendStatusEmail_(data, adminEmail) {
     + '<p style="margin:0 0 12px;font-size:15px">Hola <b>' + safeName + '</b>,</p>'
     + '<h2 style="margin:0 0 10px;font-size:19px;color:#2b3844">' + safeHeadline + '</h2>'
     + '<p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#475569">' + safeIntro + '</p>'
+    + visitDaysHtml
     + '<table style="width:100%;border-collapse:collapse;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;margin-bottom:20px"><tbody><tr><td style="padding:12px 16px"><table style="width:100%;border-collapse:collapse">' + rowsHtml + '</table></td></tr></tbody></table>'
     + (btnsHtml ? '<div style="margin:18px 0 8px">' + btnsHtml + '</div>' : '')
     + '<p style="margin:18px 0 0;font-size:12px;line-height:1.5;color:#64748b">Puedes consultar en cualquier momento el seguimiento actualizado desde tu <b>Área de clientes</b>.' + (replyTo ? ' Si tienes alguna duda, responde directamente a este correo (' + escHtml_(replyTo) + ').' : '') + '</p>'
@@ -881,7 +925,8 @@ function sendStatusEmail_(data, adminEmail) {
     + (solId ? 'Referencia: ' + solId + '\\n' : '')
     + 'Promoción: ' + promoName + '\\n'
     + (unitRef ? 'Vivienda: ' + unitRef + (unitInfo ? ' (' + unitInfo + ')' : '') + '\\n' : '')
-    + 'Estado actual: ' + st + '\\n\\n'
+    + 'Estado actual: ' + stLabel + '\\n\\n'
+    + (visitDays.length ? 'Días con horarios libres:\\n- ' + visitDays.join('\\n- ') + '\\n\\n' : '')
     + (ctaUrl ? ctaLabel + ': ' + ctaUrl + '\\n' : '')
     + (portalUrl ? 'Ver estado en directo: ' + portalUrl + '\\n' : '')
     + '\\nDeltacor Properties S.L.';
@@ -1060,6 +1105,107 @@ function sendAlertEmail_(data, adminEmail) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// VISITAS (v5.0) · Confirmación de reserva/cambio/cancelación solicitada por el candidato.
+// Seguridad: se verifica su ID Token con Google y se lee SU invitación en Firestore con su
+// propio token (las reglas solo le permiten leer las suyas). Nada del cuerpo de la petición
+// se usa para el contenido del correo salvo el enlace al Área de clientes (validado https).
+// ---------------------------------------------------------------------------
+function verifyUserToken_(idToken) {
+  var token = String(idToken || '').trim();
+  if (!token || token.length < 40 || token.length > 8192) return { ok: false, reason: 'missing_token' };
+  try {
+    var res = UrlFetchApp.fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + FIREBASE_API_KEY, {
+      method: 'post', contentType: 'application/json', payload: JSON.stringify({ idToken: token }), muteHttpExceptions: true
+    });
+    if (res.getResponseCode() !== 200) return { ok: false, reason: 'lookup_' + res.getResponseCode() };
+    var body = JSON.parse(res.getContentText() || '{}');
+    var user = (body.users && body.users[0]) || null;
+    if (!user || user.disabled || !user.email) return { ok: false, reason: 'invalid_user' };
+    if (user.emailVerified !== true) return { ok: false, reason: 'email_not_verified' };
+    return { ok: true, email: String(user.email).trim().toLowerCase(), uid: String(user.localId || ''), token: token };
+  } catch (e) {
+    return { ok: false, reason: 'verify_exception' };
+  }
+}
+
+function fsFieldValue_(f) {
+  if (!f) return '';
+  if (f.hasOwnProperty('stringValue')) return f.stringValue;
+  if (f.hasOwnProperty('timestampValue')) return f.timestampValue;
+  if (f.hasOwnProperty('booleanValue')) return f.booleanValue;
+  if (f.hasOwnProperty('integerValue')) return Number(f.integerValue);
+  return '';
+}
+
+function visitNotify_(data) {
+  var event = String(data.event || '').trim();
+  if (['booked', 'changed', 'cancelled'].indexOf(event) === -1) {
+    return { ok: false, version: SCRIPT_VERSION, action: 'visit_notify', error: 'invalid_event' };
+  }
+  var inviteId = String(data.inviteId || '').trim();
+  if (!/^[A-Za-z0-9_-]{3,120}$/.test(inviteId)) {
+    return { ok: false, version: SCRIPT_VERSION, action: 'visit_notify', error: 'invalid_invite' };
+  }
+  var user = verifyUserToken_(data.idToken);
+  if (!user.ok) {
+    return { ok: false, version: SCRIPT_VERSION, action: 'visit_notify', error: 'auth_required', reason: user.reason };
+  }
+  var rl = checkPublicRateLimit_('visit_notify', user.email);
+  if (!rl.allowed) {
+    return { ok: false, version: SCRIPT_VERSION, action: 'visit_notify', error: 'rate_limited', reason: rl.reason };
+  }
+  var fsRes = UrlFetchApp.fetch(
+    'https://firestore.googleapis.com/v1/projects/' + FIREBASE_PROJECT_ID + '/databases/(default)/documents/visitInvites/' + encodeURIComponent(inviteId),
+    { method: 'get', headers: { Authorization: 'Bearer ' + user.token }, muteHttpExceptions: true }
+  );
+  if (fsRes.getResponseCode() !== 200) {
+    return { ok: false, version: SCRIPT_VERSION, action: 'visit_notify', error: 'invite_not_found' };
+  }
+  var fields = (JSON.parse(fsRes.getContentText() || '{}').fields) || {};
+  var invEmail = String(fsFieldValue_(fields.email) || '').toLowerCase();
+  if (invEmail !== user.email) {
+    return { ok: false, version: SCRIPT_VERSION, action: 'visit_notify', error: 'forbidden' };
+  }
+  var status = String(fsFieldValue_(fields.status) || '');
+  if ((event !== 'cancelled' && status !== 'booked') || (event === 'cancelled' && status !== 'pending')) {
+    return { ok: false, version: SCRIPT_VERSION, action: 'visit_notify', error: 'state_mismatch' };
+  }
+  var nombre = stripHeaderCrlf_(fsFieldValue_(fields.nombre) || 'Hola').slice(0, 120);
+  var ref = stripHeaderCrlf_(fsFieldValue_(fields.ref) || '').slice(0, 40);
+  var unitLabel = stripHeaderCrlf_(fsFieldValue_(fields.unitLabel) || ref).slice(0, 160);
+  var slotLabel = stripHeaderCrlf_(fsFieldValue_(fields.slotLabel) || '').slice(0, 120);
+  var portalUrl = isSafeHttpsUrl_(data.portalUrl) ? String(data.portalUrl).trim() : '';
+
+  var isCancel = event === 'cancelled';
+  var title = isCancel ? 'Visita cancelada' : (event === 'changed' ? 'Visita cambiada' : 'Visita confirmada');
+  var intro = isCancel
+    ? 'Hemos cancelado tu visita a ' + unitLabel + '. Puedes elegir otro día cuando quieras desde tu Área de clientes.'
+    : 'Te esperamos el ' + slotLabel + ' para visitar ' + unitLabel + '. Si necesitas cambiarla, puedes hacerlo desde tu Área de clientes hasta 24 horas antes.';
+  var htmlBody = '<div style="font-family:Arial,sans-serif;max-width:580px;margin:auto;border:1px solid #dce4d8;border-radius:8px;overflow:hidden">'
+    + '<div style="background:#2b3844;color:#fff;padding:16px 20px;border-bottom:4px solid #6da625"><b>DELTACOR</b> <span style="color:#8cd136;font-weight:700">PROPERTIES</span></div>'
+    + '<div style="padding:20px"><h2 style="margin:0 0 10px;font-size:19px;color:#1e293b">' + escHtml_(title) + '</h2>'
+    + '<p style="margin:0 0 6px;font-size:14px;color:#334155">Hola ' + escHtml_(nombre) + ',</p>'
+    + '<p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#475569">' + escHtml_(intro) + '</p>'
+    + (portalUrl ? '<a href="' + escHtml_(portalUrl) + '" style="display:inline-block;background:#6da625;color:#fff;text-decoration:none;font-weight:700;font-size:14px;padding:11px 18px;border-radius:6px">' + (isCancel ? 'Elegir otro día →' : 'Ver mi visita →') + '</a>' : '')
+    + '</div><div style="padding:12px 20px;background:#f7f9f5;font-size:12px;color:#64748b">Deltacor Properties S.L. · Mensaje automático de tu Área de clientes.</div></div>';
+  var textBody = 'Hola ' + nombre + ',\\n\\n' + title + '\\n' + intro + (portalUrl ? '\\n\\n' + portalUrl : '') + '\\n\\nDeltacor Properties S.L.';
+  var sent = false;
+  try {
+    sendMail_({ to: user.email, subject: title + ' · ' + (slotLabel || unitLabel) + ' (Deltacor Properties)', body: textBody, htmlBody: htmlBody, name: 'Deltacor Properties', tag: 'visita' });
+    sent = true;
+  } catch (mailErr) {}
+  // Aviso interno al equipo
+  var owner = getNotifyEmail_();
+  if (owner) {
+    try {
+      var ownerTxt = title + ': ' + nombre + ' (' + user.email + ') · ' + unitLabel + (slotLabel && !isCancel ? ' · ' + slotLabel : '');
+      sendMail_({ to: owner, replyTo: user.email, subject: '[Visitas] ' + ownerTxt.slice(0, 180), body: ownerTxt, htmlBody: '<p style="font-family:Arial,sans-serif;font-size:14px">' + escHtml_(ownerTxt) + '</p>', name: 'Web Deltacor Properties', tag: 'visita-aviso' });
+    } catch (ownerErr) {}
+  }
+  return { ok: sent, version: SCRIPT_VERSION, action: 'visit_notify', sent: sent, event: event };
+}
+
 function getNotifyEmail_() {
   var configured = stripHeaderCrlf_(NOTIFY_EMAIL).toLowerCase();
   if (isValidEmail_(configured)) return configured;
@@ -1170,8 +1316,9 @@ function doGet() {
     return jsonOut_({
       ok: true,
       version: SCRIPT_VERSION,
-      revision: '4.9',
+      revision: '5.0',
       contactEnabled: true,
+      visitsEnabled: true,
       mailProvider: isBrevoConfigured_() ? 'brevo' : 'gmail',
       authRequired: true,
       emailEnabled: true,
@@ -1181,7 +1328,7 @@ function doGet() {
       promoSheets: promoSheets,
       archiveSheet: archSheet ? archSheet.getName() : '',
       subscribersSheet: subSheet ? subSheet.getName() : '',
-      status: 'DELTACOR Sheets sync, Emails, Suscriptores & Consultas v4.9 endurecido activo'
+      status: 'DELTACOR Sheets sync, Emails, Suscriptores, Consultas & Visitas v5.0 endurecido activo'
     });
   } catch (err) {
     return jsonOut_({ ok: false, version: SCRIPT_VERSION, error: String(err && err.message || err) });
@@ -1224,7 +1371,8 @@ function doPost(e) {
     var publicActions = {
       upsert: true,
       subscribe_alert: true,
-      contact_message: true
+      contact_message: true,
+      visit_notify: true
     };
     if (!adminOnlyActions[action] && !publicActions[action]) {
       return jsonOut_({ ok: false, version: SCRIPT_VERSION, error: 'unknown_action:' + action.slice(0, 40) });
@@ -1263,6 +1411,11 @@ function doPost(e) {
     // 00c. Alta pública protegida en la pestaña Suscriptores ("Entérate antes que nadie")
     if (action === 'subscribe_alert') {
       return jsonOut_(subscribeAlert_(ss, data, auth.ok));
+    }
+
+    // 00e. Visitas (v5.0): confirmación / cancelación enviada por el propio candidato con su sesión
+    if (action === 'visit_notify') {
+      return jsonOut_(visitNotify_(data));
     }
 
     // 00d. Consultas, chat y lista de espera de la web (v4.9, sustituye a Web3Forms)

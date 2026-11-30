@@ -32,6 +32,7 @@ export const PUBLIC_SRC_MODULES = new Set([
   'security.js',
   'solicitations.js',
   'units.js',
+  'visits.js',
   'apps-script-template.js',
 ]);
 

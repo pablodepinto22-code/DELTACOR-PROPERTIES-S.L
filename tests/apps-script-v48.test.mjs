@@ -16,7 +16,8 @@ function createAppsScriptHarness({
   tokenUsers = {},
   firestoreAdminDocs = {},
   scriptProps = {},
-  brevoResponseCode = 201
+  brevoResponseCode = 201,
+  visitInviteDocs = {}
 } = {}) {
   const sentEmails = [];
   const brevoRequests = [];
@@ -224,6 +225,17 @@ function createAppsScriptHarness({
             return { getResponseCode: () => 400, getContentText: () => JSON.stringify({ error: { message: 'INVALID_ID_TOKEN' } }) };
           }
           return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ users: [user] }) };
+        }
+        if (url.includes('/documents/visitInvites/')) {
+          // Simula firestore.rules: solo el titular (mismo correo verificado) puede leer su invitación
+          const id = decodeURIComponent(url.split('/visitInvites/')[1] || '');
+          const docData = visitInviteDocs[id];
+          const bearer = String((opts.headers || {}).Authorization || '').replace('Bearer ', '');
+          const user = tokenUsers[bearer];
+          if (!docData) return { getResponseCode: () => 404, getContentText: () => '{}' };
+          if (!user || String(user.email).toLowerCase() !== docData.email) return { getResponseCode: () => 403, getContentText: () => '{}' };
+          const fields = Object.fromEntries(Object.entries(docData).map(([k, v]) => [k, { stringValue: String(v) }]));
+          return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ fields }) };
         }
         if (url.includes('firestore.googleapis.com/v1/projects/')) {
           const email = decodeURIComponent(url.split('/admins/')[1] || '').toLowerCase();
@@ -489,7 +501,7 @@ test('v4.9 contact_message: guarda en Consultas, avisa por email con replyTo y e
     mensaje: '=HYPERLINK("http://evil")\n<script>alert(1)</script>'
   });
   assert.equal(res.ok, true);
-  assert.equal(res.version, 4.9);
+  assert.equal(res.version, APPS_SCRIPT_VERSION);
   assert.equal(res.saved, true);
   assert.equal(res.emailSent, true);
   assert.match(res.id, /^MSG-[A-Z0-9]{10}$/);
@@ -637,4 +649,63 @@ test('autorizarPermisos comprueba la clave de Brevo sin mostrarla', () => {
   assert.equal(r403.includes('clave-cuenta-sin-activar-123'), false);
   const noSender = createAppsScriptHarness({ scriptProps: { BREVO_API_KEY: BREVO_PROPS.BREVO_API_KEY } });
   assert.match(noSender.sandbox.autorizarPermisos().brevo, /FALTA BREVO_SENDER_EMAIL/);
+});
+
+test('v5.0 correos de visitas: invitación con días libres, confirmación y gracias; etiquetas Preaprobado/Alquilada', () => {
+  const h = createAppsScriptHarness({ tokenUsers: BASE_TOKENS });
+  const base = { action: 'send_status_email', idToken: VALID_TOKEN_BOOTSTRAP, to: 'ana@correo.es', candidateName: 'Ana', unitRef: 'SER-01', promoName: 'Residencial SERENCOR', portalUrl: 'https://www.deltacor.es/#area-clientes/visitas' };
+  const inv = h.callPost({ ...base, status: 'Programar visita', visitDays: ['Jueves, 10 de diciembre: 10:00, 10:30', '<script>x</script>'] });
+  assert.equal(inv.ok, true);
+  let mail = h.sentEmails.at(-1);
+  assert.match(mail.subject, /Programa tu visita/);
+  assert.match(mail.htmlBody, /Jueves, 10 de diciembre: 10:00, 10:30/);
+  assert.equal(mail.htmlBody.includes('<script>'), false, 'Los días van escapados');
+  assert.match(mail.htmlBody, /Elegir día y hora/);
+  assert.match(mail.body, /Días con horarios libres/);
+
+  h.callPost({ ...base, status: 'Visita programada', visitSlot: 'Jueves, 10 de diciembre · 10:30', visitAddress: 'Calle Mayor 1, Móstoles' });
+  mail = h.sentEmails.at(-1);
+  assert.match(mail.subject, /Visita confirmada · Jueves, 10 de diciembre · 10:30/);
+  assert.match(mail.htmlBody, /Calle Mayor 1, Móstoles/);
+
+  h.callPost({ ...base, status: 'Visita realizada' });
+  assert.match(h.sentEmails.at(-1).subject, /Gracias por tu visita/);
+
+  h.callPost({ ...base, status: 'Aprobado' });
+  assert.match(h.sentEmails.at(-1).htmlBody, />Preaprobado</);
+  h.callPost({ ...base, status: 'Vendido' });
+  assert.match(h.sentEmails.at(-1).htmlBody, />Alquilada</);
+  assert.equal(h.callGet().visitsEnabled, true);
+});
+
+test('v5.0 visit_notify: confirma la reserva al candidato y avisa al equipo, solo con su propia invitación', () => {
+  const ANA_TOKEN = 'T'.repeat(64);
+  const tokenUsers = { ...BASE_TOKENS, [ANA_TOKEN]: { localId: 'u-ana', email: 'ana@correo.es', emailVerified: true } };
+  const docs = {
+    'SOL-1_SER-01': { email: 'ana@correo.es', status: 'booked', nombre: 'Ana', ref: 'SER-01', unitLabel: 'SER-01 · Residencial SERENCOR', slotLabel: 'Jueves, 10 de diciembre · 10:30' },
+    'SOL-2_SER-02': { email: 'luis@correo.es', status: 'booked', nombre: 'Luis', ref: 'SER-02', unitLabel: 'SER-02', slotLabel: 'x' },
+    'SOL-3_SER-03': { email: 'ana@correo.es', status: 'pending', nombre: 'Ana', ref: 'SER-03', unitLabel: 'SER-03', slotLabel: '' }
+  };
+  const h = createAppsScriptHarness({ tokenUsers, visitInviteDocs: docs });
+  const ok = h.callPost({ action: 'visit_notify', idToken: ANA_TOKEN, inviteId: 'SOL-1_SER-01', event: 'booked', portalUrl: 'https://www.deltacor.es/#area-clientes/visitas' });
+  assert.equal(ok.ok, true);
+  assert.equal(h.sentEmails.length, 2, 'Confirmación al candidato + aviso al equipo');
+  assert.equal(h.sentEmails[0].to, 'ana@correo.es');
+  assert.match(h.sentEmails[0].subject, /Visita confirmada · Jueves, 10 de diciembre · 10:30/);
+  assert.equal(h.sentEmails[1].to, 'deltacor.properties@gmail.com');
+  assert.equal(h.sentEmails[1].replyTo, 'ana@correo.es');
+
+  // Cancelación coherente con el estado (pendiente tras cancelar)
+  assert.equal(h.callPost({ action: 'visit_notify', idToken: ANA_TOKEN, inviteId: 'SOL-3_SER-03', event: 'cancelled' }).ok, true);
+  // Intentos de abuso (cada uno con un entorno nuevo: hay un límite de 3 avisos por persona cada 10 min)
+  const fresh = () => createAppsScriptHarness({ tokenUsers, visitInviteDocs: docs });
+  assert.equal(fresh().callPost({ action: 'visit_notify', idToken: ANA_TOKEN, inviteId: 'SOL-2_SER-02', event: 'booked' }).error, 'invite_not_found', 'Invitación de otra persona: Firestore la deniega');
+  assert.equal(fresh().callPost({ action: 'visit_notify', idToken: ANA_TOKEN, inviteId: 'SOL-3_SER-03', event: 'booked' }).error, 'state_mismatch');
+  assert.equal(fresh().callPost({ action: 'visit_notify', idToken: 'falso-' + 'x'.repeat(60), inviteId: 'SOL-1_SER-01', event: 'booked' }).error, 'auth_required');
+  assert.equal(fresh().callPost({ action: 'visit_notify', idToken: ANA_TOKEN, inviteId: '../../admins', event: 'booked' }).error, 'invalid_invite');
+  assert.equal(fresh().callPost({ action: 'visit_notify', idToken: ANA_TOKEN, inviteId: 'SOL-1_SER-01', event: 'hack' }).error, 'invalid_event');
+  // Límite anti-abuso: a partir del 4.º aviso en 10 minutos se bloquea
+  const rl = fresh();
+  for (let i = 0; i < 3; i++) rl.callPost({ action: 'visit_notify', idToken: ANA_TOKEN, inviteId: 'SOL-1_SER-01', event: 'booked' });
+  assert.equal(rl.callPost({ action: 'visit_notify', idToken: ANA_TOKEN, inviteId: 'SOL-1_SER-01', event: 'booked' }).error, 'rate_limited');
 });

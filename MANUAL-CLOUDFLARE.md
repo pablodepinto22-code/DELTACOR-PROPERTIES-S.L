@@ -120,11 +120,11 @@ Después, envía y recibe un correo de prueba desde `info@tudominio.es`.
 
 ---
 
-## Paso 8 · Apps Script v4.9: formularios sin Web3Forms
+## Paso 8 · Apps Script v4.9 o posterior (actual: v5.0): formularios sin Web3Forms
 
 Puedes hacerlo **en cualquier momento**, antes o después de migrar:
 
-1. **Panel admin → Configuración → Copiar Apps Script v4.9**.
+1. **Panel admin → Configuración → Copiar Apps Script v5.0** (incluye todo lo de la v4.9 y los correos de visitas).
 2. En la hoja de Google: **Extensiones → Apps Script** → sustituye todo el código → Guardar.
 3. *(Opcional)* Arriba del script, en `var NOTIFY_EMAIL = '';`, escribe el correo que debe recibir las consultas (por ejemplo `info@tudominio.es`). Vacío = la cuenta propietaria del script.
 4. Selecciona **autorizarPermisos** → ▶ Ejecutar (solo si Google lo pide).

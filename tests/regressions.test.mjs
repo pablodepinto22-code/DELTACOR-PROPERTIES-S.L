@@ -137,3 +137,17 @@ test('interfaz: botón «Contacto» único, precios con miles, lista prioritaria
   // Candidaturas: % de la renta sobre ingresos
   assert.match(html, /fmtPct\(solvencyPct\(prop\.r, safeIngresos\)\)} de sus ingresos/);
 });
+
+test('stripUndefinedDeep conserva los Timestamp de Firestore (si no, las reglas de visitas rechazan la reserva)', () => {
+  const src = html.match(/function stripUndefinedDeep\(val\) \{[\s\S]*?\n\}/)[0];
+  const stripUndefinedDeep = new Function(`${src}; return stripUndefinedDeep;`)();
+  class FakeTimestamp { constructor(s) { this.seconds = s; this.nanoseconds = 0; } toMillis() { return this.seconds * 1000; } }
+  const ts = new FakeTimestamp(1796292000);
+  const out = stripUndefinedDeep({ a: undefined, startsAt: ts, nested: { b: undefined, when: ts }, list: [ts, undefined] });
+  assert.equal(out.startsAt, ts, 'El Timestamp debe pasar intacto, no como mapa {seconds, nanoseconds}');
+  assert.equal(out.nested.when, ts);
+  assert.equal(out.list[0], ts);
+  assert.equal(out.list.length, 1);
+  assert.equal('a' in out, false);
+  assert.equal('b' in out.nested, false);
+});
