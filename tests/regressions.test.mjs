@@ -158,3 +158,19 @@ test('visitas: una sola carga a la vez, en paralelo y sin reintentos en bucle si
   assert.match(html, /if \(VISITS_LOAD_ERROR\) \{\s*body\.innerHTML = visitsLoadErrorHtml\(true\);/, 'Si falla, explica el motivo en vez de reintentar sin fin');
   assert.match(html, /falta <b>publicar las reglas nuevas<\/b>/);
 });
+
+test('visitas (admin): se redibuja con datos actuales y las operaciones delicadas usan transacción', () => {
+  const tab = html.slice(html.indexOf("if (adminTab === 'visitas') {"), html.indexOf("if (adminTab === 'suscriptores') {"));
+  // Bug: «promoSlots» se calculaba una vez y al borrar seguía viéndose el hueco hasta recargar
+  assert.match(tab, /const drawVisits = \(\) => \{[\s\S]{0,200}const promoSlots = VISIT_SLOTS\.filter/, 'promoSlots se recalcula en cada dibujo');
+  assert.doesNotMatch(tab.slice(0, tab.indexOf('const drawVisits')), /const promoSlots/, 'Sin copia congelada fuera de drawVisits');
+  assert.match(tab, /data-vis-refresh/, 'Botón Actualizar');
+  assert.match(tab, /data-vis-del-day/, 'Borrar los huecos libres del día');
+  assert.match(tab, /visitGenPrefs = \{ start: \$\('visGenStart'\)\.value/, 'El generador recuerda el último horario');
+  assert.match(tab, /where\('promoId', '==', visitAdminPromo\)/, 'Antes de crear, se consultan los huecos reales del servidor');
+  for (const fn of ['async function bookVisitSlot', 'async function cancelVisitBooking', 'async function closeVisitInvite']) {
+    const body = html.slice(html.indexOf(fn), html.indexOf(fn) + 1500);
+    assert.match(body, /runTransaction\(fbDb/, `${fn} usa transacción`);
+  }
+  assert.match(tab, /if \(sn\.data\(\)\.booked\) \{ busy\.push/, 'Nunca borra un hueco que se acaba de reservar');
+});
