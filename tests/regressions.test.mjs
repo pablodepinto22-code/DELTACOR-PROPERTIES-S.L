@@ -196,3 +196,14 @@ test('historial del cliente independiente del Excel y del Archivo (copia mínima
   assert.match(html, /\.filter\(s => s && !s\.deleted && !s\.clientHistoryOnly\)/, 'El panel admin no carga esas copias');
   assert.match(html, /return SOLS\.filter\(s => Boolean\(s\.archived\) && !s\.deleted && !s\.clientHistoryOnly\);/);
 });
+
+test('SEO: títulos orientados a búsquedas, enlace estático al listado y datos de empresa', () => {
+  assert.match(html, /<title>Pisos de obra nueva en alquiler en Móstoles \(Madrid\) · Deltacor Properties<\/title>/);
+  assert.match(html, /<a href="\.\/promociones\/">Promociones de obra nueva en Móstoles<\/a>/, 'Enlace sin JavaScript para que Google descubra las páginas');
+  const ld = JSON.parse(html.match(/<script type="application\/ld\+json">\s*([\s\S]*?)\s*<\/script>/)[1]);
+  assert.equal(ld['@type'], 'RealEstateAgent');
+  assert.ok(ld.sameAs.some(u => u.includes('instagram.com')));
+  const wf = fs.readFileSync(path.join(ROOT, '.github/workflows/deploy-pages.yml'), 'utf8');
+  assert.match(wf, /SEO_PAGES: '1'/, 'La publicación genera las páginas SEO');
+  assert.match(wf, /schedule:\s*\n\s*- cron:/, 'Y se republica a diario');
+});
