@@ -20,6 +20,7 @@ const DEFAULT_DIST = path.join(ROOT, 'dist');
 // (dist/.htaccess, dist/sitemap.xml and dist/robots.txt are GENERATED below, not copied.)
 export const PUBLIC_FILES = [
   'index.html',
+  '404.html',
   'manifest.webmanifest',
   'robots.txt',
   '_headers',
@@ -64,6 +65,7 @@ RewriteRule ^ https://${canonicalHost}%{REQUEST_URI} [L,R=301]
 
 Options -Indexes
 DirectoryIndex index.html
+ErrorDocument 404 /404.html
 
 <IfModule mod_rewrite.c>
 RewriteEngine On
@@ -156,6 +158,9 @@ export function buildStatic({ siteUrl = '', outDir = DEFAULT_DIST } = {}) {
   let indexHtml = fs.readFileSync(indexPath, 'utf8');
   if (site && site !== LEGACY_PUBLIC_ORIGIN) {
     indexHtml = indexHtml.split(LEGACY_PUBLIC_ORIGIN).join(site);
+    // 404.html usa URLs absolutas (se sirve en cualquier ruta): también apunta al dominio definitivo
+    const notFoundPath = path.join(DIST, '404.html');
+    fs.writeFileSync(notFoundPath, fs.readFileSync(notFoundPath, 'utf8').split(LEGACY_PUBLIC_ORIGIN).join(site), 'utf8');
   }
 
   // 2) Hashes SHA-256 exactos de los <script> inline (elimina 'unsafe-inline' de script-src)

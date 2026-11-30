@@ -191,7 +191,10 @@ function createAppsScriptHarness({
       getUuid: () => crypto.randomUUID(),
       formatDate: () => '27/11/2026 12:00'
     },
-    Session: { getScriptTimeZone: () => 'Europe/Madrid' },
+    Session: {
+      getScriptTimeZone: () => 'Europe/Madrid',
+      getEffectiveUser: () => ({ getEmail: () => 'deltacor.properties@gmail.com' })
+    },
     Logger: { log: () => {} },
     MailApp: {
       getRemainingDailyQuota: () => Math.max(0, dailyMailQuota - sentEmails.length),
@@ -457,4 +460,78 @@ test('concurrency lock contention returns busy cleanly', () => {
   const res = h.callPost({ action: 'upsert', id: 'SOL-LOCK01', row: ['SOL-LOCK01'] });
   assert.equal(res.ok, false);
   assert.equal(res.error, 'busy');
+});
+
+test('v4.9 contact_message: guarda en Consultas, avisa por email con replyTo y escapa HTML/fórmulas', () => {
+  const h = createAppsScriptHarness({ initialSheets: ['Residencial Cadmia', 'Archivo'] });
+  const res = h.callPost({
+    action: 'contact_message',
+    tipo: 'consulta',
+    nombre: 'Ana <b>López</b>',
+    email: 'Ana@Correo.es',
+    telefono: '+34 600 000 000',
+    referencia: 'REF-05',
+    mensaje: '=HYPERLINK("http://evil")\n<script>alert(1)</script>'
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.version, 4.9);
+  assert.equal(res.saved, true);
+  assert.equal(res.emailSent, true);
+  assert.match(res.id, /^MSG-[A-Z0-9]{10}$/);
+
+  const sh = h.ss.getSheetByName('Consultas');
+  assert.ok(sh, 'Crea la pestaña Consultas');
+  const row = sh.getRange(2, 1, 1, 10).getValues()[0];
+  assert.equal(row[2], 'Consulta rápida');
+  assert.equal(row[4], 'ana@correo.es');
+  assert.equal(String(row[7]).startsWith("'="), true, 'Neutraliza fórmulas en Sheets');
+  assert.equal(row[9], 'Pendiente');
+
+  assert.equal(h.sentEmails.length, 1);
+  const mail = h.sentEmails[0];
+  assert.equal(mail.to, 'deltacor.properties@gmail.com');
+  assert.equal(mail.replyTo, 'ana@correo.es');
+  assert.equal(mail.htmlBody.includes('<script>'), false, 'El HTML del aviso va escapado');
+  assert.equal(mail.htmlBody.includes('&lt;script&gt;'), true);
+  assert.equal(/[\r\n]/.test(mail.subject), false);
+
+  // Consultas no es una hoja de promoción: nunca recibe candidaturas ni aparece en promoSheets
+  assert.deepEqual(h.callGet().promoSheets, ['Residencial Cadmia']);
+  assert.equal(h.callGet().contactEnabled, true);
+});
+
+test('v4.9 contact_message: valida datos, limita abusos y reserva cuota de correo para candidatos', () => {
+  const h = createAppsScriptHarness();
+  const base = { action: 'contact_message', nombre: 'Luis', email: 'luis@correo.es', mensaje: 'Hola, me interesa' };
+  assert.equal(h.callPost({ ...base, email: 'no-es-email' }).error, 'invalid_email');
+  assert.equal(h.callPost({ ...base, nombre: 'L' }).error, 'invalid_name');
+  assert.equal(h.callPost({ ...base, mensaje: ' ' }).error, 'invalid_message');
+  assert.equal(h.callPost({ ...base, tipo: 'loquesea' }).ok, true, 'Tipo desconocido se trata como consulta');
+  assert.equal(h.callPost(base).ok, true);
+  assert.equal(h.callPost(base).ok, true);
+  const limited = h.callPost(base);
+  assert.equal(limited.ok, false);
+  assert.equal(limited.error, 'rate_limited', 'Máximo 3 mensajes por correo cada 10 minutos');
+
+  // Candidatura: solo aviso por email (ya se guarda en su pestaña de promoción)
+  const h2 = createAppsScriptHarness();
+  const cand = h2.callPost({ ...base, tipo: 'candidatura', referencia: 'SOL-ABC123' });
+  assert.equal(cand.ok, true);
+  assert.equal(cand.saved, false);
+  assert.equal(cand.emailSent, true);
+  assert.equal(h2.ss.getSheetByName('Consultas'), null);
+
+  // Con poca cuota de correo: la consulta se guarda pero no se envía aviso (reserva para candidatos)
+  const h3 = createAppsScriptHarness({ dailyMailQuota: 15 });
+  const lowQuota = h3.callPost({ ...base, tipo: 'chat' });
+  assert.equal(lowQuota.ok, true);
+  assert.equal(lowQuota.saved, true);
+  assert.equal(lowQuota.emailSent, false);
+  assert.equal(h3.sentEmails.length, 0);
+  // Y si además es una candidatura (no se guarda en Consultas), se informa de que no se entregó
+  assert.equal(h3.callPost({ ...base, email: 'otra@correo.es', tipo: 'candidatura' }).error, 'not_delivered');
+
+  // Caché caída: falla cerrado (no se puede evadir la cuota)
+  const h4 = createAppsScriptHarness({ cacheBroken: true });
+  assert.equal(h4.callPost(base).error, 'rate_limited');
 });

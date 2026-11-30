@@ -47,6 +47,15 @@ Configuración única: **Settings → Pages → Build and deployment → Source:
 
 ---
 
+## 2b. Opción recomendada — Cloudflare Pages + R2 (dominio y correo en OVH)
+
+Configuración elegida para el dominio definitivo. Paso a paso completo en [MANUAL-CLOUDFLARE.md](./MANUAL-CLOUDFLARE.md). Resumen:
+
+- **Build command:** `npm run build:cloudflare` (lint + tests + `dist/`; si falla, no se publica) · **Output:** `dist` · Node.js 22 (`.node-version`).
+- **Variables de producción:** `SITE_URL` (dominio definitivo) y, opcionalmente, `PHOTOS_PUBLIC_BASE` (dominio propio del bucket R2).
+- **Binding de R2:** `PHOTOS` → bucket de fotos. Activa `functions/api/upload.js` (subida de fotos por administradores verificados) y `functions/fotos/[[path]].js` (servir fotos).
+- Cloudflare Pages aplica `dist/_headers` (CSP estricta con hashes) y `dist/404.html`.
+
 ## 3. Opción B — Despliegue con servidor Node.js (`server.js`)
 
 Recomendado si utilizas VPS, Cloud Web o servidor Node.js gestionado (en OVH u otro proveedor) para disponer de compresión Brotli/Gzip en memoria, ETag, redirección HTTPS, rate limiting y CSP SHA-256 calculada dinámicamente:

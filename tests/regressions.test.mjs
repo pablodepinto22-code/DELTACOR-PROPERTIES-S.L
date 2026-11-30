@@ -31,3 +31,21 @@ test('promoName de la candidatura respeta el límite de 200 caracteres de firest
   assert.match(rules, /promoName\.size\(\) <= 200/);
   assert.match(html, /payload\.promoName = String\(getSolPromoLabel\(payload\) \|\| ''\)\.slice\(0, 200\);/);
 });
+
+test('formularios de contacto: Apps Script v4.9 primero y Web3Forms solo como respaldo', () => {
+  const calls = (html.match(/\bsendContactMessage\(\{/g) || []).length;
+  assert.equal(calls, 4, 'Consulta rápida, chat, lista de espera y aviso de candidatura usan sendContactMessage');
+  // sendWeb3Forms solo se llama desde el respaldo de sendContactMessage y del alta de suscriptores
+  const direct = (html.match(/\bsendWeb3Forms\(/g) || []).length - 1; // menos la definición
+  assert.equal(direct, 2);
+  assert.match(html, /action: 'contact_message'/);
+  // El aviso de candidatura por Apps Script no incluye el número de documento
+  assert.match(html, /Documento: \$\{payload\.tipoDoc\} \(número completo en la hoja de candidaturas\)/);
+});
+
+test('fotos del panel: todas pasan por prepareImageForUpload (R2 si existe, si no el sistema actual)', () => {
+  assert.equal((html.match(/await prepareImageForUpload\(f,/g) || []).length, 5);
+  assert.equal((html.match(/\bcompressImageFile\(/g) || []).length, 2, 'Solo la definición y el respaldo dentro de prepareImageForUpload');
+  assert.match(html, /const PHOTO_UPLOAD_ENDPOINT = '\.\/api\/upload';/);
+  assert.match(html, /data\.service === 'deltacor-photo-upload'/);
+});

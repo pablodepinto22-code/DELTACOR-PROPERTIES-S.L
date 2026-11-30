@@ -1,17 +1,24 @@
 /* ==========================================================================
-   DELTACOR PROPERTIES S.L. · Plantilla Google Apps Script v4.8 (Endurecida)
+   DELTACOR PROPERTIES S.L. · Plantilla Google Apps Script v4.9 (Endurecida + Consultas sin Web3Forms)
    Cargada bajo demanda únicamente en el panel de administración (lazy import)
    para reducir ~65 KB de carga inicial a los visitantes públicos.
    ========================================================================== */
 
-export const APPS_SCRIPT_VERSION = 4.8;
+export const APPS_SCRIPT_VERSION = 4.9;
 
-export const APPS_SCRIPT_TEMPLATE = `// DELTACOR PROPERTIES · Google Sheets Sync, Emails & Suscriptores v4.8 (Endurecido)
+export const APPS_SCRIPT_TEMPLATE = `// DELTACOR PROPERTIES · Google Sheets Sync, Emails, Suscriptores & Consultas v4.9 (Endurecido)
 // IMPORTANTE (solo 1 vez tras pegar): elige «autorizarPermisos» arriba y pulsa ▶ Ejecutar para conceder permisos de Sheets + Firebase + Correo.
 // Después pulsa Implementar → Administrar implementaciones → Editar (lápiz) → Nueva versión → Implementar.
-var SCRIPT_VERSION = 4.8;
+var SCRIPT_VERSION = 4.9;
 var DEFAULT_ARCHIVE_SHEET = 'Archivo';
 var SUBSCRIBERS_SHEET_NAME = 'Suscriptores';
+var CONTACT_SHEET_NAME = 'Consultas';
+// Opcional: correo que recibe los avisos de consultas de la web. Vacío = la cuenta propietaria del script.
+var NOTIFY_EMAIL = '';
+// Correos diarios reservados para los avisos de estado a candidatos: por debajo de esta cuota, las
+// consultas públicas se guardan en la pestaña Consultas pero no envían aviso (evita agotar la cuota).
+var CONTACT_MAIL_RESERVE = 20;
+var CONTACT_TYPES = { consulta: 'Consulta rápida', chat: 'Chat de la web', lista_espera: 'Lista de espera', candidatura: 'Nueva candidatura' };
 var DEFAULT_HEADERS = ['ID','Fecha','Nombre','Documento','Email','Estado','Teléfono','Adultos','Niños','Mascotas','Ingresos (€/mes)','Renta máx. 3x (€)','Aval','Viviendas y estados','Otras opciones','Habitaciones','Comentarios'];
 var DEFAULT_ARCHIVE_HEADERS = DEFAULT_HEADERS.concat(['Promoción', 'Motivo archivo', 'Fecha archivo', 'Archivado por']);
 var MAX_PAYLOAD_BYTES = 524288; // 512 KB máximo por petición
@@ -67,7 +74,8 @@ function isProtectedSheetName_(name, archiveName) {
   var low = String(name || '').trim().toLowerCase();
   var archLow = String(archiveName || DEFAULT_ARCHIVE_SHEET).trim().toLowerCase();
   var subLow = String(SUBSCRIBERS_SHEET_NAME || 'Suscriptores').trim().toLowerCase();
-  return !low || low === archLow || low === subLow;
+  var contactLow = String(CONTACT_SHEET_NAME || 'Consultas').trim().toLowerCase();
+  return !low || low === archLow || low === subLow || low === contactLow;
 }
 
 function hasAdminCustomClaim_(userObj) {
@@ -222,13 +230,11 @@ function findSheetByNameInsensitive_(ss, name) {
 }
 
 function getPromoSheets_(ss, archiveName) {
-  var archLower = String(archiveName || DEFAULT_ARCHIVE_SHEET).trim().toLowerCase();
-  var subLower = String(SUBSCRIBERS_SHEET_NAME || 'Suscriptores').trim().toLowerCase();
+  // Una única fuente de verdad: Archivo, Suscriptores y Consultas nunca son hojas de promoción
   var out = [];
   var sheets = ss.getSheets();
   for (var i = 0; i < sheets.length; i++) {
-    var nm = String(sheets[i].getName() || '').trim().toLowerCase();
-    if (nm !== archLower && nm !== subLower) {
+    if (!isProtectedSheetName_(sheets[i].getName(), archiveName || DEFAULT_ARCHIVE_SHEET)) {
       out.push(sheets[i]);
     }
   }
@@ -945,6 +951,106 @@ function sendAlertEmail_(data, adminEmail) {
   }
 }
 
+function getNotifyEmail_() {
+  var configured = stripHeaderCrlf_(NOTIFY_EMAIL).toLowerCase();
+  if (isValidEmail_(configured)) return configured;
+  try {
+    var owner = String(Session.getEffectiveUser().getEmail() || '').trim().toLowerCase();
+    if (isValidEmail_(owner)) return owner;
+  } catch (e) {}
+  return '';
+}
+
+// v4.9: consultas rápidas, chat, lista de espera y avisos de candidatura sin Web3Forms.
+// Pública, con cuota anti-abuso por correo + global; guarda en la pestaña Consultas y avisa por email.
+function contactMessage_(ss, data) {
+  var tipo = String(data.tipo || 'consulta').trim().toLowerCase();
+  if (!CONTACT_TYPES.hasOwnProperty(tipo)) tipo = 'consulta';
+  var email = stripHeaderCrlf_(data.email).toLowerCase();
+  if (!isValidEmail_(email)) {
+    return { ok: false, version: SCRIPT_VERSION, action: 'contact_message', error: 'invalid_email' };
+  }
+  var nombre = stripHeaderCrlf_(data.nombre).slice(0, 140);
+  if (nombre.length < 2) {
+    return { ok: false, version: SCRIPT_VERSION, action: 'contact_message', error: 'invalid_name' };
+  }
+  var mensaje = String(data.mensaje || '').split(String.fromCharCode(0)).join('').trim().slice(0, 3000);
+  if (mensaje.length < 2) {
+    return { ok: false, version: SCRIPT_VERSION, action: 'contact_message', error: 'invalid_message' };
+  }
+  var telefono = stripHeaderCrlf_(data.telefono).slice(0, 24);
+  var referencia = stripHeaderCrlf_(data.referencia).slice(0, 160);
+  var origen = stripHeaderCrlf_(data.origen || CONTACT_TYPES[tipo]).slice(0, 80);
+
+  var rl = checkPublicRateLimit_('contact_message', email);
+  if (!rl.allowed) {
+    return { ok: false, version: SCRIPT_VERSION, action: 'contact_message', error: 'rate_limited', reason: rl.reason };
+  }
+
+  var fecha = Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Europe/Madrid', 'dd/MM/yyyy HH:mm');
+  var id = 'MSG-' + Utilities.getUuid().replace(/-/g, '').slice(0, 10).toUpperCase();
+  var saved = false;
+  var sheetName = '';
+  // Las candidaturas ya se guardan en su pestaña de promoción: aquí solo se envía el aviso
+  if (tipo !== 'candidatura') {
+    var contactHeaders = ['ID', 'Fecha', 'Tipo', 'Nombre', 'Email', 'Teléfono', 'Referencia', 'Mensaje', 'Origen', 'Estado'];
+    var sh = findSheetByNameInsensitive_(ss, CONTACT_SHEET_NAME);
+    if (!sh) {
+      sh = ss.insertSheet(CONTACT_SHEET_NAME);
+      ensureHeaders_(sh, contactHeaders);
+      sh.getRange(1, 1, 1, contactHeaders.length).setBackground('#3c4d5b').setFontColor('#ffffff').setFontWeight('bold');
+    } else {
+      ensureHeaders_(sh, contactHeaders);
+    }
+    var rowVals = [
+      sanitizeCellValue_(id),
+      sanitizeCellValue_(fecha),
+      sanitizeCellValue_(CONTACT_TYPES[tipo]),
+      sanitizeCellValue_(nombre),
+      sanitizeCellValue_(email),
+      sanitizeCellValue_(telefono),
+      sanitizeCellValue_(referencia),
+      sanitizeCellValue_(mensaje),
+      sanitizeCellValue_(origen),
+      'Pendiente'
+    ];
+    sh.getRange(sh.getLastRow() + 1, 1, 1, contactHeaders.length).setValues([rowVals]);
+    ensureHeaderFilter_(sh, contactHeaders.length);
+    SpreadsheetApp.flush();
+    saved = true;
+    sheetName = sh.getName();
+  }
+
+  var emailSent = false;
+  var to = getNotifyEmail_();
+  var quota = getRemainingMailQuota_();
+  if (to && quota > CONTACT_MAIL_RESERVE) {
+    var label = CONTACT_TYPES[tipo];
+    var subject = ('[' + label + '] ' + nombre + (referencia ? ' · ' + referencia : '')).slice(0, 200);
+    var rows = [['Nombre', nombre], ['Email', email], ['Teléfono', telefono || 'No indicado'], ['Referencia', referencia || '—'], ['Origen', origen], ['Fecha', fecha]];
+    var htmlRows = rows.map(function(r) {
+      return '<tr><td style="padding:6px 10px;color:#586875;white-space:nowrap">' + escHtml_(r[0]) + '</td><td style="padding:6px 10px;color:#2b3844"><b>' + escHtml_(r[1]) + '</b></td></tr>';
+    }).join('');
+    var htmlBody = '<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;border:1px solid #dce4d8;border-radius:8px;overflow:hidden">' +
+      '<div style="background:#3c4d5b;color:#fff;padding:14px 18px;font-size:15px"><b>' + escHtml_(label) + '</b> · Web Deltacor Properties</div>' +
+      '<table style="width:100%;border-collapse:collapse;font-size:14px;margin:8px 0">' + htmlRows + '</table>' +
+      '<div style="padding:12px 18px;border-top:1px solid #dce4d8;font-size:14px;color:#2b3844;white-space:pre-wrap">' + escHtml_(mensaje) + '</div>' +
+      '<div style="padding:10px 18px;background:#f7f9f5;font-size:12px;color:#586875">Responde a este correo para contestar directamente a ' + escHtml_(nombre) + '.' + (saved ? ' Guardado en la pestaña «' + escHtml_(sheetName) + '».' : '') + '</div></div>';
+    var textBody = label + ' · Web Deltacor Properties\\n\\n' + rows.map(function(r) { return r[0] + ': ' + r[1]; }).join('\\n') + '\\n\\n' + mensaje;
+    try {
+      MailApp.sendEmail({ to: to, replyTo: email, name: 'Web Deltacor Properties', subject: subject, htmlBody: htmlBody, body: textBody });
+      emailSent = true;
+    } catch (mailErr) {
+      emailSent = false;
+    }
+  }
+
+  if (!saved && !emailSent) {
+    return { ok: false, version: SCRIPT_VERSION, action: 'contact_message', error: 'not_delivered' };
+  }
+  return { ok: true, version: SCRIPT_VERSION, action: 'contact_message', id: id, saved: saved, sheet: sheetName, emailSent: emailSent };
+}
+
 function doGet() {
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -955,7 +1061,8 @@ function doGet() {
     return jsonOut_({
       ok: true,
       version: SCRIPT_VERSION,
-      revision: '4.8',
+      revision: '4.9',
+      contactEnabled: true,
       authRequired: true,
       emailEnabled: true,
       subscribersEnabled: true,
@@ -964,7 +1071,7 @@ function doGet() {
       promoSheets: promoSheets,
       archiveSheet: archSheet ? archSheet.getName() : '',
       subscribersSheet: subSheet ? subSheet.getName() : '',
-      status: 'DELTACOR Sheets sync, Emails & Suscriptores v4.8 endurecido activo'
+      status: 'DELTACOR Sheets sync, Emails, Suscriptores & Consultas v4.9 endurecido activo'
     });
   } catch (err) {
     return jsonOut_({ ok: false, version: SCRIPT_VERSION, error: String(err && err.message || err) });
@@ -1006,7 +1113,8 @@ function doPost(e) {
     };
     var publicActions = {
       upsert: true,
-      subscribe_alert: true
+      subscribe_alert: true,
+      contact_message: true
     };
     if (!adminOnlyActions[action] && !publicActions[action]) {
       return jsonOut_({ ok: false, version: SCRIPT_VERSION, error: 'unknown_action:' + action.slice(0, 40) });
@@ -1017,7 +1125,7 @@ function doPost(e) {
       return jsonOut_({ ok: false, version: SCRIPT_VERSION, action: action, error: auth.error || 'admin_auth_required', reason: auth.reason || '' });
     }
 
-    // Seguridad v4.8: nunca confiar en headers/archiveSheet suministrados por clientes no autenticados
+    // Seguridad v4.8+: nunca confiar en headers/archiveSheet suministrados por clientes no autenticados
     var archiveName = (auth.ok && typeof data.archiveSheet === 'string' && data.archiveSheet.trim())
       ? sanitizeSheetName_(data.archiveSheet)
       : DEFAULT_ARCHIVE_SHEET;
@@ -1045,6 +1153,11 @@ function doPost(e) {
     // 00c. Alta pública protegida en la pestaña Suscriptores ("Entérate antes que nadie")
     if (action === 'subscribe_alert') {
       return jsonOut_(subscribeAlert_(ss, data, auth.ok));
+    }
+
+    // 00d. Consultas, chat y lista de espera de la web (v4.9, sustituye a Web3Forms)
+    if (action === 'contact_message') {
+      return jsonOut_(contactMessage_(ss, data));
     }
 
     // 0. Crear o renombrar hoja de promoción inmediatamente desde la web

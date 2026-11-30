@@ -1,0 +1,248 @@
+/* ==========================================================================
+   DELTACOR PROPERTIES S.L. · Subida de fotos a Cloudflare R2 (src/cloudflare/photo-upload.js)
+   Lógica pura usada por las Pages Functions (functions/api/upload.js y functions/fotos/[[path]].js)
+   y por los tests. NO se publica en dist/ (no está en PUBLIC_FILES).
+
+   Seguridad:
+   - Solo administradores verificados: mismo criterio que firestore.rules y Apps Script v4.8
+     (correo verificado + Custom Claim admin, correo inicial por hash SHA-256 o /admins/{email}
+     con role 'admin'), comprobado contra Google con el ID Token de Firebase de la sesión.
+   - Solo JPEG/PNG/WebP auténticos (magic bytes), tamaño máximo, nombre aleatorio (nunca el del
+     usuario) y servidos con Content-Type fijo + nosniff + CSP que impide ejecutar nada.
+   - Petición del mismo origen (cabecera Origin) para impedir subidas desde otras webs.
+   ========================================================================== */
+import { FIREBASE_CONFIG, BOOTSTRAP_ADMIN_HASHES } from '../config.js';
+import { verifyImageMagicBytes } from '../security.js';
+
+export const PHOTO_UPLOAD_SERVICE = 'deltacor-photo-upload';
+export const PHOTO_UPLOAD_VERSION = 1;
+export const PHOTO_MAX_BYTES = 8 * 1024 * 1024; // el panel envía la foto ya optimizada (≤ 2560 px)
+export const PHOTO_KEY_PREFIX = 'fotos/';
+const EXT_BY_MIME = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+const ALLOWED_KINDS = new Set(['vivienda', 'plano', 'promocion', 'galeria', 'blog', 'otro']);
+const ADMIN_CACHE_TTL_MS = 120_000;
+const adminCache = new Map();
+
+const BASE_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Cross-Origin-Resource-Policy': 'same-origin'
+};
+
+export function jsonResponse(body, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      ...BASE_HEADERS,
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      ...extraHeaders
+    }
+  });
+}
+
+async function sha256Hex(str) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(str || '')));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function hasAdminCustomClaim(user) {
+  if (!user || !user.customAttributes) return false;
+  try {
+    const claims = typeof user.customAttributes === 'string' ? JSON.parse(user.customAttributes) : user.customAttributes;
+    return Boolean(claims && (claims.admin === true || String(claims.role || '').trim().toLowerCase() === 'admin'));
+  } catch {
+    return false;
+  }
+}
+
+/** Mismo origen: la cabecera Origin (que el navegador no permite falsificar) debe ser la de la web. */
+export function isSameOriginRequest(request) {
+  const origin = request.headers.get('Origin');
+  if (!origin) return false;
+  try {
+    return new URL(origin).origin === new URL(request.url).origin;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Comprueba con Google que el ID Token pertenece a un administrador verificado.
+ * @returns {Promise<{ok: boolean, email?: string, uid?: string, reason?: string}>}
+ */
+export async function verifyFirebaseAdmin(idToken, {
+  apiKey = FIREBASE_CONFIG.apiKey,
+  projectId = FIREBASE_CONFIG.projectId,
+  bootstrapHashes = BOOTSTRAP_ADMIN_HASHES,
+  referer = '',
+  fetchImpl = fetch,
+  now = Date.now()
+} = {}) {
+  const token = String(idToken || '').trim();
+  if (token.length < 40 || token.length > 8192) return { ok: false, reason: 'missing_token' };
+
+  const cacheKey = await sha256Hex(token);
+  const hit = adminCache.get(cacheKey);
+  if (hit && hit.expires > now) return { ok: true, email: hit.email, uid: hit.uid };
+  if (hit) adminCache.delete(cacheKey);
+
+  // Referer: necesario si la API Key de Firebase está restringida por dominio en Google Cloud
+  const refererHeaders = referer ? { Referer: referer } : {};
+  let user;
+  try {
+    const res = await fetchImpl(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...refererHeaders },
+      body: JSON.stringify({ idToken: token })
+    });
+    if (res.status !== 200) return { ok: false, reason: `lookup_${res.status}` };
+    const body = await res.json();
+    user = body && Array.isArray(body.users) ? body.users[0] : null;
+  } catch {
+    return { ok: false, reason: 'lookup_failed' };
+  }
+  if (!user || user.disabled || !user.email) return { ok: false, reason: 'invalid_user' };
+  if (user.emailVerified !== true) return { ok: false, reason: 'email_not_verified' };
+
+  const email = String(user.email).trim().toLowerCase();
+  const uid = String(user.localId || '').trim();
+  let authorized = hasAdminCustomClaim(user) || bootstrapHashes.includes(await sha256Hex(email));
+
+  if (!authorized) {
+    try {
+      const fsRes = await fetchImpl(
+        `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents/admins/${encodeURIComponent(email)}`,
+        { method: 'GET', headers: { Authorization: `Bearer ${token}`, ...refererHeaders } }
+      );
+      if (fsRes.status === 200) {
+        const docBody = await fsRes.json();
+        const role = docBody?.fields?.role?.stringValue;
+        authorized = Boolean(role) && String(role).trim().toLowerCase() === 'admin';
+      }
+    } catch {
+      authorized = false;
+    }
+  }
+  if (!authorized) return { ok: false, reason: 'not_admin' };
+
+  if (adminCache.size > 200) adminCache.clear();
+  adminCache.set(cacheKey, { email, uid, expires: now + ADMIN_CACHE_TTL_MS });
+  return { ok: true, email, uid };
+}
+
+/** Clave aleatoria e impredecible: fotos/AAAA/MM/<uuid>.<ext> (nunca usa el nombre del archivo subido). */
+export function buildPhotoKey(mime, date = new Date()) {
+  const ext = EXT_BY_MIME[mime];
+  if (!ext) throw new Error('unsupported_type');
+  const yyyy = String(date.getUTCFullYear());
+  const mm = String(date.getUTCMonth() + 1).padStart(2, '0');
+  return `${PHOTO_KEY_PREFIX}${yyyy}/${mm}/${crypto.randomUUID()}.${ext}`;
+}
+
+/** Solo claves generadas por buildPhotoKey: impide recorrer o leer otros objetos del bucket. */
+export function isValidPhotoKey(key) {
+  return /^fotos\/\d{4}\/\d{2}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp)$/.test(String(key || ''));
+}
+
+export function buildPublicPhotoUrl(key, request, env = {}) {
+  const base = String(env.PHOTOS_PUBLIC_BASE || '').trim().replace(/\/+$/, '');
+  if (base && /^https:\/\/[a-z0-9.-]+$/i.test(base)) {
+    return `${base}/${key}`; // dominio propio del bucket R2, p. ej. https://fotos.deltacor.es
+  }
+  return `${new URL(request.url).origin}/${key}`; // servido por functions/fotos/[[path]].js
+}
+
+/** GET /api/upload → el panel lo usa para saber si la subida a R2 está disponible. */
+export function handleUploadStatus(env = {}) {
+  const configured = Boolean(env.PHOTOS && typeof env.PHOTOS.put === 'function');
+  return jsonResponse(
+    { ok: configured, service: PHOTO_UPLOAD_SERVICE, version: PHOTO_UPLOAD_VERSION, configured, maxBytes: PHOTO_MAX_BYTES },
+    configured ? 200 : 503
+  );
+}
+
+/** POST /api/upload (multipart: file, idToken, kind) → { ok, url, key, bytes, type } */
+export async function handleUpload(request, env = {}, { fetchImpl = fetch } = {}) {
+  if (!env.PHOTOS || typeof env.PHOTOS.put !== 'function') {
+    return jsonResponse({ ok: false, error: 'storage_not_configured' }, 503);
+  }
+  if (!isSameOriginRequest(request)) {
+    return jsonResponse({ ok: false, error: 'forbidden_origin' }, 403);
+  }
+  const declaredLength = Number(request.headers.get('Content-Length') || 0);
+  if (declaredLength > PHOTO_MAX_BYTES + 64 * 1024) {
+    return jsonResponse({ ok: false, error: 'file_too_large' }, 413);
+  }
+
+  let form;
+  try {
+    form = await request.formData();
+  } catch {
+    return jsonResponse({ ok: false, error: 'invalid_form' }, 400);
+  }
+
+  const auth = await verifyFirebaseAdmin(form.get('idToken'), {
+    referer: `${new URL(request.url).origin}/`,
+    fetchImpl
+  });
+  if (!auth.ok) {
+    return jsonResponse({ ok: false, error: 'admin_auth_required', reason: auth.reason }, 401);
+  }
+
+  const file = form.get('file');
+  if (!file || typeof file.arrayBuffer !== 'function') {
+    return jsonResponse({ ok: false, error: 'missing_file' }, 400);
+  }
+  if (file.size <= 0 || file.size > PHOTO_MAX_BYTES) {
+    return jsonResponse({ ok: false, error: 'file_too_large' }, 413);
+  }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const mime = verifyImageMagicBytes(bytes);
+  if (!mime || !EXT_BY_MIME[mime]) {
+    return jsonResponse({ ok: false, error: 'invalid_image' }, 415);
+  }
+
+  const kindRaw = String(form.get('kind') || 'otro').toLowerCase();
+  const kind = ALLOWED_KINDS.has(kindRaw) ? kindRaw : 'otro';
+  const key = buildPhotoKey(mime);
+  await env.PHOTOS.put(key, bytes, {
+    httpMetadata: { contentType: mime, cacheControl: 'public, max-age=31536000, immutable' },
+    customMetadata: { uploadedBy: auth.email, kind, uploadedAt: new Date().toISOString() }
+  });
+
+  return jsonResponse({ ok: true, url: buildPublicPhotoUrl(key, request, env), key, bytes: bytes.length, type: mime });
+}
+
+/** GET /fotos/... → sirve la foto desde R2 (cuando no se usa un dominio propio para el bucket). */
+export async function handlePhotoGet(request, env = {}, key) {
+  if (!isValidPhotoKey(key)) return new Response('Not Found', { status: 404, headers: BASE_HEADERS });
+  if (!env.PHOTOS || typeof env.PHOTOS.get !== 'function') return new Response('Not Found', { status: 404, headers: BASE_HEADERS });
+
+  const object = await env.PHOTOS.get(key);
+  if (!object) return new Response('Not Found', { status: 404, headers: BASE_HEADERS });
+
+  const contentType = String(object.httpMetadata?.contentType || '');
+  if (!EXT_BY_MIME[contentType]) return new Response('Not Found', { status: 404, headers: BASE_HEADERS });
+
+  const etag = object.httpEtag || (object.etag ? `"${object.etag}"` : '');
+  if (etag && request.headers.get('If-None-Match') === etag) {
+    return new Response(null, { status: 304, headers: { ...BASE_HEADERS, ETag: etag } });
+  }
+  return new Response(object.body, {
+    status: 200,
+    headers: {
+      ...BASE_HEADERS,
+      'Content-Type': contentType,
+      'Cache-Control': 'public, max-age=31536000, immutable',
+      'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
+      'Content-Disposition': 'inline',
+      ...(etag ? { ETag: etag } : {})
+    }
+  });
+}
+
+/** Solo para tests: vacía la caché de administradores verificados. */
+export function _resetAdminCacheForTests() {
+  adminCache.clear();
+}
