@@ -458,6 +458,23 @@ details p{color:var(--mut);margin-top:10px;font-size:.9rem}
 /* Admin Tables & Tabs */
 .tabs{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:18px;border-bottom:1px solid var(--line);padding-bottom:12px}
 .tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);background:var(--card)}
+.inv-bulk-bar{margin-bottom:12px;padding:12px 14px;background:var(--card2);border:1px solid var(--b1);border-radius:var(--radius);display:flex;flex-direction:column;gap:10px}
+.inv-bulk-head{display:flex;flex-direction:column;gap:2px}
+.inv-bulk-head .m{font-size:.77rem}
+.inv-bulk-tools{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end}
+.inv-bulk-tool{display:flex;gap:6px;align-items:flex-end}
+.inv-bulk-tool label{margin:0;font-size:.74rem;display:flex;flex-direction:column;gap:3px}
+.inv-bulk-tool input,.inv-bulk-tool select{margin:0;padding:6px 8px}
+.inv-bulk-tool select{width:auto;min-width:150px;max-width:240px}
+.inv-bulk-errors{background:var(--bad-bg);color:var(--bad-tx);border-radius:4px;padding:9px 12px;font-size:.8rem}
+.inv-bulk-errors ul{margin:4px 0 0 18px}
+.inv-bulk-actions{display:flex;gap:8px;flex-wrap:wrap}
+.bulk-tbl td{padding:5px 6px;vertical-align:middle}
+.bulk-tbl input,.bulk-tbl select{margin:0;padding:5px 6px;font-size:.78rem}
+.bulk-tbl .bulk-chg{background:var(--warn-bg)}
+.bulk-tbl td.bulk-chg input,.bulk-tbl td.bulk-chg select{border-color:var(--warn-tx)}
+.bulk-chk{display:inline-flex;align-items:center;gap:3px;margin:0 4px 0 0;font-size:.74rem;font-weight:600;padding:2px 4px;border-radius:3px;cursor:pointer}
+.bulk-chk input{width:auto;margin:0}
 table{width:100%;border-collapse:collapse;font-size:.84rem;text-align:left}
 th,td{padding:10px 12px;border-bottom:1px solid var(--line)}
 th{background:var(--card2);font-weight:700;color:var(--mut);white-space:nowrap;font-size:.76rem;text-transform:uppercase;letter-spacing:.04em}
@@ -1464,7 +1481,10 @@ import {
   canActivateUnit,
   computeNextStartNumber,
   generateBulkDraftUnits,
-  planPromoDeletion
+  planPromoDeletion,
+  planBulkUnitEdit,
+  buildSequentialRefs,
+  UNIT_ORIENTATIONS
 } from "./src/units.js";
 
 const fbApp = initializeApp(firebaseConfig);
@@ -4929,6 +4949,8 @@ let activeAlzadoPromo = 'cadmia';
 let alzadoShowInactive = false;
 let adminInvPromo = 'ALL';
 let adminInvVis = 'ALL';
+let invBulkMode = false;            // Admin → Inventario: modo «Editar varias»
+const invBulkDraft = new Map();     // referencia original → { campo: valor } pendientes de guardar
 let previewRef = 'REF-01';
 let alzadoColorMode = 'status';
 let alzadoInspTab = 'specs';
@@ -9763,17 +9785,8 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
       await cloudDeleteUnit(oldRef, { ...updatedUnit, ref: oldRef });
       currentRef = ref;
 
-      // 2) Candidaturas que incluían la referencia antigua (Firestore + Sheets si siguen activas)
-      affectedSols.forEach(sol => {
-        sol.selecciones = (sol.selecciones || []).map(sel => (String(sel.ref || '').toUpperCase() === oldRef ? { ...sel, ref } : sel));
-        trackBgOp(cloudSaveSol(sol));
-        if (!sol.archived) enqueueSheetOp('upsert', sol);
-      });
-      // 3) Favoritas, comparador y selección de este navegador
-      const swapRef = list => list.map(x => (String(x).toUpperCase() === oldRef ? ref : x));
-      if (FAVS.some(x => String(x).toUpperCase() === oldRef)) { FAVS = swapRef(FAVS); saveFavs(); }
-      CMP = swapRef(CMP);
-      SEL = swapRef(SEL);
+      // 2) Candidaturas (Firestore + Sheets si siguen activas), favoritas, comparador y selección
+      propagateUnitRefRenames(new Map([[oldRef, ref]]));
 
       savingUnit = false;
       if (saveBtnR) { saveBtnR.disabled = false; saveBtnR.textContent = prevTxtR; }
@@ -9831,6 +9844,34 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
       notify(isNew ? `${isNave ? 'Nave' : 'Vivienda'} ${ref} creada y guardada en ${getPromoById(promoId).name}` : `${isNave ? 'Nave' : 'Vivienda'} ${ref} guardada en Firestore`);
     }
   };
+}
+
+/**
+ * Propaga cambios de referencia (antigua → nueva) a candidaturas (Firestore + Sheets si no están
+ * archivadas) y a favoritas/comparador/selección de este navegador. Devuelve cuántas candidaturas cambian.
+ */
+function propagateUnitRefRenames(renames) {
+  if (!renames || !renames.size) return 0;
+  const mapRef = r => renames.get(String(r || '').toUpperCase()) || r;
+  let updated = 0;
+  SOLS.forEach(sol => {
+    if (!sol || sol.deleted) return;
+    const sels = sol.selecciones || [];
+    if (!sels.some(sel => renames.has(String(sel.ref || '').toUpperCase()))) return;
+    sol.selecciones = sels.map(sel => ({ ...sel, ref: mapRef(sel.ref) }));
+    trackBgOp(cloudSaveSol(sol));
+    if (!sol.archived) enqueueSheetOp('upsert', sol);
+    updated++;
+  });
+  if (FAVS.some(x => renames.has(String(x).toUpperCase()))) { FAVS = FAVS.map(mapRef); saveFavs(); }
+  CMP = CMP.map(mapRef);
+  SEL = SEL.map(mapRef);
+  return updated;
+}
+
+function countSolsWithRefs(refs) {
+  const set = new Set([...refs].map(r => String(r || '').toUpperCase()));
+  return SOLS.filter(sol => sol && !sol.deleted && (sol.selecciones || []).some(sel => set.has(String(sel.ref || '').toUpperCase()))).length;
 }
 
 function openDeleteUnitModal(unit, onDeleted = null) {
@@ -10146,12 +10187,51 @@ function renderAdmin(subTab) {
         <input id="admSearch" placeholder="Buscar REF-01, nave, tipología, portal..." style="max-width:250px;margin:0">
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn g sm" type="button" id="bulkEditToggleBtn">${ICO('edit')} ${invBulkMode ? 'Salir de editar varias' : 'Editar varias'}</button>
         <button class="btn g sm" type="button" id="bulkAddUnitsBtn">${ICO('plus')} Crear varias viviendas</button>
         <button class="btn sm" type="button" id="addUnitBtn">${ICO('plus')} Añadir vivienda / nave</button>
       </div>
     </div>
 
-    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;padding:10px 12px;background:var(--card2);border:1px solid var(--line);border-radius:4px">
+    <div class="inv-bulk-bar" id="invBulkBar" ${invBulkMode ? '' : 'hidden'}>
+      <div class="inv-bulk-head">
+        <b>Editar varias viviendas</b>
+        <span class="m">Cambia lo que necesites en la tabla (las celdas modificadas se resaltan) y pulsa «Guardar cambios». Se aplica a las viviendas filtradas.</span>
+      </div>
+      <div class="inv-bulk-tools">
+        <span class="inv-bulk-tool">
+          <label>Renombrar en serie
+            <span style="display:flex;gap:6px"><input id="bulkRefPrefix" value="REF-" maxlength="14" style="width:84px;text-transform:uppercase" aria-label="Prefijo"><input id="bulkRefStart" type="number" min="0" value="1" style="width:64px" aria-label="Número inicial"></span>
+          </label>
+          <button type="button" class="btn g sm" id="bulkRefApplyBtn">Aplicar</button>
+        </span>
+        <span class="inv-bulk-tool">
+          <label>Promoción para todas
+            <select id="bulkPromoAll">${PROMOS.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>
+          </label>
+          <button type="button" class="btn g sm" id="bulkPromoApplyBtn">Aplicar</button>
+        </span>
+        <span class="inv-bulk-tool">
+          <label>Portal para todas
+            <input id="bulkPortalAll" placeholder="Ej. Portal B" maxlength="60" style="width:120px">
+          </label>
+          <button type="button" class="btn g sm" id="bulkPortalApplyBtn">Aplicar</button>
+        </span>
+        <span class="inv-bulk-tool">
+          <label>Estado para todas
+            <select id="bulkStAll"><option value="D">Disponible</option><option value="R">Reservada</option><option value="A">Alquilada</option><option value="C">En construcción</option></select>
+          </label>
+          <button type="button" class="btn g sm" id="bulkStApplyBtn">Aplicar</button>
+        </span>
+      </div>
+      <div class="inv-bulk-errors" id="bulkErrors" hidden></div>
+      <div class="inv-bulk-actions">
+        <button type="button" class="btn sm" id="bulkSaveBtn" disabled>Guardar cambios (0)</button>
+        <button type="button" class="btn g sm" id="bulkDiscardBtn">Descartar cambios</button>
+      </div>
+    </div>
+
+    <div id="invQuickActs" ${invBulkMode ? 'hidden' : ''} style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;padding:10px 12px;background:var(--card2);border:1px solid var(--line);border-radius:4px">
       <span class="m" style="font-size:.77rem;font-weight:700">Acciones rápidas de publicación:</span>
       <button type="button" class="btn g sm" id="bulkActivateBtn">Activar filtradas en web</button>
       <button type="button" class="btn g sm" id="bulkHideOccupiedBtn">Ocultar ocupadas (Alquiladas)</button>
@@ -10159,8 +10239,10 @@ function renderAdmin(subTab) {
     </div>
 
     <div class="tbl-wrap">
-      <table>
-        <thead><tr><th>Ref.</th><th>Promoción / Tipología</th><th>Características</th><th>Renta/mes</th><th>Estado</th><th>Web pública</th><th>Acciones</th></tr></thead>
+      <table class="${invBulkMode ? 'bulk-tbl' : ''}">
+        <thead>${invBulkMode
+          ? '<tr><th>Ref.</th><th>Promoción</th><th>Nombre / tipología</th><th>Portal</th><th>Planta</th><th>Hab.</th><th>Baños</th><th>m²</th><th>Orient.</th><th>Renta €</th><th>Estado</th><th>Terraza · Garaje · Trastero</th><th>Web</th></tr>'
+          : '<tr><th>Ref.</th><th>Promoción / Tipología</th><th>Características</th><th>Renta/mes</th><th>Estado</th><th>Web pública</th><th>Acciones</th></tr>'}</thead>
         <tbody id="invRows"></tbody>
       </table>
     </div>`;
@@ -10189,9 +10271,77 @@ function renderAdmin(subTab) {
       if (opt) opt.textContent = `Pendientes de detalles (${V.filter(v => v.needsDetails).length})`;
     };
 
+    // ----- Modo «Editar varias» -----
+    const bulkOrig = v => ({
+      ref: String(v.ref || ''),
+      promoId: String(v.promoId || 'cadmia'),
+      nombre: String(v.nombre || ''),
+      portal: String(v.portal || ''),
+      pl: (v.pl === null || v.pl === undefined || v.pl === '' || Number.isNaN(Number(v.pl))) ? '' : String(Number(v.pl)),
+      h: Number(v.h) > 0 || (isNaveUnit(v) && v.h === 0) ? String(Number(v.h)) : '',
+      b: Number(v.b) > 0 || (isNaveUnit(v) && v.b === 0) ? String(Number(v.b)) : '',
+      m2: Number(v.m2) > 0 ? String(Number(v.m2)) : '',
+      ori: String(v.ori || 'Sur'),
+      r: Number(v.r) > 0 ? String(Number(v.r)) : '',
+      st: ['D', 'R', 'A', 'C'].includes(v.st) ? v.st : 'D',
+      t: Boolean(v.t),
+      g: Boolean(v.g),
+      tr: Boolean(v.tr),
+      active: v.active !== false && !v.needsDetails
+    });
+    const bulkVal = (v, k) => {
+      const d = invBulkDraft.get(v.ref);
+      return d && Object.prototype.hasOwnProperty.call(d, k) ? d[k] : bulkOrig(v)[k];
+    };
+    const bulkChanged = (v, k) => Boolean(invBulkDraft.get(v.ref) && Object.prototype.hasOwnProperty.call(invBulkDraft.get(v.ref), k));
+    const setBulkField = (v, k, raw) => {
+      const orig = bulkOrig(v)[k];
+      const same = typeof orig === 'boolean'
+        ? Boolean(raw) === orig
+        : (k === 'ref' ? String(raw).trim().toUpperCase() === orig.toUpperCase() : String(raw).trim() === orig);
+      const d = { ...(invBulkDraft.get(v.ref) || {}) };
+      if (same) delete d[k]; else d[k] = typeof orig === 'boolean' ? Boolean(raw) : String(raw);
+      if (Object.keys(d).length) invBulkDraft.set(v.ref, d); else invBulkDraft.delete(v.ref);
+    };
+    const updateBulkSaveBtn = () => {
+      const btn = $('bulkSaveBtn');
+      if (!btn) return;
+      btn.textContent = `Guardar cambios (${invBulkDraft.size})`;
+      btn.disabled = invBulkDraft.size === 0;
+    };
+    const bulkInput = (v, k, extra = '') => `<input data-bref="${esc(v.ref)}" data-bf="${k}" value="${esc(bulkVal(v, k))}" ${extra}>`;
+    const bulkRow = v => {
+      const vNave = isNaveUnit(v);
+      const td = (k, html) => `<td class="${bulkChanged(v, k) ? 'bulk-chg' : ''}">${html}</td>`;
+      const chk = (k, label) => `<label class="bulk-chk ${bulkChanged(v, k) ? 'bulk-chg' : ''}"><input type="checkbox" data-bref="${esc(v.ref)}" data-bf="${k}" ${bulkVal(v, k) ? 'checked' : ''}> ${label}</label>`;
+      return `
+        <tr>
+          ${td('ref', bulkInput(v, 'ref', 'maxlength="24" style="width:92px;text-transform:uppercase" aria-label="Referencia"'))}
+          ${td('promoId', `<select data-bref="${esc(v.ref)}" data-bf="promoId" style="width:150px" aria-label="Promoción">${PROMOS.map(p => `<option value="${esc(p.id)}" ${bulkVal(v, 'promoId') === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`)}
+          ${td('nombre', bulkInput(v, 'nombre', 'maxlength="120" style="width:170px" aria-label="Nombre"'))}
+          ${td('portal', bulkInput(v, 'portal', 'maxlength="60" style="width:92px" aria-label="Portal"'))}
+          ${td('pl', bulkInput(v, 'pl', 'type="number" min="0" max="30" step="1" style="width:58px" aria-label="Planta"'))}
+          ${td('h', bulkInput(v, 'h', `type="number" min="${vNave ? 0 : 1}" max="${vNave ? 20 : 10}" step="1" style="width:54px" aria-label="${vNave ? 'Despachos' : 'Habitaciones'}"`))}
+          ${td('b', bulkInput(v, 'b', `type="number" min="${vNave ? 0 : 1}" max="${vNave ? 10 : 6}" step="1" style="width:54px" aria-label="${vNave ? 'Aseos' : 'Baños'}"`))}
+          ${td('m2', bulkInput(v, 'm2', 'type="number" min="15" step="any" style="width:66px" aria-label="Superficie m²"'))}
+          ${td('ori', `<select data-bref="${esc(v.ref)}" data-bf="ori" style="width:102px" aria-label="Orientación">${UNIT_ORIENTATIONS.map(o => `<option ${bulkVal(v, 'ori') === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`)}
+          ${td('r', bulkInput(v, 'r', 'type="number" min="100" step="1" style="width:78px" aria-label="Renta mensual"'))}
+          ${td('st', `<select data-bref="${esc(v.ref)}" data-bf="st" style="width:122px" aria-label="Estado"><option value="D" ${bulkVal(v, 'st') === 'D' ? 'selected' : ''}>Disponible</option><option value="R" ${bulkVal(v, 'st') === 'R' ? 'selected' : ''}>Reservada</option><option value="A" ${bulkVal(v, 'st') === 'A' ? 'selected' : ''}>Alquilada</option><option value="C" ${bulkVal(v, 'st') === 'C' ? 'selected' : ''}>En construcción</option></select>`)}
+          <td style="white-space:nowrap">${chk('t', vNave ? 'Patio' : 'Terraza')} ${chk('g', vNave ? 'Parking' : 'Garaje')} ${chk('tr', vNave ? 'Oficina' : 'Trastero')}</td>
+          <td>${chk('active', 'Activa')}</td>
+        </tr>`;
+    };
+
     const drawRows = () => {
       refreshVisPendingOption();
       const list = getFilteredInv();
+      if (invBulkMode) {
+        $('invRows').innerHTML = list.length
+          ? list.map(bulkRow).join('')
+          : `<tr><td colspan="13" class="m" style="text-align:center;padding:22px">No hay viviendas que coincidan con los filtros seleccionados.</td></tr>`;
+        updateBulkSaveBtn();
+        return;
+      }
       $('invRows').innerHTML = list.length ? list.map(v => {
         const pr = getPromoById(v.promoId);
         const isPending = Boolean(v.needsDetails);
@@ -10249,6 +10399,118 @@ function renderAdmin(subTab) {
     };
     $('admInvPromoSel').onchange = () => { adminInvPromo = $('admInvPromoSel').value; drawRows(); };
     $('admInvVisSel').onchange = () => { adminInvVis = $('admInvVisSel').value; drawRows(); };
+
+    // ----- Editar varias: entrar/salir, cambios por celda, herramientas en serie y guardado conjunto -----
+    $('bulkEditToggleBtn').onclick = () => {
+      if (invBulkMode && invBulkDraft.size && !window.confirm(`Tienes ${invBulkDraft.size} vivienda(s) con cambios sin guardar. ¿Salir y descartarlos?`)) return;
+      invBulkMode = !invBulkMode;
+      invBulkDraft.clear();
+      renderAdmin('inventario');
+    };
+    const onBulkCell = e => {
+      const el = e.target;
+      const k = el?.dataset?.bf;
+      const ref = el?.dataset?.bref;
+      if (!invBulkMode || !k || !ref) return;
+      const v = V.find(x => x.ref === ref);
+      if (!v) return;
+      setBulkField(v, k, el.type === 'checkbox' ? el.checked : el.value);
+      const cell = el.closest(k === 't' || k === 'g' || k === 'tr' || k === 'active' ? 'label' : 'td');
+      if (cell) cell.classList.toggle('bulk-chg', bulkChanged(v, k));
+      updateBulkSaveBtn();
+    };
+    $('invRows').addEventListener('input', onBulkCell);
+    $('invRows').addEventListener('change', onBulkCell);
+
+    if (invBulkMode) {
+      const applyToFiltered = (k, valueFor) => {
+        const list = getFilteredInv();
+        if (!list.length) { notify('No hay viviendas filtradas'); return; }
+        list.forEach((v, idx) => setBulkField(v, k, valueFor(v, idx)));
+        drawRows();
+        notify(`Aplicado a ${list.length} vivienda(s). Revisa la tabla y pulsa «Guardar cambios».`);
+      };
+      $('bulkRefApplyBtn').onclick = () => {
+        const list = getFilteredInv();
+        const refs = buildSequentialRefs(list.length, $('bulkRefPrefix').value, $('bulkRefStart').value);
+        applyToFiltered('ref', (_v, idx) => refs[idx]);
+      };
+      $('bulkPromoApplyBtn').onclick = () => applyToFiltered('promoId', () => $('bulkPromoAll').value);
+      $('bulkPortalApplyBtn').onclick = () => {
+        const val = $('bulkPortalAll').value.trim();
+        if (!val) { notify('Escribe el portal que quieres aplicar'); return; }
+        applyToFiltered('portal', () => val);
+      };
+      $('bulkStApplyBtn').onclick = () => applyToFiltered('st', () => $('bulkStAll').value);
+      $('bulkDiscardBtn').onclick = () => {
+        if (invBulkDraft.size && !window.confirm('¿Descartar todos los cambios sin guardar?')) return;
+        invBulkDraft.clear();
+        $('bulkErrors').hidden = true;
+        drawRows();
+      };
+
+      $('bulkSaveBtn').onclick = async () => {
+        const errBox = $('bulkErrors');
+        errBox.hidden = true;
+        if (!isVerifiedAdmin()) { notify('Sesión de administrador no verificada. Vuelve a iniciar sesión para guardar.'); return; }
+        const numericKeys = new Set(['pl', 'h', 'b', 'm2', 'r']);
+        const edits = [...invBulkDraft.entries()].map(([origRef, d]) => ({
+          origRef,
+          fields: Object.fromEntries(Object.entries(d).map(([k, val]) => [k, numericKeys.has(k) ? (String(val).trim() === '' ? Number.NaN : Number(val)) : val]))
+        }));
+        const plan = planBulkUnitEdit({ units: V, edits, promoIds: new Set(PROMOS.map(p => p.id)) });
+        if (plan.errors.length) {
+          errBox.innerHTML = `<b>Revisa estos datos antes de guardar:</b><ul>${plan.errors.slice(0, 12).map(x => `<li>${esc(x)}</li>`).join('')}</ul>${plan.errors.length > 12 ? `<span>… y ${plan.errors.length - 12} más</span>` : ''}`;
+          errBox.hidden = false;
+          errBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
+        if (!plan.updatedUnits.length) { notify('No hay cambios que guardar'); return; }
+        const affected = countSolsWithRefs(plan.renames.keys());
+        const msg = `¿Guardar los cambios de ${plan.updatedUnits.length} vivienda(s)?` +
+          (plan.renames.size ? `\n\n• ${plan.renames.size} cambio(s) de referencia. Los enlaces y QR antiguos seguirán funcionando.` : '') +
+          (affected ? `\n• Se actualizarán ${affected} candidatura(s) que incluyen esas referencias (también en Google Sheets).` : '');
+        if (!window.confirm(msg)) return;
+
+        const saveBtn = $('bulkSaveBtn');
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Guardando…';
+        // Un único lote: se guardan las viviendas con su referencia final y se borran los documentos
+        // de las referencias antiguas que ya no usa nadie (o todo se aplica, o nada)
+        const ops = [
+          ...plan.updatedUnits.map(u => {
+            const clean = stripUndefinedDeep(u);
+            delete clean.deleted;
+            return { type: 'set', ref: doc(fbDb, 'viviendas', String(u.ref)), data: clean };
+          }),
+          ...plan.deleteRefs.map(r => ({ type: 'delete', ref: doc(fbDb, 'viviendas', String(r)) }))
+        ];
+        LOCAL_WRITE_EPOCH++;
+        try {
+          await commitFirestoreOpsBatched(ops);
+          FB_DB_ONLINE = true;
+        } catch (err) {
+          reportCloudWriteError('la edición masiva de viviendas', err);
+          updateBulkSaveBtn();
+          return;
+        }
+        const origOf = new Map([...plan.renames].map(([oldRef, newRef]) => [newRef, oldRef]));
+        plan.updatedUnits.forEach(u => {
+          const origRef = origOf.get(u.ref) || u.ref;
+          const idx = V.findIndex(x => String(x.ref).toUpperCase() === origRef);
+          if (idx >= 0) V[idx] = u; else V.push(u);
+        });
+        V.sort((a, b2) => String(a.ref || '').localeCompare(String(b2.ref || ''), 'es', { numeric: true }));
+        saveV();
+        const solsUpdated = propagateUnitRefRenames(plan.renames);
+        invBulkDraft.clear();
+        refreshAdminHeaderCounts();
+        refreshAllPropertyViews();
+        refreshInvPromoOptions();
+        drawRows();
+        notify(`${plan.updatedUnits.length} vivienda(s) guardadas${plan.renames.size ? ` · ${plan.renames.size} referencia(s) cambiada(s)` : ''}${solsUpdated ? ` · ${solsUpdated} candidatura(s) actualizada(s)` : ''}`);
+      };
+    }
 
     const refreshInvPromoOptions = () => {
       const sel = $('admInvPromoSel');
