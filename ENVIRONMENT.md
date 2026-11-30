@@ -35,6 +35,17 @@ Usa [`.env.example`](./.env.example) como plantilla. **Nunca subas un archivo `.
 | `PHOTOS` | Binding de R2 (Settings → Functions) | Bucket donde `functions/api/upload.js` guarda las fotos. Sin él, `GET /api/upload` responde `configured:false` y el panel usa el sistema actual (fotos comprimidas en Firestore). |
 | `PHOTOS_PUBLIC_BASE` | Variable de entorno (opcional) | Dominio propio del bucket (p. ej. `https://fotos.tudominio.es`). Vacía = fotos servidas por `functions/fotos/[[path]].js` en `/fotos/...`. |
 
+### Google Apps Script · Propiedades del script (privadas, nunca en el repositorio)
+
+| Propiedad | Obligatoria | Descripción |
+|---|---|---|
+| `BREVO_API_KEY` | Para usar Brevo | Clave API de Brevo. Solo se guarda en ⚙️ Configuración del proyecto → Propiedades del script. |
+| `BREVO_SENDER_EMAIL` | Para usar Brevo | Remitente verificado en Brevo (p. ej. `candidaturas@tudominio.es`). Sin él se usa Gmail. |
+| `BREVO_REPLY_TO` | Recomendada | Buzón que recibe las respuestas y las bajas (p. ej. `info@tudominio.es`). |
+| `BREVO_SENDER_NAME` | No | Nombre visible del remitente (por defecto «Deltacor Properties»). |
+
+Sin `BREVO_API_KEY` + `BREVO_SENDER_EMAIL`, o si Brevo responde con error, todos los correos automáticos salen por Gmail (MailApp). `doGet` solo informa de `mailProvider: 'brevo' | 'gmail'`, nunca de la clave.
+
 ---
 
 ## 2. Configuración del cliente (`src/config.js`)

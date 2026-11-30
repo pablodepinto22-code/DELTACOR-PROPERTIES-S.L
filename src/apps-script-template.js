@@ -34,7 +34,81 @@ var BOOTSTRAP_ADMIN_HASHES = [
   '8f9aa0c233df946c880c56989f73f927a558a9b8c06ca8e6c1d9f6731378f06d'
 ];
 
-// Ejecuta esta función UNA VEZ (botón ▶ Ejecutar) para autorizar Sheets + UrlFetchApp (Firebase) + MailApp (Emails)
+// ---------------------------------------------------------------------------
+// CORREOS AUTOMÁTICOS · Brevo (remitente de tu dominio) con Gmail como respaldo
+// La clave de Brevo NUNCA se escribe en este código: se guarda en
+// ⚙️ Configuración del proyecto → Propiedades del script:
+//   BREVO_API_KEY       (obligatoria)  clave API de Brevo
+//   BREVO_SENDER_EMAIL  (obligatoria)  remitente verificado en Brevo, p. ej. candidaturas@tudominio.es
+//   BREVO_SENDER_NAME   (opcional)     nombre visible, por defecto «Deltacor Properties»
+//   BREVO_REPLY_TO      (opcional)     buzón que recibe las respuestas, p. ej. info@tudominio.es
+// Sin clave o remitente, o si Brevo falla, los correos salen por Gmail (MailApp) como siempre.
+// ---------------------------------------------------------------------------
+var BREVO_API_URL = 'https://api.brevo.com/v3/smtp/email';
+
+function getBrevoConfig_() {
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var key = String(props.getProperty('BREVO_API_KEY') || '').trim();
+    var sender = stripHeaderCrlf_(props.getProperty('BREVO_SENDER_EMAIL') || '').toLowerCase();
+    if (key.length < 20 || !isValidEmail_(sender)) return null;
+    var replyTo = stripHeaderCrlf_(props.getProperty('BREVO_REPLY_TO') || '').toLowerCase();
+    return {
+      key: key,
+      sender: sender,
+      senderName: stripHeaderCrlf_(props.getProperty('BREVO_SENDER_NAME') || 'Deltacor Properties').slice(0, 70) || 'Deltacor Properties',
+      replyTo: isValidEmail_(replyTo) ? replyTo : ''
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+function isBrevoConfigured_() {
+  return Boolean(getBrevoConfig_());
+}
+
+function sendViaBrevo_(cfg, opts) {
+  var payload = {
+    sender: { email: cfg.sender, name: stripHeaderCrlf_(opts.name || cfg.senderName).slice(0, 70) },
+    to: [{ email: opts.to }],
+    subject: stripHeaderCrlf_(opts.subject).slice(0, 200),
+    htmlContent: String(opts.htmlBody || ''),
+    textContent: String(opts.body || '')
+  };
+  var reply = opts.replyTo || cfg.replyTo;
+  if (reply) payload.replyTo = { email: reply };
+  if (opts.listUnsubscribe) payload.headers = { 'List-Unsubscribe': opts.listUnsubscribe };
+  if (opts.tag) payload.tags = [String(opts.tag).slice(0, 40)];
+  var res = UrlFetchApp.fetch(BREVO_API_URL, {
+    method: 'post',
+    contentType: 'application/json',
+    headers: { 'api-key': cfg.key, accept: 'application/json' },
+    payload: JSON.stringify(payload),
+    muteHttpExceptions: true
+  });
+  var code = res.getResponseCode();
+  return code >= 200 && code < 300;
+}
+
+// opts: { to, subject, body, htmlBody, name, replyTo?, listUnsubscribe?, tag? } → { via: 'brevo' | 'gmail' }
+// Lanza una excepción solo si fallan Brevo y Gmail (los llamadores ya traducen el error).
+function sendMail_(opts) {
+  var brevo = getBrevoConfig_();
+  if (brevo) {
+    try {
+      if (sendViaBrevo_(brevo, opts)) return { via: 'brevo' };
+    } catch (brevoErr) {}
+  }
+  var gmailOpts = { to: opts.to, subject: opts.subject, body: opts.body, htmlBody: opts.htmlBody, name: opts.name || 'Deltacor Properties' };
+  var replyTo = opts.replyTo || (brevo ? brevo.replyTo : '');
+  if (replyTo) gmailOpts.replyTo = replyTo;
+  MailApp.sendEmail(gmailOpts);
+  return { via: 'gmail' };
+}
+
+// Ejecuta esta función UNA VEZ (botón ▶ Ejecutar) para autorizar Sheets + UrlFetchApp (Firebase y Brevo)
+// + MailApp (Emails) + Propiedades del script. Comprueba también la clave de Brevo sin mostrarla.
 function autorizarPermisos() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var quota = MailApp.getRemainingDailyQuota();
@@ -42,8 +116,29 @@ function autorizarPermisos() {
     'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + FIREBASE_API_KEY,
     { method: 'post', contentType: 'application/json', payload: JSON.stringify({ idToken: 'ping' }), muteHttpExceptions: true }
   );
-  Logger.log('PERMISOS OK · Hoja: ' + ss.getName() + ' · Cuota correo hoy: ' + quota + ' · Auth HTTP: ' + ping.getResponseCode());
-  return { ok: true, sheet: ss.getName(), quota: quota, authHttp: ping.getResponseCode() };
+  var props = PropertiesService.getScriptProperties();
+  var brevoKey = String(props.getProperty('BREVO_API_KEY') || '').trim();
+  var brevoSender = String(props.getProperty('BREVO_SENDER_EMAIL') || '').trim();
+  var brevoStatus = 'sin configurar (los correos salen por Gmail)';
+  if (brevoKey) {
+    var acc = UrlFetchApp.fetch('https://api.brevo.com/v3/account', {
+      method: 'get',
+      headers: { 'api-key': brevoKey, accept: 'application/json' },
+      muteHttpExceptions: true
+    });
+    var accCode = acc.getResponseCode();
+    if (accCode === 200) {
+      brevoStatus = isValidEmail_(brevoSender)
+        ? 'clave OK · remitente ' + brevoSender + ' (debe estar verificado en Brevo)'
+        : 'clave OK · FALTA BREVO_SENDER_EMAIL (hasta entonces se usa Gmail)';
+    } else if (accCode === 401) {
+      brevoStatus = 'clave rechazada (401): revisa la clave o desactiva «Authorized IPs» en Brevo → Seguridad';
+    } else {
+      brevoStatus = 'respuesta HTTP ' + accCode + ' de Brevo';
+    }
+  }
+  Logger.log('PERMISOS OK · Hoja: ' + ss.getName() + ' · Cuota Gmail hoy: ' + quota + ' · Auth HTTP: ' + ping.getResponseCode() + ' · Brevo: ' + brevoStatus);
+  return { ok: true, sheet: ss.getName(), quota: quota, authHttp: ping.getResponseCode(), brevo: brevoStatus };
 }
 
 function jsonOut_(obj) {
@@ -784,7 +879,7 @@ function sendStatusEmail_(data, adminEmail) {
 
   try {
     var quotaBefore = getRemainingMailQuota_();
-    if (quotaBefore === 0) {
+    if (quotaBefore === 0 && !isBrevoConfigured_()) {
       return { ok: false, version: SCRIPT_VERSION, action: 'send_status_email', error: 'mail_quota_exceeded', remainingQuota: 0 };
     }
     var mailOpts = {
@@ -792,12 +887,13 @@ function sendStatusEmail_(data, adminEmail) {
       subject: stripHeaderCrlf_(subject).slice(0, 180),
       body: textBody,
       htmlBody: htmlBody,
-      name: 'Deltacor Properties'
+      name: 'Deltacor Properties',
+      tag: 'estado-candidatura'
     };
     if (replyTo) mailOpts.replyTo = replyTo;
-    MailApp.sendEmail(mailOpts);
+    var sentStatus = sendMail_(mailOpts);
     var quotaAfter = getRemainingMailQuota_();
-    return { ok: true, version: SCRIPT_VERSION, action: 'send_status_email', sent: true, to: to, status: st, remainingQuota: quotaAfter };
+    return { ok: true, version: SCRIPT_VERSION, action: 'send_status_email', sent: true, via: sentStatus.via, to: to, status: st, remainingQuota: quotaAfter };
   } catch (err) {
     var msg = String(err && err.message || err);
     var lower = msg.toLowerCase();
@@ -934,13 +1030,17 @@ function sendAlertEmail_(data, adminEmail) {
   var textBody = 'Hola ' + nombre + ',\\n\\n' + message + (ctaUrl ? '\\n\\n' + ctaLabel + ': ' + ctaUrl : '') + '\\n\\nDeltacor Properties S.L.';
   try {
     var quotaBefore = getRemainingMailQuota_();
-    if (quotaBefore === 0) {
+    var brevoCfg = getBrevoConfig_();
+    if (quotaBefore === 0 && !brevoCfg) {
       return { ok: false, version: SCRIPT_VERSION, action: 'send_alert_email', error: 'mail_quota_exceeded', remainingQuota: 0 };
     }
-    var mailOpts = { to: to, subject: subject, body: textBody, htmlBody: htmlBody, name: 'Deltacor Properties' };
+    var mailOpts = { to: to, subject: subject, body: textBody, htmlBody: htmlBody, name: 'Deltacor Properties', tag: 'aviso-suscriptores' };
     if (replyTo) mailOpts.replyTo = replyTo;
-    MailApp.sendEmail(mailOpts);
-    return { ok: true, version: SCRIPT_VERSION, action: 'send_alert_email', sent: true, to: to, remainingQuota: getRemainingMailQuota_() };
+    // Baja con un clic desde Gmail/Outlook (LSSI): correo al buzón que recibe las respuestas
+    var unsubTo = replyTo || (brevoCfg ? brevoCfg.replyTo : '') || getNotifyEmail_();
+    if (unsubTo) mailOpts.listUnsubscribe = '<mailto:' + unsubTo + '?subject=BAJA%20avisos%20Deltacor>';
+    var sentAlert = sendMail_(mailOpts);
+    return { ok: true, version: SCRIPT_VERSION, action: 'send_alert_email', sent: true, via: sentAlert.via, to: to, remainingQuota: getRemainingMailQuota_() };
   } catch (err) {
     var msg = String(err && err.message || err);
     var lower = msg.toLowerCase();
@@ -1024,7 +1124,7 @@ function contactMessage_(ss, data) {
   var emailSent = false;
   var to = getNotifyEmail_();
   var quota = getRemainingMailQuota_();
-  if (to && quota > CONTACT_MAIL_RESERVE) {
+  if (to && (isBrevoConfigured_() || quota > CONTACT_MAIL_RESERVE)) {
     var label = CONTACT_TYPES[tipo];
     var subject = ('[' + label + '] ' + nombre + (referencia ? ' · ' + referencia : '')).slice(0, 200);
     var rows = [['Nombre', nombre], ['Email', email], ['Teléfono', telefono || 'No indicado'], ['Referencia', referencia || '—'], ['Origen', origen], ['Fecha', fecha]];
@@ -1038,7 +1138,7 @@ function contactMessage_(ss, data) {
       '<div style="padding:10px 18px;background:#f7f9f5;font-size:12px;color:#586875">Responde a este correo para contestar directamente a ' + escHtml_(nombre) + '.' + (saved ? ' Guardado en la pestaña «' + escHtml_(sheetName) + '».' : '') + '</div></div>';
     var textBody = label + ' · Web Deltacor Properties\\n\\n' + rows.map(function(r) { return r[0] + ': ' + r[1]; }).join('\\n') + '\\n\\n' + mensaje;
     try {
-      MailApp.sendEmail({ to: to, replyTo: email, name: 'Web Deltacor Properties', subject: subject, htmlBody: htmlBody, body: textBody });
+      sendMail_({ to: to, replyTo: email, name: 'Web Deltacor Properties', subject: subject, htmlBody: htmlBody, body: textBody, tag: 'consulta-web' });
       emailSent = true;
     } catch (mailErr) {
       emailSent = false;
@@ -1063,6 +1163,7 @@ function doGet() {
       version: SCRIPT_VERSION,
       revision: '4.9',
       contactEnabled: true,
+      mailProvider: isBrevoConfigured_() ? 'brevo' : 'gmail',
       authRequired: true,
       emailEnabled: true,
       subscribersEnabled: true,
