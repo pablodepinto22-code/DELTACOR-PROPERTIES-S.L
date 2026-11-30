@@ -12237,8 +12237,9 @@ function renderAdmin(subTab) {
         if (gen.dataset.busy) return;
         gen.dataset.busy = '1';
         const submitBtn = gen.querySelector('button[type=submit]');
-        if (submitBtn) submitBtn.disabled = true;
-        const unlock = () => { delete gen.dataset.busy; if (submitBtn) submitBtn.disabled = false; };
+        const submitHtml = submitBtn ? submitBtn.innerHTML : '';
+        if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Creando…'; }
+        const unlock = () => { delete gen.dataset.busy; if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = submitHtml; } };
         const repeat = Math.max(0, Math.min(8, Math.round(Number($('visGenRepeat').value) || 0)));
         // Huecos que existen AHORA en el servidor para esta promoción (por si otro admin o un candidato
         // los cambió): nunca se sobrescribe un hueco existente, y menos uno reservado.
@@ -12307,7 +12308,11 @@ function renderAdmin(subTab) {
           : VISIT_SLOTS.filter(sl => sl.promoId === visitAdminPromo && sl.date === t.dataset.visDelDay && !sl.booked && slotStartMs(sl) > Date.now()).map(sl => sl.id);
         if (!ids.length) return;
         if (t.dataset.visDelDay && !window.confirm(`¿Borrar los ${ids.length} huecos libres del ${formatVisitDate(t.dataset.visDelDay)}? Las visitas ya reservadas no se tocan.`)) return;
-        t.disabled = true;
+        // Se quitan de la pantalla AL INSTANTE; la comprobación con el servidor va por detrás.
+        // Si alguno se acababa de reservar (o falla la conexión), vuelve a aparecer con un aviso.
+        const removed = VISIT_SLOTS.filter(x => ids.includes(x.id));
+        VISIT_SLOTS = VISIT_SLOTS.filter(x => !ids.includes(x.id));
+        drawVisits();
         try {
           // Transacción: solo se borran los huecos que SIGUEN libres en el servidor
           const res = await runTransaction(fbDb, async tx => {
@@ -12323,17 +12328,19 @@ function renderAdmin(subTab) {
             });
             return { deleted, busy };
           });
-          VISIT_SLOTS = VISIT_SLOTS.filter(x => !res.deleted.includes(x.id));
-          res.busy.forEach(fresh => { const sl = getSlotById(fresh.id); if (sl) Object.assign(sl, fresh); });
           if (res.busy.length) {
+            res.busy.forEach(fresh => { if (!getSlotById(fresh.id)) VISIT_SLOTS.push(fresh); });
+            drawVisits();
             await loadVisitsForAdmin();
             notify(res.busy.length === 1 ? 'Ese hueco acaba de reservarlo un candidato: no se ha borrado.' : `${res.busy.length} huecos acaban de reservarse y no se han borrado.`);
+            drawVisits();
           } else if (res.deleted.length > 1) {
             notify(`${res.deleted.length} huecos borrados`);
           }
-          drawVisits();
         } catch (err) {
-          t.disabled = false;
+          const back = removed.filter(x => !getSlotById(x.id));
+          VISIT_SLOTS = [...VISIT_SLOTS, ...back];
+          drawVisits();
           reportCloudWriteError('el hueco', err);
         }
         return;
@@ -12346,6 +12353,7 @@ function renderAdmin(subTab) {
       if (t.dataset.visUnbook) {
         if (!window.confirm(`¿Anular la visita de ${inv.nombre} (${inv.slotLabel})? El hueco quedará libre y podrá elegir otro.`)) return;
         t.disabled = true;
+        t.textContent = 'Guardando…';
         try {
           await cancelVisitBooking(inv);
           reconcileVisitStatuses();
@@ -12361,8 +12369,9 @@ function renderAdmin(subTab) {
       if (t.dataset.visDone || t.dataset.visNoshow) {
         const done = Boolean(t.dataset.visDone);
         t.disabled = true;
+        t.textContent = 'Guardando…';
         const ok = await closeVisitInvite(inv.id, done ? INVITE_STATES.DONE : INVITE_STATES.NOSHOW);
-        if (!ok) { t.disabled = false; return; }
+        if (!ok) { drawVisits(); return; }
         if (done && sol && hasLiveSyncForVisits() && getAutoEmailEnabled()) {
           sendStatusChangeEmail(sol, { ref: inv.ref, status: 'Visita realizada', prop });
         }
