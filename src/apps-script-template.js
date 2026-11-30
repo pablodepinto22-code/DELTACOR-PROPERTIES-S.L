@@ -19,7 +19,7 @@ var NOTIFY_EMAIL = '';
 // consultas públicas se guardan en la pestaña Consultas pero no envían aviso (evita agotar la cuota).
 var CONTACT_MAIL_RESERVE = 20;
 var CONTACT_TYPES = { consulta: 'Consulta rápida', chat: 'Chat de la web', lista_espera: 'Lista de espera', candidatura: 'Nueva candidatura' };
-var DEFAULT_HEADERS = ['ID','Fecha','Nombre','Documento','Email','Estado','Teléfono','Adultos','Niños','Mascotas','Ingresos (€/mes)','Renta máx. 3x (€)','Aval','Viviendas y estados','Otras opciones','Habitaciones','Comentarios'];
+var DEFAULT_HEADERS = ['ID','Fecha','Nombre','Documento','Email','Estado','Teléfono','Adultos','Niños','Mascotas','Ingresos (€/mes)','Renta máx. 40% (€)','Aval','Viviendas y estados','Otras opciones','Habitaciones','Comentarios'];
 var DEFAULT_ARCHIVE_HEADERS = DEFAULT_HEADERS.concat(['Promoción', 'Motivo archivo', 'Fecha archivo', 'Archivado por']);
 var MAX_PAYLOAD_BYTES = 524288; // 512 KB máximo por petición
 var MAX_BATCH_ITEMS = 500;
@@ -127,14 +127,23 @@ function autorizarPermisos() {
       muteHttpExceptions: true
     });
     var accCode = acc.getResponseCode();
+    // Motivo que devuelve Brevo (su respuesta nunca incluye la clave)
+    var brevoReason = '';
+    try {
+      var accBody = JSON.parse(acc.getContentText() || '{}');
+      brevoReason = stripHeaderCrlf_([accBody.code, accBody.message].filter(Boolean).join(': ')).slice(0, 220);
+    } catch (parseErr) {}
+    var reasonTxt = brevoReason ? ' · motivo de Brevo: «' + brevoReason + '»' : '';
     if (accCode === 200) {
       brevoStatus = isValidEmail_(brevoSender)
         ? 'clave OK · remitente ' + brevoSender + ' (debe estar verificado en Brevo)'
         : 'clave OK · FALTA BREVO_SENDER_EMAIL (hasta entonces se usa Gmail)';
     } else if (accCode === 401) {
-      brevoStatus = 'clave rechazada (401): revisa la clave o desactiva «Authorized IPs» en Brevo → Seguridad';
+      brevoStatus = 'clave rechazada (401): revisa la clave o desactiva «IPs autorizadas» en Brevo → Seguridad' + reasonTxt;
+    } else if (accCode === 403) {
+      brevoStatus = 'acceso denegado (403): suele ser una cuenta de Brevo sin activar o con el perfil incompleto, o el bloqueo de IPs (Brevo → Seguridad → IPs autorizadas)' + reasonTxt;
     } else {
-      brevoStatus = 'respuesta HTTP ' + accCode + ' de Brevo';
+      brevoStatus = 'respuesta HTTP ' + accCode + ' de Brevo' + reasonTxt;
     }
   }
   Logger.log('PERMISOS OK · Hoja: ' + ss.getName() + ' · Cuota Gmail hoy: ' + quota + ' · Auth HTTP: ' + ping.getResponseCode() + ' · Brevo: ' + brevoStatus);

@@ -11,7 +11,7 @@ Plataforma web empresarial de **Deltacor Properties S.L.** para la comercializac
 - **Catálogo público:** Promociones (obra nueva, activas, usadas, próximas), viviendas y naves con filtros, galería fotográfica, planos y alzado interactivo del edificio.
 - **Candidatura única y Área de clientes:** Envío de candidaturas multi-vivienda (`#contacto`), seguimiento autenticado en `#area-clientes` (*Mis solicitudes* en curso) e `#area-clientes/historial` (solicitudes pasadas/cerradas/archivadas), manteniendo compatibilidad con `#mi-solicitud`.
 - **Panel de administración (`#admin`):** Gestión de promociones, inventario de viviendas/naves, candidaturas, archivo histórico, suscriptores a alertas, generación de códigos QR, gestión de administradores, editor de contenidos y sincronización con Google Sheets.
-- **Asistente flotante:** Calculadora de solvencia 3× y formulario de consulta directa con enlace a política de privacidad.
+- **Asistente flotante:** Calculadora de solvencia (la renta no puede superar el 40 % de los ingresos netos) y formulario de consulta directa con enlace a política de privacidad.
 - **Seguridad endurecida:** Reglas estrictas de Firestore (`firestore.rules`), Google Apps Script **v4.8** endurecido, validación binaria (*magic bytes*) en subida de imágenes y CSP estricta con hashes SHA-256 (sin `'unsafe-inline'` en `script-src`) en `server.js`, `dist/_headers` y el `<meta>` de `dist/index.html`. El `index.html` de la raíz del repositorio conserva `'unsafe-inline'` para desarrollo local; publica siempre `dist/` (`npm run build`) para obtener la CSP estricta.
 
 ---

@@ -210,8 +210,12 @@ function createAppsScriptHarness({
       fetch(url, opts = {}) {
         if (url.startsWith('https://api.brevo.com/')) {
           brevoRequests.push({ url, opts, payload: opts.payload ? JSON.parse(opts.payload) : null });
-          const code = url.endsWith('/account') ? (scriptProps.BREVO_API_KEY === 'clave-valida-de-prueba-123456' ? 200 : 401) : brevoResponseCode;
-          return { getResponseCode: () => code, getContentText: () => '{}' };
+          const key = scriptProps.BREVO_API_KEY;
+          const code = url.endsWith('/account')
+            ? (key === 'clave-valida-de-prueba-123456' ? 200 : key === 'clave-cuenta-sin-activar-123' ? 403 : 401)
+            : brevoResponseCode;
+          const body = code === 403 ? { code: 'permission_denied', message: 'Your account is not activated' } : {};
+          return { getResponseCode: () => code, getContentText: () => JSON.stringify(body) };
         }
         if (url.includes('identitytoolkit.googleapis.com/v1/accounts:lookup')) {
           const payload = JSON.parse(opts.payload || '{}');
@@ -626,6 +630,11 @@ test('autorizarPermisos comprueba la clave de Brevo sin mostrarla', () => {
   assert.match(bad.sandbox.autorizarPermisos().brevo, /401/);
   const none = createAppsScriptHarness();
   assert.match(none.sandbox.autorizarPermisos().brevo, /sin configurar/);
+  const inactive = createAppsScriptHarness({ scriptProps: { BREVO_API_KEY: 'clave-cuenta-sin-activar-123' } });
+  const r403 = inactive.sandbox.autorizarPermisos().brevo;
+  assert.match(r403, /403/);
+  assert.match(r403, /motivo de Brevo: «permission_denied: Your account is not activated»/);
+  assert.equal(r403.includes('clave-cuenta-sin-activar-123'), false);
   const noSender = createAppsScriptHarness({ scriptProps: { BREVO_API_KEY: BREVO_PROPS.BREVO_API_KEY } });
   assert.match(noSender.sandbox.autorizarPermisos().brevo, /FALTA BREVO_SENDER_EMAIL/);
 });

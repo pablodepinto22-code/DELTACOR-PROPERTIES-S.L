@@ -1296,7 +1296,7 @@ footer a{color:var(--b1);text-decoration:none;font-weight:600}
       <span class="chat-hd-logo" id="chatLogo" aria-hidden="true"></span>
       <div class="chat-hd-txt">
         <b id="chatTitle">Calculadora · Deltacor</b>
-        <small id="chatSubtitle">Solvencia 3×, pagas, fianza y cuotas al instante</small>
+        <small id="chatSubtitle">Solvencia (renta ≤ 40 %), pagas, fianza y cuotas al instante</small>
       </div>
     </div>
     <div class="chat-hd-acts">
@@ -1367,7 +1367,7 @@ footer a{color:var(--b1);text-decoration:none;font-weight:600}
         <input id="calcInput" type="text" maxlength="240" autocomplete="off" placeholder="Ej: 2400 en 14 pagas, REF-04, 1250 entre 2, (1800+1500)/3">
         <button class="btn sm chat-send" id="calcSubmitBtn" type="submit">Calcular</button>
       </div>
-      <span class="calc-hint">Solvencia 3×, 12/14 pagas, entrada, reparto entre personas, REF-XX o cuentas libres.</span>
+      <span class="calc-hint">Solvencia (renta ≤ 40 % de ingresos), 12/14 pagas, entrada, reparto entre personas, REF-XX o cuentas libres.</span>
     </form>
   </div>
 
@@ -1429,7 +1429,11 @@ import {
   ARCHIVE_SHEET_NAME,
   ARCHIVE_HEADERS,
   ALLOWED_ROUTES,
-  ROUTE_TITLES
+  ROUTE_TITLES,
+  SOLVENCY_MAX_RENT_PCT,
+  maxRentForIncome,
+  minIncomeForRent,
+  meetsSolvency
 } from "./src/config.js";
 import {
   sha256Hex,
@@ -1532,7 +1536,7 @@ function solToSheetRow(s) {
     Number(s.ninos || 0),
     sanitizeSheetCell(s.mascotas || 'No'),
     Number(s.ingresos || 0),
-    Math.floor(Number(s.ingresos || 0) / 3),
+    maxRentForIncome(s.ingresos),
     sanitizeSheetCell(s.aval || 'No'),
     sanitizeSheetCell((s.selecciones || []).map(x => `${x.ref} (${normSolStatus(x.estado)})`).join(' | ')),
     sanitizeSheetCell(s.otrasOpciones || 'No'),
@@ -2382,6 +2386,21 @@ const saveCfg = (c) => {
 /* Helpers */
 const $ = id => document.getElementById(id);
 const eur = n => Number(n || 0).toLocaleString('es-ES') + ' €';
+// Solvencia (src/config.js): la renta no puede superar el SOLVENCY_MAX_RENT_PCT (40 %) de los ingresos netos
+const solvencyPct = (rent, income) => (Number(income) > 0 ? Math.round((Number(rent) / Number(income)) * 1000) / 10 : 0);
+const fmtPct = p => `${Number(p || 0).toLocaleString('es-ES', { maximumFractionDigits: 1 })}%`;
+function solvencyVerdict(rent, income) {
+  const pct = solvencyPct(rent, income);
+  if (meetsSolvency(income, rent)) {
+    return { ok: true, cls: 'ok', pct, text: `Cumples la solvencia: la renta es el ${fmtPct(pct)} de tus ingresos (máximo ${SOLVENCY_MAX_RENT_PCT}%).` };
+  }
+  return {
+    ok: false,
+    cls: 'bad',
+    pct,
+    text: `La renta supone el ${fmtPct(pct)} de tus ingresos y supera el máximo del ${SOLVENCY_MAX_RENT_PCT}%. Necesitas ingresos conjuntos de al menos ${eur(minIncomeForRent(rent))}/mes (sumando un cotitular) o aportar aval.`
+  };
+}
 const notify = m => { const t = $('toast'); if (!t) return; t.textContent = m; t.classList.add('on'); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('on'), 3200); };
 const safeShowModal = (dlg = $('dlg')) => {
   if (!dlg) return;
@@ -3262,7 +3281,7 @@ const DEFAULT_SITE_CONTENT = {
     { icon: 'file', title: 'Certificación Energética A', text: 'Edificio de consumo energético casi nulo con certificado general y específico por inmueble.' }
   ],
   condiciones: [
-    { title: '1. Solvencia económica mínima (Ratio 3x)', text: 'La suma de ingresos netos mensuales demostrables de los titulares del contrato debe ser igual o superior a 3 veces la renta mensual de la vivienda elegida.' },
+    { title: '1. Solvencia económica mínima (renta ≤ 40 % de los ingresos)', text: 'La renta mensual de la vivienda elegida no puede superar el 40 % de la suma de ingresos netos mensuales demostrables de los titulares del contrato (equivale a ingresos de al menos 2,5 veces la renta).' },
     { title: '2. Fianza legal y garantías adicionales', text: 'Se solicita 1 mensualidad de fianza legal (depositada en la Agencia de Vivienda Social de la Comunidad de Madrid). En caso de no alcanzar el ratio de solvencia, valoramos positivamente la presentación de aval bancario o avalista personal de acreditada solvencia.' },
     { title: '3. Documentación necesaria (solo tras pre-aprobación)', text: 'No pedimos documentación sensible en el primer paso. Únicamente si tu candidatura pasa a estado Pre-aprobada te habilitaremos el enlace seguro de Rentger para adjuntar DNI/NIE, últimas 3 nóminas, contrato laboral y vida laboral.' },
     { title: '4. Fases hasta la firma y entrega de llaves', text: '① Envío de solicitud única → ② Estudio preliminar → ③ Pre-aprobación y subida documental en Rentger → ④ Visita presencial a la vivienda → ⑤ Firma de contrato y entrega.' }
@@ -3335,6 +3354,15 @@ const unitDistLabel = v => {
   return `${h} hab · ${b} baño${b > 1 ? 's' : ''}`;
 };
 
+// Textos antiguos del criterio de solvencia (ingresos ≥ 3 × renta) guardados tal cual en Firestore:
+// si coinciden EXACTAMENTE con el texto por defecto anterior se sustituyen por el nuevo (renta ≤ 40 %).
+// Cualquier texto personalizado desde el panel se respeta sin cambios.
+const LEGACY_SOLVENCY_TEXTS = new Map([
+  ['1. Solvencia económica mínima (Ratio 3x)', '1. Solvencia económica mínima (renta ≤ 40 % de los ingresos)'],
+  ['La suma de ingresos netos mensuales demostrables de los titulares del contrato debe ser igual o superior a 3 veces la renta mensual de la vivienda elegida.', 'La renta mensual de la vivienda elegida no puede superar el 40 % de la suma de ingresos netos mensuales demostrables de los titulares del contrato (equivale a ingresos de al menos 2,5 veces la renta).']
+]);
+const migrateLegacySolvencyText = txt => LEGACY_SOLVENCY_TEXTS.get(String(txt).trim()) || txt;
+
 function mergeSiteContent(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
   const d = DEFAULT_SITE_CONTENT;
@@ -3373,8 +3401,8 @@ function mergeSiteContent(raw) {
     condiciones: d.condiciones.map((defItem, i) => {
       const incoming = Array.isArray(src.condiciones) ? src.condiciones[i] : null;
       return {
-        title: incoming?.title !== undefined ? String(incoming.title) : defItem.title,
-        text: incoming?.text !== undefined ? String(incoming.text) : defItem.text
+        title: migrateLegacySolvencyText(incoming?.title !== undefined ? String(incoming.title) : defItem.title),
+        text: migrateLegacySolvencyText(incoming?.text !== undefined ? String(incoming.text) : defItem.text)
       };
     }),
     aboutBullets: d.aboutBullets.map((defItem, i) => {
@@ -3408,7 +3436,7 @@ function getPromoPhotos() {
 }
 
 const DEFAULT_BLOG = [
-  { id: 1, title: 'Cómo preparar tu solicitud y acelerar la pre-aprobación', date: '10 Nov 2026', cat: 'Guía Candidatos', body: 'Antes de enviar tu candidatura, calcula que la suma de ingresos netos mensuales de los titulares cubra al menos 3 veces la renta mensual. Ten preparados en formato PDF tu DNI/NIE, las 3 últimas nóminas, el contrato laboral y tu vida laboral actualizada para subirlos a Rentger en cuanto recibas la pre-aprobación.' },
+  { id: 1, title: 'Cómo preparar tu solicitud y acelerar la pre-aprobación', date: '10 Nov 2026', cat: 'Guía Candidatos', body: 'Antes de enviar tu candidatura, comprueba que la renta mensual no supere el 40 % de la suma de ingresos netos mensuales de los titulares (es decir, que los ingresos sean al menos 2,5 veces la renta). Ten preparados en formato PDF tu DNI/NIE, las 3 últimas nóminas, el contrato laboral y tu vida laboral actualizada para subirlos a Rentger en cuanto recibas la pre-aprobación.' },
   { id: 2, title: 'Ventajas de vivir en una promoción de obra nueva con calificación A', date: '04 Nov 2026', cat: 'Eficiencia y Hogar', body: 'Todas las viviendas de nuestra promoción en Móstoles cuentan con aislamiento térmico reforzado, carpintería con rotura de puente térmico y sistema de aerotermia, lo que reduce hasta un 45 % el consumo energético mensual frente a viviendas convencionales.' },
   { id: 3, title: 'Normas básicas de convivencia y uso de zonas comunes', date: '28 Oct 2026', cat: 'Comunidad', body: 'Para garantizar el descanso y bienestar de los vecinos, te recordamos respetar los horarios de silencio nocturno, mantener limpios los accesos a garajes y trasteros, y cumplir con la normativa interna de la comunidad.' }
 ];
@@ -4724,7 +4752,7 @@ const DOC_PROFILES = {
     items: [
       { id: 'dni', text: 'DNI o NIE en vigor de todos los titulares mayores de edad' },
       { id: 'contrato', text: 'Contrato de trabajo indefinido (o antigüedad demostrable)' },
-      { id: 'nominas', text: '3 últimas nóminas (ratio orientativo: ingresos ≥ 3× la renta)' },
+      { id: 'nominas', text: '3 últimas nóminas (la renta no debe superar el 40 % de los ingresos netos)' },
       { id: 'vida', text: 'Informe de Vida Laboral actualizado (Tesorería SS)' },
       { id: 'irpf', text: 'Última declaración de la Renta (IRPF) o certificado de retenciones' }
     ]
@@ -4744,7 +4772,7 @@ const DOC_PROFILES = {
     items: [
       { id: 'dni', text: 'DNI o NIE en vigor de titulares y del avalista solidario' },
       { id: 'ing_tit', text: 'Justificante de ingresos, beca o contrato de los titulares' },
-      { id: 'ing_av', text: '3 últimas nóminas o IRPF del avalista (ratio 3× cubierto)' },
+      { id: 'ing_av', text: '3 últimas nóminas o IRPF del avalista (que cubra el criterio del 40 %)' },
       { id: 'vida_av', text: 'Contrato laboral o Vida Laboral actualizada del avalista' },
       { id: 'aval_alt', text: 'Opcional: pre-aprobación de aval bancario o seguro de caución' }
     ]
@@ -5003,7 +5031,7 @@ const propertyCard = v => {
     </div>
     <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:auto;padding-top:6px;border-top:1px solid var(--line)">
       <span class="price">${eur(v.r)}<small class="m">/mes</small></span>
-      <span class="m">Solvencia: ${eur(v.r * 3)}</span>
+      <span class="m">Ingresos mín.: ${eur(minIncomeForRent(v.r))}</span>
     </div>
     <div class="card-actions">
       <a class="btn g sm" style="flex:1" href="#ficha/${safeRefUri}">Ver ficha y fotos</a>
@@ -5162,15 +5190,15 @@ function bindUniqueForm(hostRoot = document) {
       elLiveSolv.textContent = 'Introduce tus ingresos netos mensuales para comprobar al instante tu solvencia frente a las viviendas elegidas.';
       return;
     }
-    const maxRent = Math.floor(inc / 3);
+    const maxRent = maxRentForIncome(inc);
     const matching = avail.filter(v => v.r <= maxRent);
     if (!SEL.length) {
       elLiveSolv.innerHTML = `Con <b>${eur(inc)}/mes</b> alcanzas solvencia directa para rentas de hasta <b>${eur(maxRent)}/mes</b> (${matching.length} viviendas disponibles).`;
       return;
     }
-    const okRefs = SEL.filter(r => { const v = V.find(x => x.ref === r); return v && inc >= v.r * 3; });
+    const okRefs = SEL.filter(r => { const v = V.find(x => x.ref === r); return v && meetsSolvency(inc, v.r); });
     const warnRefs = SEL.filter(r => !okRefs.includes(r));
-    elLiveSolv.innerHTML = `Renta máxima recomendada (ratio 3x): <b>${eur(maxRent)}/mes</b>. ` +
+    elLiveSolv.innerHTML = `Renta máxima (${SOLVENCY_MAX_RENT_PCT}% de tus ingresos): <b>${eur(maxRent)}/mes</b>. ` +
       (okRefs.length ? `<span style="color:var(--ok-tx)">${ICO('check')} Cumples solvencia directa en: ${okRefs.map(esc).join(', ')}.</span> ` : '') +
       (warnRefs.length ? `<span style="color:var(--warn-tx)">${ICO('warn')} Requerirá aval en: ${warnRefs.map(esc).join(', ')}.</span>` : '');
   };
@@ -6115,15 +6143,11 @@ function renderApp() {
     const garantia = cur.r;
     const entrada = cur.r + fianza + garantia;
     const incNum = Number(alzadoIncome) || 0;
-    const ratioPct = incNum > 0 ? Math.round((cur.r / incNum) * 100) : 0;
-    const ratioCls = ratioPct <= 33 ? 'ok' : ratioPct <= 40 ? 'warn' : 'bad';
-    const ratioMsg = incNum > 0
-      ? (ratioPct <= 33
-          ? `Óptimo (${ratioPct}% de tus ingresos): cumples el criterio de solvencia 3x (${eur(cur.r * 3)}/mes).`
-          : ratioPct <= 40
-            ? `Ajustado (${ratioPct}% de tus ingresos): podría requerir aval o segundo titular.`
-            : `Por encima del ratio (${ratioPct}% de tus ingresos): recomendamos ingresos conjuntos ≥ ${eur(cur.r * 3)}/mes.`)
-      : `Introduce tus ingresos netos mensuales para comprobar el esfuerzo sobre esta vivienda (mínimo orientativo: ${eur(cur.r * 3)}/mes).`;
+    const ratioVerdict = incNum > 0 ? solvencyVerdict(cur.r, incNum) : null;
+    const ratioCls = ratioVerdict ? ratioVerdict.cls : '';
+    const ratioMsg = ratioVerdict
+      ? ratioVerdict.text
+      : `Introduce tus ingresos netos mensuales para comprobar la solvencia sobre esta vivienda (ingresos mínimos: ${eur(minIncomeForRent(cur.r))}/mes).`;
 
     const roomPalette = { 1: '#a3d959', 2: '#84bd38', 3: '#5a8e1b', 4: '#3c4d5b', 5: '#24303a' };
     const legendHtml = alzadoColorMode === 'status'
@@ -6162,7 +6186,7 @@ function renderApp() {
             <div class="alz-sim-row"><span>Fianza legal (1 mes · AVS Madrid)</span><b>${eur(fianza)}</b></div>
             <div class="alz-sim-row"><span>Garantía adicional (1 mes)</span><b>${eur(garantia)}</b></div>
             <div class="alz-sim-row"><span>Total estimado a la firma</span><b style="color:var(--b1)">${eur(entrada)}</b></div>
-            <div class="alz-sim-row"><span>Ingresos mínimos (regla 3x)</span><b>${eur(cur.r * 3)} / mes</b></div>
+            <div class="alz-sim-row"><span>Ingresos mínimos (renta ≤ ${SOLVENCY_MAX_RENT_PCT}%)</span><b>${eur(minIncomeForRent(cur.r))} / mes</b></div>
           </div>
           <label style="margin-bottom:6px;font-size:.78rem">Tus ingresos netos mensuales (€)
             <input id="alzIncomeInp" type="number" inputmode="decimal" min="0" max="1000000" step="any" value="${esc(alzadoIncome)}" placeholder="Ej: 3200">
@@ -6385,7 +6409,7 @@ function renderApp() {
             ${isAdmin && cur.active === false ? `<div style="margin-bottom:10px"><span class="st OFF">Desactivada / Oculta en web pública</span></div>` : ''}
             <div class="alz-insp-price">
               <span class="price">${eur(cur.r)}<small style="font:600 .8rem 'Plus Jakarta Sans',sans-serif;color:var(--mut)"> /mes</small></span>
-              <span class="m" style="font-size:.78rem">Solvencia 3x: <b>${eur(cur.r * 3)}</b></span>
+              <span class="m" style="font-size:.78rem">Ingresos mín.: <b>${eur(minIncomeForRent(cur.r))}</b></span>
             </div>
             <div class="alz-insp-tabs">
               <button type="button" class="${alzadoInspTab === 'specs' ? 'on' : ''}" data-alz-itab="specs">Resumen</button>
@@ -6527,17 +6551,12 @@ function renderApp() {
         if (!box) return;
         if (n <= 0) {
           box.className = 'alz-ratio-box';
-          box.textContent = `Introduce tus ingresos netos mensuales para comprobar el esfuerzo sobre esta vivienda (mínimo orientativo: ${eur(cur.r * 3)}/mes).`;
+          box.textContent = `Introduce tus ingresos netos mensuales para comprobar la solvencia sobre esta vivienda (ingresos mínimos: ${eur(minIncomeForRent(cur.r))}/mes).`;
           return;
         }
-        const pct = Math.round((cur.r / n) * 100);
-        const cls = pct <= 33 ? 'ok' : pct <= 40 ? 'warn' : 'bad';
-        box.className = 'alz-ratio-box ' + cls;
-        box.textContent = pct <= 33
-          ? `Óptimo (${pct}% de tus ingresos): cumples el criterio de solvencia 3x (${eur(cur.r * 3)}/mes).`
-          : pct <= 40
-            ? `Ajustado (${pct}% de tus ingresos): podría requerir aval o segundo titular.`
-            : `Por encima del ratio (${pct}% de tus ingresos): recomendamos ingresos conjuntos ≥ ${eur(cur.r * 3)}/mes.`;
+        const verdict = solvencyVerdict(cur.r, n);
+        box.className = 'alz-ratio-box ' + verdict.cls;
+        box.textContent = verdict.text;
       };
     }
   };
@@ -7204,7 +7223,7 @@ function renderApp() {
         : `${v.g ? 'Garaje sí' : 'Sin garaje'} · ${v.tr ? 'Trastero sí' : 'Sin trastero'}`],
       ['Renta mensual', v => `<b style="color:var(--b1)">${eur(v.r)}/mes</b>`],
       ['Fianza legal (1 mes)', v => eur(v.r)],
-      ['Solvencia mínima (3x)', v => `<b>${eur(v.r * 3)}/mes</b>`]
+      [`Ingresos mínimos (renta ≤ ${SOLVENCY_MAX_RENT_PCT}%)`, v => `<b>${eur(minIncomeForRent(v.r))}/mes</b>`]
     ];
     $('dlg').classList.add('wide');
     $('dlg').innerHTML = `
@@ -7411,7 +7430,7 @@ function renderApp() {
     }
     if ($('catSolvHint')) {
       $('catSolvHint').innerHTML = mx < Infinity
-        ? `Presupuesto ≤ <b>${eur(mx)}/mes</b> · Solvencia orientativa (3×): <b>${eur(mx * 3)}/mes</b>`
+        ? `Presupuesto ≤ <b>${eur(mx)}/mes</b> · Ingresos mínimos (renta ≤ ${SOLVENCY_MAX_RENT_PCT}%): <b>${eur(minIncomeForRent(mx))}/mes</b>`
         : `Rango actual: <b>${eur(rawMin)} – ${eur(rawMax)}/mes</b>`;
     }
     $('gr').innerHTML = res.length
@@ -7484,7 +7503,7 @@ function renderApp() {
 
   const updateSim = () => {
     const inc = Math.max(0, Number($('ing').value || 0));
-    const maxR = Math.floor(inc / 3);
+    const maxR = maxRentForIncome(inc);
     $('mxr').textContent = eur(maxR);
     const opts = V.filter(v => isUnitBookable(v) && v.r <= maxR);
     $('sim').innerHTML = opts.length
@@ -8163,7 +8182,7 @@ function renderFicha(ref) {
         <div class="spec-box"><small>Orientación</small><b>${esc(v.ori)}</b></div>
         <div class="spec-box"><small>${isNave ? 'Patio / Muelle' : 'Terraza'}</small><b>${v.t ? (isNave ? 'Sí, incluido' : 'Sí, incluida') : 'No'}</b></div>
         <div class="spec-box"><small>${isNave ? 'Parking y Oficina' : 'Garaje y Trastero'}</small><b>${isNave ? `${v.g ? 'Parking sí' : 'Sin parking'} · ${v.tr ? 'Oficina sí' : 'Sin oficina'}` : `${v.g ? 'Garaje sí' : 'Sin garaje'} · ${v.tr ? 'Trastero sí' : 'Sin trastero'}`}</b></div>
-        <div class="spec-box"><small>Ingresos mínimos</small><b>${eur(rentVal * 3)}/mes</b></div>
+        <div class="spec-box"><small>Ingresos mínimos</small><b>${eur(minIncomeForRent(rentVal))}/mes</b></div>
       </div>
 
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">
@@ -8200,7 +8219,7 @@ function renderFicha(ref) {
       <div class="prep-row"><span>Fianza legal (1 mes · AVS Madrid)</span><b>${eur(rentVal)}</b></div>
       <div class="prep-row"><span>Garantía adicional (1 mes · recuperable)</span><b>${eur(rentVal)}</b></div>
       <div class="prep-row total"><span>Total estimado a la firma</span><b>${eur(rentVal * 3)}</b></div>
-      <div class="prep-row" style="margin-top:4px"><span>Ingresos mínimos recomendados (3×)</span><b>${eur(rentVal * 3)}/mes</b></div>
+      <div class="prep-row" style="margin-top:4px"><span>Ingresos mínimos (renta ≤ ${SOLVENCY_MAX_RENT_PCT}%)</span><b>${eur(minIncomeForRent(rentVal))}/mes</b></div>
       <p class="m" style="font-size:.77rem;margin-top:8px">Arrendamiento directo con la propiedad (Deltacor Properties S.L.). La fianza y la garantía se devuelven al finalizar el contrato conforme a la LAU.</p>
     </div>
 
@@ -10359,7 +10378,7 @@ function renderAdmin(subTab) {
     </div>
 
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
-      <p class="m" style="margin:0">Cruce automático de solvencia (ratio 3x). Estados: <b style="color:var(--warn-tx)">En revisión</b> · <b style="color:var(--ok-tx)">Aprobado</b> · <b style="color:var(--b1)">Vendido (mueve a Archivo)</b>.</p>
+      <p class="m" style="margin:0">Cruce automático de solvencia (renta ≤ ${SOLVENCY_MAX_RENT_PCT}% de los ingresos). Estados: <b style="color:var(--warn-tx)">En revisión</b> · <b style="color:var(--ok-tx)">Aprobado</b> · <b style="color:var(--b1)">Vendido (mueve a Archivo)</b>.</p>
       <span class="m" id="candFilterCount" style="font-weight:700"></span>
     </div>
 
@@ -10376,7 +10395,7 @@ function renderAdmin(subTab) {
       </select>
       <select id="candFilterSolv" aria-label="Filtrar por solvencia">
         <option value="ALL">Toda solvencia</option>
-        <option value="ok">Solvencia OK (3×)</option>
+        <option value="ok">Solvencia OK (≤ ${SOLVENCY_MAX_RENT_PCT}%)</option>
         <option value="aval">Requiere aval</option>
       </select>
     </div>
@@ -10388,7 +10407,7 @@ function renderAdmin(subTab) {
       if (!sels.length) return false;
       return sels.every(sel => {
         const prop = V.find(v => v.ref === sel.ref);
-        return prop && Number(s.ingresos || 0) >= Number(prop.r || 0) * 3;
+        return prop && meetsSolvency(s.ingresos, prop.r);
       });
     };
 
@@ -10439,7 +10458,7 @@ function renderAdmin(subTab) {
       host.innerHTML = items.map(s => {
         const safeIngresos = Number(s.ingresos) || 0;
         const safeSels = Array.isArray(s.selecciones) ? s.selecciones : [];
-        const maxRent = Math.floor(safeIngresos / 3);
+        const maxRent = maxRentForIncome(safeIngresos);
         const matchingOther = avail.filter(v => v.r <= maxRent && !safeSels.some(x => x.ref === v.ref));
         const replyMsg = buildCandidateReplyMessage(s);
         const waNum = formatWaPhone(s.telefono);
@@ -10454,7 +10473,7 @@ function renderAdmin(subTab) {
             <div style="display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap">
               <div style="text-align:right">
                 <div style="font-weight:800;color:var(--b1);font-size:1.05rem">Ingresos: ${eur(safeIngresos)}/mes</div>
-                <div class="m">Renta máx. 3x: <b>${eur(maxRent)}/mes</b> · ${esc(s.fecha)}</div>
+                <div class="m">Renta máx. (${SOLVENCY_MAX_RENT_PCT}%): <b>${eur(maxRent)}/mes</b> · ${esc(s.fecha)}</div>
               </div>
               <button type="button" class="btn bad sm" data-reject-sol="${esc(s.id)}">Rechazar candidatura</button>
             </div>
@@ -10463,7 +10482,7 @@ function renderAdmin(subTab) {
           <div style="display:grid;gap:8px">
             ${safeSels.map((sel, selIdx) => {
               const prop = V.find(v => v.ref === sel.ref);
-              const cumple = prop && safeIngresos >= prop.r * 3;
+              const cumple = prop && meetsSolvency(safeIngresos, prop.r);
               const curSt = normSolStatus(sel.estado);
               const cls = statusCls(curSt);
               return `
@@ -10485,7 +10504,7 @@ function renderAdmin(subTab) {
 
           <div class="m" style="margin-top:10px">
             <b>Cruce automático con otras viviendas libres (${matchingOther.length}):</b>
-            ${matchingOther.length ? matchingOther.slice(0, 12).map(v => `${esc(v.ref)} (${eur(v.r)})`).join(', ') + (matchingOther.length > 12 ? '…' : '') : 'Ninguna disponible dentro del ratio 3x sin aval.'}
+            ${matchingOther.length ? matchingOther.slice(0, 12).map(v => `${esc(v.ref)} (${eur(v.r)})`).join(', ') + (matchingOther.length > 12 ? '…' : '') : `Ninguna disponible con renta ≤ ${SOLVENCY_MAX_RENT_PCT}% de sus ingresos (sin aval ni cotitular).`}
           </div>
           ${s.comentario ? `<div class="m" style="margin-top:6px">${ICO('note')} <i>"${esc(s.comentario)}"</i></div>` : ''}
 
@@ -12510,7 +12529,7 @@ function initFloatingChat() {
     paneMail.hidden = isCalc;
     titleEl.textContent = isCalc ? 'Calculadora · Deltacor' : 'Consultas · Deltacor';
     subEl.textContent = isCalc
-      ? 'Solvencia 3×, pagas, fianza y cuotas al instante'
+      ? 'Solvencia (renta ≤ 40 %), pagas, fianza y cuotas al instante'
       : 'Respuesta directa por correo · Obra nueva';
     syncClearButton();
     if (isOpen) {
@@ -12590,16 +12609,13 @@ function initFloatingChat() {
     const monthlyRounded = Math.round(monthlyIncome);
     lastCalcIncome = monthlyRounded;
 
-    const maxDirect = Math.floor(monthlyRounded / 3);
-    const maxAval = Math.floor(monthlyRounded * 0.4);
-    const matching = availUnits.filter(v => v.r <= maxDirect);
-    const withAval = availUnits.filter(v => v.r > maxDirect && v.r <= maxAval);
-    const refRent = matching.length ? matching[matching.length - 1].r : (withAval.length ? withAval[0].r : maxDirect);
+    const maxDirect = maxRentForIncome(monthlyRounded);
+    const matching = availUnits.filter(v => meetsSolvency(monthlyRounded, v.r));
+    const refRent = matching.length ? matching[matching.length - 1].r : maxDirect;
 
     const rows = [
       { label: sourceLabel, value: `${eur(monthlyRounded)}/mes` },
-      { label: 'Renta máxima directa (ratio 3×)', value: `${eur(maxDirect)}/mes`, em: true },
-      { label: 'Con aval o cotitular (hasta 40%)', value: `${eur(maxAval)}/mes` },
+      { label: `Renta máxima (${SOLVENCY_MAX_RENT_PCT}% de tus ingresos)`, value: `${eur(maxDirect)}/mes`, em: true },
       { label: 'Entrada estimada (1.er mes + fianza + garantía)', value: eur(refRent * 3) },
       { label: 'Margen libre mensual tras renta máx.', value: `${eur(monthlyRounded - maxDirect)}/mes` }
     ];
@@ -12613,37 +12629,32 @@ function initFloatingChat() {
 
     rows.push({
       label: habFilter ? `Disponibles de ${habFilter} hab. compatibles` : 'Viviendas disponibles compatibles',
-      value: `${matching.length} directas${withAval.length ? ` (+${withAval.length} con aval)` : ''}`
+      value: `${matching.length}`
     });
 
     let status;
     if (matching.length > 0) {
       status = {
         cls: 'ok',
-        text: `Solvencia directa OK: encajas en ${matching.length} ${matching.length === 1 ? 'vivienda disponible' : 'viviendas disponibles'}${habFilter ? ` de ${habFilter} hab.` : ''} (desde ${eur(matching[0].r)}/mes).`
-      };
-    } else if (withAval.length > 0) {
-      status = {
-        cls: 'warn',
-        text: `Tu máximo 3× es ${eur(maxDirect)}/mes. Con aval o cotitular puedes optar a ${withAval.length} ${withAval.length === 1 ? 'vivienda' : 'viviendas'} desde ${eur(withAval[0].r)}/mes.`
+        text: `Cumples la solvencia en ${matching.length} ${matching.length === 1 ? 'vivienda disponible' : 'viviendas disponibles'}${habFilter ? ` de ${habFilter} hab.` : ''} (desde ${eur(matching[0].r)}/mes): la renta no supera el ${SOLVENCY_MAX_RENT_PCT}% de tus ingresos.`
       };
     } else {
       const cheapest = availUnits[0] || availAll[0];
       status = {
-        cls: 'bad',
+        cls: cheapest ? 'warn' : 'bad',
         text: cheapest
-          ? `La vivienda libre más económica${habFilter && availUnits.length ? ` de ${habFilter} hab.` : ''} es ${cheapest.ref} (${eur(cheapest.r)}/mes), que requiere ${eur(cheapest.r * 3)}/mes en ratio 3×.`
+          ? `Tu renta máxima es ${eur(maxDirect)}/mes. La vivienda libre más económica${habFilter && availUnits.length ? ` de ${habFilter} hab.` : ''} es ${cheapest.ref} (${eur(cheapest.r)}/mes) y requiere ingresos de al menos ${eur(minIncomeForRent(cheapest.r))}/mes: puedes sumarlos con un cotitular o aportar aval.`
           : 'Actualmente no hay viviendas libres en ese rango.'
       };
     }
 
-    const bestUnits = (matching.length ? matching : withAval).slice(0, 4).map(u => ({ ref: u.ref, h: u.h, m2: u.m2, r: u.r }));
+    const bestUnits = matching.slice(0, 4).map(u => ({ ref: u.ref, h: u.h, m2: u.m2, r: u.r }));
     return {
       title: habFilter ? `Simulación de solvencia · ${habFilter} habitaciones` : 'Simulación de solvencia y cuotas',
       rows,
       status,
       units: bestUnits,
-      handoff: `Hola, con unos ingresos equivalentes a ${eur(monthlyRounded)}/mes (renta máxima 3× de ${eur(maxDirect)}/mes${people > 1 ? `, para ${people} personas` : ''}${habFilter ? `, buscando ${habFilter} habitaciones` : ''}) me gustaría consultar las viviendas disponibles que mejor encajan.`
+      handoff: `Hola, con unos ingresos equivalentes a ${eur(monthlyRounded)}/mes (renta máxima del ${SOLVENCY_MAX_RENT_PCT}%: ${eur(maxDirect)}/mes${people > 1 ? `, para ${people} personas` : ''}${habFilter ? `, buscando ${habFilter} habitaciones` : ''}) me gustaría consultar las viviendas disponibles que mejor encajan.`
     };
   }
 
@@ -12662,12 +12673,11 @@ function initFloatingChat() {
         { label: 'Resultado', value: fmtCalcNum(mathVal), em: true }
       ];
       if (mathVal >= 1500 && mathVal <= 25000) {
-        rows.push({ label: 'Si son ingresos/mes → renta máx. 3×', value: `${eur(Math.floor(mathVal / 3))}/mes` });
-        rows.push({ label: 'Con aval (hasta 40%)', value: `${eur(Math.floor(mathVal * 0.4))}/mes` });
+        rows.push({ label: `Si son ingresos/mes → renta máx. (${SOLVENCY_MAX_RENT_PCT}%)`, value: `${eur(maxRentForIncome(mathVal))}/mes` });
       } else if (mathVal >= 600 && mathVal < 1500) {
         rows.push({ label: 'Coste anual (× 12 meses)', value: eur(Math.round(mathVal * 12)) });
         rows.push({ label: 'Entrada a la firma (× 3 meses)', value: eur(Math.round(mathVal * 3)) });
-        rows.push({ label: 'Ingresos mínimos 3×', value: `${eur(Math.round(mathVal * 3))}/mes` });
+        rows.push({ label: `Si es la renta → ingresos mínimos (renta ≤ ${SOLVENCY_MAX_RENT_PCT}%)`, value: `${eur(minIncomeForRent(mathVal))}/mes` });
       }
       return {
         title: 'Resultado del cálculo',
@@ -12727,7 +12737,7 @@ function initFloatingChat() {
         { label: `Cuota mensual por persona (${people} pers.)`, value: `${fmtCalcNum(perPerson)} €/mes`, em: true },
         { label: 'Total a la firma (1.er mes + fianza + garantía)', value: eur(totalEntry) },
         { label: 'Entrada inicial por persona', value: `${fmtCalcNum(entryPerPerson)} €` },
-        { label: 'Ingresos mínimos por persona (ratio 3×)', value: `${fmtCalcNum((rent / people) * 3)} €/mes` }
+        { label: `Ingresos conjuntos mínimos (renta ≤ ${SOLVENCY_MAX_RENT_PCT}%)`, value: `${eur(minIncomeForRent(rent))}/mes · ${fmtCalcNum(minIncomeForRent(rent) / people)} € por persona` }
       ];
       return {
         title: `Reparto de ${eur(rent)}/mes entre ${people} personas`,
@@ -12745,25 +12755,21 @@ function initFloatingChat() {
       const rentVal = sorted[sorted.length - 1];
       if (incomeRaw >= 1200 && rentVal >= 500 && rentVal < incomeRaw) {
         const income = has14Pagas ? Math.round((incomeRaw * 14) / 12) : (isAnnual && incomeRaw > 12000 ? Math.round(incomeRaw / 12) : incomeRaw);
-        const pct = Math.round((rentVal / income) * 100);
+        const verdict = solvencyVerdict(rentVal, income);
         const leftover = income - rentVal;
-        const req = rentVal * 3;
+        const req = minIncomeForRent(rentVal);
         return {
           title: `Esfuerzo financiero · ${eur(rentVal)}/mes`,
           rows: [
             { label: has14Pagas ? 'Ingresos mensuales prorrateados (14 pagas)' : 'Ingresos netos mensuales', value: `${eur(income)}/mes` },
             { label: 'Renta mensual del alquiler', value: `${eur(rentVal)}/mes` },
-            { label: 'Porcentaje de esfuerzo', value: `${pct}% de tus ingresos`, em: true },
+            { label: 'Porcentaje de esfuerzo', value: `${fmtPct(verdict.pct)} de tus ingresos (máx. ${SOLVENCY_MAX_RENT_PCT}%)`, em: true },
             { label: 'Te sobra al mes tras alquiler', value: `${eur(leftover)}/mes`, em: true },
             { label: 'Coste entrada a la firma (3 meses)', value: eur(rentVal * 3) },
-            { label: 'Ingresos mínimos 3× para esta renta', value: `${eur(req)}/mes` }
+            { label: `Ingresos mínimos para esta renta (≤ ${SOLVENCY_MAX_RENT_PCT}%)`, value: `${eur(req)}/mes` }
           ],
-          status: pct <= 33
-            ? { cls: 'ok', text: `Solvencia directa OK (${pct}% ≤ 33%). Cumples el criterio 3×.` }
-            : pct <= 40
-              ? { cls: 'warn', text: `Esfuerzo ajustado (${pct}%). Recomendable aval o cotitular.` }
-              : { cls: 'bad', text: `Esfuerzo elevado (${pct}%). Para ${eur(rentVal)}/mes se recomiendan ${eur(req)}/mes.` },
-          handoff: `Hola, con unos ingresos de ${eur(income)}/mes estoy valorando un alquiler de ${eur(rentVal)}/mes (esfuerzo ${pct}%). ¿Qué viviendas disponibles encajan?`
+          status: { cls: verdict.cls, text: verdict.text },
+          handoff: `Hola, con unos ingresos de ${eur(income)}/mes estoy valorando un alquiler de ${eur(rentVal)}/mes (esfuerzo ${fmtPct(verdict.pct)}). ¿Qué viviendas disponibles encajan?`
         };
       }
     }
@@ -12778,25 +12784,21 @@ function initFloatingChat() {
         else if (isAnnual && income > 10000) income = Math.round(income / 12);
         lastCalcIncome = income;
       }
-      const entrada = unit.r * 3;
-      const reqIncome = unit.r * 3;
+      const entrada = unit.r * 3; // 1.er mes + fianza + garantía (no es la solvencia)
+      const reqIncome = minIncomeForRent(unit.r);
       const pm2 = unit.m2 > 0 ? (unit.r / unit.m2).toFixed(1) : '0.0';
       const rows = [
         { label: 'Vivienda', value: `${unit.portal} · ${floorFullLabel(unit.pl)} · ${unit.h} hab · ${unit.m2} m²` },
         { label: unit.g ? 'Renta mensual (garaje incl.)' : 'Renta mensual', value: `${eur(unit.r)}/mes (${pm2} €/m²)`, em: true },
         { label: 'Firma (1.er mes + fianza + garantía)', value: eur(entrada) },
         { label: 'Coste anual (12 meses)', value: eur(unit.r * 12) },
-        { label: 'Ingresos mínimos (ratio 3×)', value: `${eur(reqIncome)}/mes` }
+        { label: `Ingresos mínimos (renta ≤ ${SOLVENCY_MAX_RENT_PCT}%)`, value: `${eur(reqIncome)}/mes` }
       ];
       let status = null;
       if (income > 0) {
-        const pct = Math.round((unit.r / income) * 100);
-        rows.push({ label: `Esfuerzo con ${eur(income)}/mes`, value: `${pct}% · sobran ${eur(income - unit.r)}/mes`, em: true });
-        status = pct <= 33
-          ? { cls: 'ok', text: `Solvencia directa OK (${pct}%). Cumples el ratio 3×.` }
-          : pct <= 40
-            ? { cls: 'warn', text: `Ratio ajustado (${pct}%). Podría requerir aval o cotitular.` }
-            : { cls: 'bad', text: `Esfuerzo elevado (${pct}%). Se recomiendan ingresos ≥ ${eur(reqIncome)}/mes.` };
+        const verdict = solvencyVerdict(unit.r, income);
+        rows.push({ label: `Esfuerzo con ${eur(income)}/mes`, value: `${fmtPct(verdict.pct)} · sobran ${eur(income - unit.r)}/mes`, em: true });
+        status = { cls: verdict.cls, text: verdict.text };
       }
       return {
         title: `${unit.ref} · ${stLabel(unit.st)}`,
@@ -12822,7 +12824,7 @@ function initFloatingChat() {
           { label: 'Garantía adicional (1 mes)', value: eur(rent) },
           { label: 'Total estimado a la firma (3 meses)', value: eur(total), em: true },
           { label: 'Coste anual de renta (12 meses)', value: eur(rent * 12) },
-          { label: 'Ingresos mínimos recomendados (3×)', value: `${eur(rent * 3)}/mes`, em: true }
+          { label: `Ingresos mínimos (renta ≤ ${SOLVENCY_MAX_RENT_PCT}%)`, value: `${eur(minIncomeForRent(rent))}/mes`, em: true }
         ],
         units: unitForEntry ? [{ ref: unitForEntry.ref, h: unitForEntry.h, m2: unitForEntry.m2, r: unitForEntry.r }] : nearUnits,
         handoff: `Hola, he calculado los gastos de entrada para una renta de ${eur(rent)}/mes (total estimado ${eur(total)}) y me gustaría confirmar condiciones.`
@@ -12843,7 +12845,7 @@ function initFloatingChat() {
           const range = minR === maxR ? `${eur(minR)}/mes` : `${eur(minR)} – ${eur(maxR)}/mes`;
           rows.push({
             label: `${h} hab. (${list.length} libres · media ${eur(avgR)})`,
-            value: `${range} · 3× desde ${eur(minR * 3)}`
+            value: `${range} · ingresos desde ${eur(minIncomeForRent(minR))}`
           });
         } else {
           rows.push({ label: `${h} hab.`, value: 'Sin unidades libres ahora' });
@@ -12861,7 +12863,7 @@ function initFloatingChat() {
       };
     }
 
-    // 8. Ingresos mensuales / 14 pagas / salario anual -> Simulación completa de solvencia 3×
+    // 8. Ingresos mensuales / 14 pagas / salario anual -> Simulación completa de solvencia (renta ≤ 40 %)
     if (allNums.length > 0) {
       const totalRaw = allNums.reduce((sum, n) => sum + n, 0);
       if (totalRaw < 400) {
@@ -12903,7 +12905,7 @@ function initFloatingChat() {
 
     const welcome = document.createElement('div');
     welcome.className = 'chat-msg bot';
-    welcome.textContent = 'Calcula al instante tu renta máxima (ratio 3×), prorrateo de 14 pagas, gastos de entrada, cuota por persona o cualquier operación para nuestras viviendas.';
+    welcome.textContent = 'Calcula al instante tu renta máxima (40 % de tus ingresos), prorrateo de 14 pagas, gastos de entrada, cuota por persona o cualquier operación para nuestras viviendas.';
     calcBody.appendChild(welcome);
 
     calcHistory.forEach(item => {

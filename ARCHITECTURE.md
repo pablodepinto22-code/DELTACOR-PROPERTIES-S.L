@@ -101,7 +101,7 @@ src/
 │   ├── router.js          # Enrutador SPA y navegación accesible
 │   ├── client-area.js     # Vistas de Mis solicitudes e Historial
 │   ├── admin-panel.js     # Sub-vistas del panel de administración
-│   └── floating-chat.js   # Calculadora 3x y consulta por correo
+│   └── floating-chat.js   # Calculadora de solvencia (renta ≤ 40 %) y consulta por correo
 └── styles/
     └── main.css           # Extracción progresiva del bloque <style> para endurecer style-src CSP
 ```
