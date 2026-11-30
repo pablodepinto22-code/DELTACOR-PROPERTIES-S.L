@@ -56,9 +56,32 @@ export function resolveWeb3FormsKey(raw, fallbackKey = DEFAULT_INTEGRATIONS.web3
   return (!k || LEGACY_WEB3FORMS_KEYS.has(k)) ? fallbackKey : k;
 }
 
+// Criterio de solvencia: la renta mensual NO puede superar el 40 % de los ingresos netos mensuales
+// (equivale a ingresos ≥ renta × 2,5). Única fuente de verdad para la web y la hoja de cálculo.
+export const SOLVENCY_MAX_RENT_PCT = 40;
+
+/** Renta mensual máxima que permite un nivel de ingresos (redondeada hacia abajo al euro). */
+export function maxRentForIncome(income) {
+  const inc = Math.max(0, Number(income) || 0);
+  return Math.floor((inc * SOLVENCY_MAX_RENT_PCT) / 100);
+}
+
+/** Ingresos netos mensuales mínimos para una renta (redondeados hacia arriba al euro). */
+export function minIncomeForRent(rent) {
+  const r = Math.max(0, Number(rent) || 0);
+  return Math.ceil((r * 100) / SOLVENCY_MAX_RENT_PCT);
+}
+
+/** ¿Cumple la solvencia? Comparación sin decimales: 40,4 % no se redondea a 40 %. */
+export function meetsSolvency(income, rent) {
+  const inc = Number(income) || 0;
+  const r = Number(rent) || 0;
+  return inc > 0 && r > 0 && inc * SOLVENCY_MAX_RENT_PCT >= r * 100;
+}
+
 export const SHEET_HEADERS = Object.freeze([
   'ID', 'Fecha', 'Nombre', 'Documento', 'Email', 'Estado', 'Teléfono',
-  'Adultos', 'Niños', 'Mascotas', 'Ingresos (€/mes)', 'Renta máx. 3x (€)',
+  'Adultos', 'Niños', 'Mascotas', 'Ingresos (€/mes)', 'Renta máx. 40% (€)',
   'Aval', 'Viviendas y estados', 'Otras opciones', 'Habitaciones', 'Comentarios'
 ]);
 

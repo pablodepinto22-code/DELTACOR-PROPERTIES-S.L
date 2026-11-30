@@ -19,7 +19,7 @@ var NOTIFY_EMAIL = '';
 // consultas públicas se guardan en la pestaña Consultas pero no envían aviso (evita agotar la cuota).
 var CONTACT_MAIL_RESERVE = 20;
 var CONTACT_TYPES = { consulta: 'Consulta rápida', chat: 'Chat de la web', lista_espera: 'Lista de espera', candidatura: 'Nueva candidatura' };
-var DEFAULT_HEADERS = ['ID','Fecha','Nombre','Documento','Email','Estado','Teléfono','Adultos','Niños','Mascotas','Ingresos (€/mes)','Renta máx. 3x (€)','Aval','Viviendas y estados','Otras opciones','Habitaciones','Comentarios'];
+var DEFAULT_HEADERS = ['ID','Fecha','Nombre','Documento','Email','Estado','Teléfono','Adultos','Niños','Mascotas','Ingresos (€/mes)','Renta máx. 40% (€)','Aval','Viviendas y estados','Otras opciones','Habitaciones','Comentarios'];
 var DEFAULT_ARCHIVE_HEADERS = DEFAULT_HEADERS.concat(['Promoción', 'Motivo archivo', 'Fecha archivo', 'Archivado por']);
 var MAX_PAYLOAD_BYTES = 524288; // 512 KB máximo por petición
 var MAX_BATCH_ITEMS = 500;

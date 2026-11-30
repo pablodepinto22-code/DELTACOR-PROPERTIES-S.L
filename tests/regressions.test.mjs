@@ -59,3 +59,35 @@ test('ninguna clave de Brevo en el repositorio (solo en Propiedades del script)'
   const gas = fs.readFileSync(path.join(ROOT, 'src/apps-script-template.js'), 'utf8');
   assert.match(gas, /getProperty\('BREVO_API_KEY'\)/);
 });
+
+test('solvencia: la renta no puede superar el 40 % de los ingresos netos', async () => {
+  const { SOLVENCY_MAX_RENT_PCT, maxRentForIncome, minIncomeForRent, meetsSolvency, SHEET_HEADERS } = await import('../src/config.js');
+  assert.equal(SOLVENCY_MAX_RENT_PCT, 40);
+  assert.equal(maxRentForIncome(2500), 1000);
+  assert.equal(maxRentForIncome(3333), 1333);
+  assert.equal(maxRentForIncome(0), 0);
+  assert.equal(minIncomeForRent(1000), 2500);
+  assert.equal(minIncomeForRent(1153), 2883, 'Ingresos mínimos redondeados hacia arriba');
+  assert.equal(meetsSolvency(2500, 1000), true, 'Exactamente el 40 % cumple');
+  assert.equal(meetsSolvency(2475, 1000), false, '40,4 % no cumple aunque redondeado parezca 40 %');
+  assert.equal(meetsSolvency(3000, 1050), true, '35 % cumple (con la regla antigua del ×3 no cumplía)');
+  assert.equal(meetsSolvency(0, 900), false);
+  assert.equal(SHEET_HEADERS.includes('Renta máx. 40% (€)'), true);
+});
+
+test('solvencia: ningún cálculo de la web usa ya el antiguo ×3 (la entrada de 3 mensualidades sí se mantiene)', () => {
+  // Patrones de solvencia antigua: ingresos / 3, ingresos >= renta * 3, textos «ratio 3x/3×»
+  assert.equal(/ingresos[^\n;]{0,30}\/ 3\b/i.test(html), false);
+  assert.equal(/>= (?:Number\(prop\.r \|\| 0\)|prop\.r|v\.r) \* 3/.test(html), false);
+  assert.equal(/Math\.floor\((?:inc|monthlyRounded|safeIngresos|mathVal) \/ 3\)/.test(html), false);
+  // (se excluye el mapa LEGACY_SOLVENCY_TEXTS, que contiene el texto antiguo para poder reconocerlo)
+  const htmlSinLegacy = html.replace(/const LEGACY_SOLVENCY_TEXTS = new Map\(\[[\s\S]*?\]\);/, '');
+  assert.equal(/ratio 3[x×]|solvencia 3[x×]|\(3[x×]\)|3 veces la renta/i.test(htmlSinLegacy), false);
+  assert.match(html, /Total estimado a la firma/, 'La entrada (1.er mes + fianza + garantía) sigue existiendo');
+  // Los textos antiguos guardados en Firestore se migran solo si coinciden exactamente
+  assert.match(html, /const LEGACY_SOLVENCY_TEXTS = new Map/);
+  assert.match(html, /migrateLegacySolvencyText\(incoming\?\.title/);
+  const gas = fs.readFileSync(path.join(ROOT, 'src/apps-script-template.js'), 'utf8');
+  assert.equal(gas.includes('Renta máx. 3x'), false);
+  assert.equal(gas.includes("'Renta máx. 40% (€)'"), true);
+});
