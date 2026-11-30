@@ -200,6 +200,93 @@ service cloud.firestore {
       );
     }
 
+    // ------------------------------------------------------------------
+    // VISITAS · huecos (visitSlots) e invitaciones (visitInvites)
+    // - El admin crea los huecos de cada promoción y una invitación cuando una vivienda
+    //   de una candidatura pasa a «Programar visita».
+    // - El candidato (sesión con el MISMO correo verificado de la invitación) reserva un hueco
+    //   libre y futuro de su promoción en una escritura conjunta: hueco ocupado + invitación
+    //   apuntando a ese hueco. Las reglas exigen que ambas partes cuadren (getAfter), así que un
+    //   hueco nunca puede reservarse dos veces ni por alguien sin invitación.
+    // - Puede cambiar o cancelar su reserva hasta 24 h antes; después solo el admin.
+    // ------------------------------------------------------------------
+    function inviteDoc(inviteId) {
+      return /databases/$(database)/documents/visitInvites/$(inviteId);
+    }
+    function slotDoc(slotId) {
+      return /databases/$(database)/documents/visitSlots/$(slotId);
+    }
+    function isInviteOwner(inviteId) {
+      return isSignedIn()
+        && inviteId is string && inviteId.size() > 0
+        && exists(inviteDoc(inviteId))
+        && get(inviteDoc(inviteId)).data.email == userEmail();
+    }
+    function onlySlotBookingKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['booked', 'inviteId', 'bookedAt']);
+    }
+
+    match /visitSlots/{slotId} {
+      // Solo fechas y horas (sin datos personales): visible para usuarios con sesión verificada
+      allow read: if isSignedIn();
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin()
+        // Reservar: hueco libre, futuro, de la promoción de su invitación y enlazado en la misma escritura
+        || (
+          onlySlotBookingKeys()
+          && resource.data.booked == false
+          && request.resource.data.booked == true
+          && isInviteOwner(request.resource.data.inviteId)
+          && resource.data.startsAt > request.time
+          && get(inviteDoc(request.resource.data.inviteId)).data.status in ['pending', 'booked']
+          && get(inviteDoc(request.resource.data.inviteId)).data.promoId == resource.data.promoId
+          && getAfter(inviteDoc(request.resource.data.inviteId)).data.slotId == slotId
+        )
+        // Liberar: solo su propia reserva, con más de 24 h de antelación y desenlazándola de la invitación
+        || (
+          onlySlotBookingKeys()
+          && resource.data.booked == true
+          && request.resource.data.booked == false
+          && request.resource.data.inviteId == ''
+          && isInviteOwner(resource.data.inviteId)
+          && resource.data.startsAt > request.time + duration.value(24, 'h')
+          && getAfter(inviteDoc(resource.data.inviteId)).data.slotId != slotId
+        );
+    }
+
+    match /visitInvites/{inviteId} {
+      allow get, list: if isAdmin() || (isSignedIn() && resource.data.email == userEmail());
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && resource.data.email == userEmail()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'slotId', 'slotStartsAt', 'slotLabel', 'updatedAt'])
+        && resource.data.status in ['pending', 'booked']
+        && request.resource.data.status in ['pending', 'booked']
+        && request.resource.data.slotId is string
+        // Con un hueco ya reservado, solo puede cambiarlo o cancelarlo hasta 24 h antes
+        && (resource.data.slotId == '' || resource.data.slotStartsAt > request.time + duration.value(24, 'h'))
+        // Si cambia de hueco, el anterior debe quedar liberado en la misma escritura
+        && (
+          resource.data.slotId == ''
+          || resource.data.slotId == request.resource.data.slotId
+          || getAfter(slotDoc(resource.data.slotId)).data.inviteId != inviteId
+        )
+        && (
+          // Cancelar: queda pendiente y sin hueco
+          (request.resource.data.status == 'pending' && request.resource.data.slotId == '')
+          // Reservar: el hueco queda ocupado por esta invitación y la hora coincide
+          || (
+            request.resource.data.status == 'booked'
+            && request.resource.data.slotId != ''
+            && getAfter(slotDoc(request.resource.data.slotId)).data.booked == true
+            && getAfter(slotDoc(request.resource.data.slotId)).data.inviteId == inviteId
+            && request.resource.data.slotStartsAt == getAfter(slotDoc(request.resource.data.slotId)).data.startsAt
+          )
+        )
+      );
+    }
+
     // Bloquear cualquier otra colección por defecto
     match /{document=**} {
       allow read, write: if false;

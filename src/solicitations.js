@@ -4,9 +4,44 @@
    Panel Admin, sincronización de Google Sheets y pruebas automatizadas.
    ========================================================================== */
 
+// Estados de cada vivienda de una candidatura (valores internos guardados en Firestore y Sheets).
+// Proceso: En revisión → Aprobado («Preaprobado») → Programar visita → Visita programada → Vendido («Alquilada»).
+// «Rechazada» puede aplicarse en cualquier momento. Los valores internos se mantienen por compatibilidad
+// con las candidaturas ya guardadas; lo que ve el usuario sale de solStatusLabel().
+export const SOL_STATES = Object.freeze({
+  REVIEW: 'En revisión',
+  PREAPPROVED: 'Aprobado',
+  VISIT_TO_SCHEDULE: 'Programar visita',
+  VISIT_SCHEDULED: 'Visita programada',
+  RENTED: 'Vendido',
+  REJECTED: 'Rechazada'
+});
+
+const SOL_STATUS_LABELS = Object.freeze({
+  'En revisión': 'En revisión',
+  Aprobado: 'Preaprobado',
+  'Programar visita': 'Programar visita',
+  'Visita programada': 'Visita programada',
+  Vendido: 'Alquilada',
+  Rechazada: 'Rechazada'
+});
+
+/** Texto que se muestra al usuario para un estado (interno o antiguo). */
+export function solStatusLabel(st) {
+  return SOL_STATUS_LABELS[normSolStatus(st)] || 'En revisión';
+}
+
+/** ¿El estado pertenece a la fase de visita? */
+export const isVisitStatus = st => {
+  const n = normSolStatus(st);
+  return n === SOL_STATES.VISIT_TO_SCHEDULE || n === SOL_STATES.VISIT_SCHEDULED;
+};
+
 export function normSolStatus(st) {
-  if (st === 'Pre-aprobada' || st === 'Aprobado') return 'Aprobado';
-  if (st === 'Vendido') return 'Vendido';
+  if (st === 'Pre-aprobada' || st === 'Aprobado' || st === 'Preaprobado' || st === 'Preaprobada') return 'Aprobado';
+  if (st === 'Programar visita') return 'Programar visita';
+  if (st === 'Visita programada') return 'Visita programada';
+  if (st === 'Vendido' || st === 'Alquilada' || st === 'Alquilado') return 'Vendido';
   if (st === 'No aprobada' || st === 'Rechazada') return 'Rechazada';
   return 'En revisión';
 }
@@ -20,6 +55,8 @@ export function getSolOverallStatus(s) {
   const states = (s.selecciones || []).map(x => normSolStatus(x?.estado));
   if (!states.length) return 'En revisión';
   if (states.includes('Vendido')) return 'Vendido';
+  if (states.includes('Visita programada')) return 'Visita programada';
+  if (states.includes('Programar visita')) return 'Programar visita';
   if (states.includes('En revisión')) return 'En revisión';
   if (states.every(st => st === 'Aprobado')) return 'Aprobado';
   if (states.every(st => st === 'Rechazada')) return 'Rechazada';

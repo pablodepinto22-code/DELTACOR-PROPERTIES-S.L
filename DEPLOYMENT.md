@@ -15,7 +15,7 @@ npm run lint
 # 2. Generar carpeta pública limpia dist/ (solo archivos públicos + hashes CSP SHA-256)
 npm run build
 
-# 3. Ejecutar suite de tests automatizados (seguridad, Apps Script v4.8, reglas, servidor)
+# 3. Ejecutar suite de tests automatizados (seguridad, Apps Script v5.0, visitas, servidor)
 npm test
 ```
 
@@ -84,19 +84,23 @@ Los cambios en [`firestore.rules`](./firestore.rules) **no se aplican solos** al
    - Usuario normal autenticado leyendo su propia solicitud (`ownerUid == uid`) → **Permitido**.
    - Usuario normal leyendo una solicitud de otro usuario → **Denegado**.
    - Usuario normal intentando `update` en `/solicitudes/{id}` o `write` en `/admins/{email}` → **Denegado**.
+   - Usuario normal intentando `create` en `/visitSlots/{id}` → **Denegado** (solo el admin crea huecos de visita).
 6. Pulsa **Publicar**.
+
+> Las reglas de visitas (`visitSlots`, `visitInvites`) se prueban de forma automática contra el emulador oficial
+> con `npm run test:rules` (requiere Java 11+). Ver [VISITAS.md](./VISITAS.md).
 
 ---
 
-## 5. Actualización manual de Google Apps Script a v4.8
+## 5. Actualización manual de Google Apps Script a v5.0
 
 Los cambios en [`src/apps-script-template.js`](./src/apps-script-template.js) deben publicarse manualmente en el libro de Google Sheets:
 
-1. Accede al panel de administración de la web (`#admin/config`) como administrador verificado y pulsa **Copiar Apps Script v4.8** (o copia el contenido de `APPS_SCRIPT_TEMPLATE` en `src/apps-script-template.js`).
+1. Accede al panel de administración de la web (`#admin/config`) como administrador verificado y pulsa **Copiar Apps Script v5.0** (o copia el contenido de `APPS_SCRIPT_TEMPLATE` en `src/apps-script-template.js`).
 2. Abre tu hoja de Google Sheets → **Extensiones → Apps Script**.
-3. Sustituye el código actual por el nuevo código **v4.8** y guarda (`Ctrl+S`).
+3. Sustituye el código actual por el nuevo código **v5.0** y guarda (`Ctrl+S`).
 4. Selecciona la función `autorizarPermisos` en la barra superior y pulsa **▶ Ejecutar** una vez (confirma permisos de Sheets, UrlFetch y MailApp).
 5. Pulsa **Implementar → Administrar implementaciones → Editar (icono lápiz)** → en *Versión* selecciona **Nueva versión** → **Implementar**.
-6. Vuelve a `#admin/config` en la web y pulsa **Comprobar versión**; debe confirmar `v4.8 endurecido`.
+6. Vuelve a `#admin/config` en la web y pulsa **Comprobar versión**; debe confirmar la **v5.0** (correos de visitas activos).
 
 > **Precaución:** No ejecutes pruebas destructivas sobre la hoja real de producción. Usa una copia de prueba de la hoja de cálculo si deseas validar cambios manualmente antes de actualizar la hoja principal.

@@ -472,6 +472,41 @@ details p{color:var(--mut);margin-top:10px;font-size:.9rem}
 .bulk-tbl td{padding:5px 6px;vertical-align:middle}
 .bulk-tbl input,.bulk-tbl select{margin:0;padding:5px 6px;font-size:.78rem}
 .bulk-tbl .bulk-chg{background:var(--warn-bg)}
+.my-visit-card{margin-bottom:12px}
+.my-visit-days{display:flex;flex-direction:column;gap:10px}
+.my-visit-day b{display:block;font-size:.86rem;margin-bottom:5px}
+.my-visit-times{display:flex;flex-wrap:wrap;gap:6px}
+.my-visit-times .btn{min-width:64px;font-variant-numeric:tabular-nums}
+.my-visit-booked{margin-top:8px;padding:10px 12px;background:var(--ok-bg);border-radius:6px}
+.my-visit-booked > b{color:var(--ok-tx)}
+.vis-layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:14px;align-items:start}
+.vis-cal-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.vis-cal-head select{max-width:260px;margin:0}
+.vis-month-nav{display:flex;align-items:center;gap:8px}
+.vis-month-nav b{min-width:140px;text-align:center}
+.vis-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.vis-cal-dow{font-size:.7rem;font-weight:800;color:var(--mut);text-align:center;padding:2px 0}
+.vis-cal-cell{min-height:64px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:5px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--tx);font:inherit;cursor:pointer;text-align:left}
+.vis-cal-cell.empty{border:0;background:transparent;cursor:default}
+.vis-cal-cell.past{opacity:.55}
+.vis-cal-cell.today{border-color:var(--b1)}
+.vis-cal-cell.sel{outline:2px solid var(--b1);outline-offset:-1px;background:var(--b1-soft)}
+.vis-cal-cell:hover:not(.empty){background:var(--card2)}
+.vis-cal-num{font-weight:800;font-size:.82rem}
+.vis-cal-badge{font-size:.62rem;font-weight:700;border-radius:99px;padding:1px 6px;white-space:nowrap}
+.vis-cal-badge.free{background:var(--ok-bg);color:var(--ok-tx)}
+.vis-cal-badge.booked{background:var(--con-bg);color:var(--con-tx)}
+.vis-gen{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;padding:10px;background:var(--card2);border:1px solid var(--line);border-radius:6px;margin-bottom:10px}
+.vis-gen label{margin:0;font-size:.72rem;display:flex;flex-direction:column;gap:2px}
+.vis-gen input{margin:0;padding:6px 8px;width:90px}
+.vis-gen input[type=time]{width:140px}
+.vis-slot-row{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.vis-slot-time{font-variant-numeric:tabular-nums}
+.vis-slot-info{display:flex;flex-direction:column;gap:3px;min-width:0}
+.vis-slot-who{font-size:.8rem;overflow-wrap:anywhere}
+.vis-slot-acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.vis-list-row{display:flex;flex-direction:column;gap:3px;padding:8px 0;border-bottom:1px solid var(--line);font-size:.84rem}
+@media(max-width:860px){.vis-layout{grid-template-columns:1fr}.vis-cal-cell{min-height:52px}.vis-cal-badge{font-size:.56rem;padding:1px 4px}}
 .solv-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:99px;font-size:.74rem;font-weight:700;white-space:nowrap;vertical-align:middle}
 .solv-badge.ok{background:var(--ok-bg);color:var(--ok-tx)}
 .solv-badge.bad{background:var(--bad-bg);color:var(--bad-tx)}
@@ -761,10 +796,12 @@ footer a{color:var(--b1);text-decoration:none;font-weight:600}
 .sol-sel-row.st-rev{background:var(--warn-bg);border-color:rgba(245,158,11,.45)}
 .sol-sel-row.st-ok{background:var(--ok-bg);border-color:rgba(16,185,129,.45)}
 .sol-sel-row.st-sold{background:var(--b1-soft);border-color:rgba(109,166,37,.4)}
+.sol-sel-row.st-visit{background:var(--con-bg);border-color:rgba(60,77,91,.35)}
 .sol-select{width:195px;margin:0;padding:6px 10px;font-weight:700;font-size:.82rem}
 .sol-select.st-rev{background:var(--card);color:var(--warn-tx);border-color:rgba(245,158,11,.65)}
 .sol-select.st-ok{background:var(--card);color:var(--ok-tx);border-color:rgba(16,185,129,.65)}
 .sol-select.st-sold{background:var(--card);color:var(--b1);border-color:var(--b1)}
+.sol-select.st-visit{background:var(--card);color:var(--con-tx);border-color:rgba(60,77,91,.6)}
 .arch-badge{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:3px;font-size:.73rem;font-weight:700;border:1px solid var(--line)}
 .arch-badge.sold{background:var(--ok-bg);color:var(--ok-tx);border-color:rgba(16,185,129,.4)}
 .arch-badge.rej{background:var(--bad-bg);color:var(--bad-tx);border-color:rgba(239,68,68,.4)}
@@ -1462,7 +1499,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import {
   initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager,
-  collection, doc, getDoc, getDocs, setDoc, deleteDoc,
+  collection, doc, getDoc, getDocs, setDoc, deleteDoc, Timestamp,
   query, where, writeBatch
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import {
@@ -1502,8 +1539,26 @@ import {
 import {
   normSolStatus,
   getSolOverallStatus,
-  getSolLifecycle as getSolLifecycleCore
+  getSolLifecycle as getSolLifecycleCore,
+  solStatusLabel,
+  isVisitStatus,
+  SOL_STATES
 } from "./src/solicitations.js";
+import {
+  INVITE_STATES,
+  inviteIdFor,
+  buildDaySlots,
+  canChangeBooking,
+  availableSlotsForInvite,
+  groupSlotsByDate,
+  formatVisitDate,
+  formatSlotLabel,
+  inviteDisplayStatus,
+  isInviteOpen,
+  slotStartMs,
+  localDateTimeToMs,
+  VISIT_DEFAULT_DURATION
+} from "./src/visits.js";
 import {
   isNaveUnit,
   getUnitMissingDetails,
@@ -1783,20 +1838,20 @@ async function renderScriptVersionBanner(hostId) {
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
           <div style="flex:1;min-width:260px">
             <b style="color:var(--warn-tx);font-size:.92rem">${isEmailUpgradeOnly
-              ? `Actualización disponible de Google Apps Script (v${esc(info.version)} → nueva v4.9 · Endurecido + Emails + Suscriptores + Consultas)`
-              : `Actualización recomendada de Google Apps Script (versión activa: v${esc(info.version)} → nueva v4.9)`}</b>
+              ? `Actualización disponible de Google Apps Script (v${esc(info.version)} → nueva v5.0 · Endurecido + Emails + Consultas + Visitas)`
+              : `Actualización recomendada de Google Apps Script (versión activa: v${esc(info.version)} → nueva v5.0)`}</b>
             <div style="font-size:.82rem;color:var(--tx);margin-top:5px;line-height:1.5">
               ${isEmailUpgradeOnly
-                ? 'La versión <b>v4.9</b> refuerza la seguridad anti-abuso (cuotas por correo, Custom Claims y protección contra sobrescritura) y mantiene el <b>envío automático de correos HTML</b> y la pestaña <b>Suscriptores</b>:'
-                : 'Actualiza a <b>v4.9</b> para activar <b>autenticación segura de administrador (Firebase Token + Custom Claims)</b>, <b>cuotas anti-abuso</b>, <b>emails automáticos</b>, pestaña <b>Suscriptores</b> y colores de Estado:'}
+                ? 'La versión <b>v5.0</b> refuerza la seguridad anti-abuso (cuotas por correo, Custom Claims y protección contra sobrescritura) y mantiene el <b>envío automático de correos HTML</b> y la pestaña <b>Suscriptores</b>:'
+                : 'Actualiza a <b>v5.0</b> para activar <b>autenticación segura de administrador (Firebase Token + Custom Claims)</b>, <b>cuotas anti-abuso</b>, <b>emails automáticos</b>, pestaña <b>Suscriptores</b> y colores de Estado:'}
               <ol style="margin:6px 0 0 18px;padding:0">
-                <li>Pulsa <b>Copiar Apps Script v4.9</b> y pégalo entero en <b>Extensiones → Apps Script</b> (sustituyendo el código anterior) y guarda.</li>
+                <li>Pulsa <b>Copiar Apps Script v5.0</b> y pégalo entero en <b>Extensiones → Apps Script</b> (sustituyendo el código anterior) y guarda.</li>
                 <li>En la barra superior del editor elige <code>autorizarPermisos</code> y pulsa <b>▶ Ejecutar</b> una sola vez (acepta los permisos de verificación y correo).</li>
                 <li>Pulsa <b>Implementar → Administrar implementaciones → Editar (lápiz) → Versión: Nueva versión → Implementar</b>.</li>
               </ol>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">
-              <button type="button" class="btn sm" id="${esc(hostId)}CopyBtn">${ICO('file')} Copiar Apps Script v4.9</button>
+              <button type="button" class="btn sm" id="${esc(hostId)}CopyBtn">${ICO('file')} Copiar Apps Script v5.0</button>
               <button type="button" class="btn g sm" id="${esc(hostId)}RecheckBtn">Comprobar ahora</button>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;align-items:center">
@@ -1816,7 +1871,7 @@ async function renderScriptVersionBanner(hostId) {
         if (!tpl) { notify('No se pudo cargar la plantilla de Apps Script'); return; }
         copyTextToClipboard(
           tpl,
-          'Apps Script v4.9 copiado: pégalo en Apps Script, ejecuta «autorizarPermisos» (▶) y publica «Nueva versión»',
+          'Apps Script v5.0 copiado: pégalo en Apps Script, ejecuta «autorizarPermisos» (▶) y publica «Nueva versión»',
           'No se pudo copiar automáticamente'
         );
       };
@@ -1863,7 +1918,7 @@ async function renderScriptVersionBanner(hostId) {
           saveUrlBtn.textContent = 'Guardar URL';
           notify(next.invalidResponse
             ? 'URL guardada, pero Apps Script devolvió error/login. Configura Acceso: «Cualquier usuario».'
-            : `URL guardada, pero responde v${next.version || 1}. Publica una «Nueva versión» con el código v4.9.`);
+            : `URL guardada, pero responde v${next.version || 1}. Publica una «Nueva versión» con el código v5.0.`);
         }
       };
     }
@@ -2247,7 +2302,17 @@ async function sendStatusChangeEmail(sol, { ref = '', status = '', prop = null, 
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
     return { ok: false, skipped: true, error: 'invalid_email' };
   }
-  const st = normSolStatus(status || getSolOverallStatus(sol));
+  // «Visita realizada» es un aviso (no un estado de la candidatura): se envía tal cual
+  const st = status === 'Visita realizada' ? 'Visita realizada' : normSolStatus(status || getSolOverallStatus(sol));
+  const isVisitMail = isVisitStatus(st) || st === 'Visita realizada';
+  if (isVisitMail) {
+    // Apps Script < 5.0 no conoce estos avisos y enviaría un correo «En revisión» por error
+    const info = await checkAppsScriptVersion();
+    if (!(Number(info.version) >= 5)) {
+      if (notifyResult) notify('Estado actualizado. Para enviar los correos de visitas, actualiza Google Apps Script a v5.0 (Configuración → Copiar Apps Script).');
+      return { ok: false, skipped: true, needsV50: true };
+    }
+  }
   const unitRef = String(ref || (Array.isArray(sol.selecciones) ? sol.selecciones.map(x => x.ref).join(', ') : '')).trim();
   const unitInfo = prop
     ? `${Number(prop.h)} hab · ${floorFullLabel(prop.pl)} · ${eur(prop.r)}/mes`
@@ -2255,9 +2320,23 @@ async function sendStatusChangeEmail(sol, { ref = '', status = '', prop = null, 
   const promoName = (prop ? getPromoById(prop.promoId || 'cadmia')?.name : '') || getSolPromoLabel(sol);
   const rentgerUrl = (prop?.rentgerUrl && isSafeHttpUrl(prop.rentgerUrl)) ? prop.rentgerUrl : '';
   const rawBase = String(getCfg().baseUrl || (location.origin + location.pathname)).trim().replace(/\/+$/, '');
-  const portalUrl = isSafeHttpUrl(rawBase) ? `${rawBase}/#mi-solicitud` : '';
+  const portalUrl = isSafeHttpUrl(rawBase) ? `${rawBase}/#${isVisitMail ? 'area-clientes/visitas' : 'mi-solicitud'}` : '';
   const rawReplyTo = String(SITE_CONTENT?.officeEmail || '').trim();
   const replyTo = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(rawReplyTo) ? rawReplyTo : '';
+  // Visitas: próximos días con huecos libres (invitación) o día y hora reservados (confirmación)
+  let visitDays = [];
+  let visitSlot = '';
+  let visitAddress = '';
+  if (isVisitMail) {
+    const promo = prop ? getPromoById(prop.promoId || 'cadmia') : null;
+    visitAddress = String(promo?.location || '').slice(0, 140);
+    const inv = getClientInviteFor(sol.id, String(ref || '').split(',')[0].trim());
+    if (st === SOL_STATES.VISIT_TO_SCHEDULE && inv) {
+      const byDay = groupSlotsByDate(availableSlotsForInvite(VISIT_SLOTS, inv));
+      visitDays = [...byDay.entries()].slice(0, 8).map(([date, list]) => `${formatVisitDate(date)}: ${list.slice(0, 8).map(x => x.time).join(', ')}${list.length > 8 ? '…' : ''}`);
+    }
+    if (inv?.slotLabel) visitSlot = String(inv.slotLabel).slice(0, 120);
+  }
 
   const res = await trackBgOp(postToAppsScript(url, {
     action: 'send_status_email',
@@ -2270,14 +2349,18 @@ async function sendStatusChangeEmail(sol, { ref = '', status = '', prop = null, 
     promoName: String(promoName || 'Deltacor Properties').trim().slice(0, 120),
     rentgerUrl,
     portalUrl,
-    replyTo
+    replyTo,
+    visitDays,
+    visitSlot,
+    visitAddress
   }));
 
   if (res.ok && (res.data?.sent || res.opaque)) {
     if (notifyResult) {
+      const stLbl = st === 'Visita realizada' ? st : solStatusLabel(st);
       notify(res.opaque
-        ? `Aviso de estado («${st}») enviado a ${cleanEmail}`
-        : `Correo de aviso («${st}») enviado automáticamente a ${cleanEmail}`);
+        ? `Aviso de estado («${stLbl}») enviado a ${cleanEmail}`
+        : `Correo de aviso («${stLbl}») enviado automáticamente a ${cleanEmail}`);
     }
     return { ok: true, sent: true, opaque: Boolean(res.opaque), remainingQuota: res.data?.remainingQuota };
   }
@@ -3554,6 +3637,10 @@ function stripUndefinedDeep(val) {
   if (val === undefined) return null;
   if (val === null || typeof val !== 'object') return val;
   if (Array.isArray(val)) return val.filter(v => v !== undefined).map(stripUndefinedDeep);
+  // Solo se limpian objetos planos: Timestamp, Date, GeoPoint, referencias, etc. se conservan tal cual
+  // (copiarlos como mapa {seconds, nanoseconds} rompería las comparaciones de fechas en firestore.rules).
+  const proto = Object.getPrototypeOf(val);
+  if (proto !== Object.prototype && proto !== null) return val;
   const out = {};
   for (const [k, v] of Object.entries(val)) {
     if (v !== undefined) out[k] = stripUndefinedDeep(v);
@@ -4079,6 +4166,7 @@ async function syncProtectedData() {
         .filter(s => s && s.email)
         .sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')));
       CLOUD_ADMINS = aSnap.docs.map(d => ({ email: d.id, ...d.data() }));
+      await loadVisitsForAdmin();
       if (cSnap && cSnap.exists()) {
         const remote = cSnap.data();
         saveCfg({
@@ -4112,8 +4200,255 @@ async function syncProtectedData() {
         FB_DB_ONLINE = true;
         SOLS = [...mergedById.values()];
       }
+      await loadVisitsForClient(curEm);
     }
   } catch (_) {}
+}
+
+/* ==========================================================================
+   VISITAS · huecos (visitSlots) e invitaciones (visitInvites)
+   Reglas en firestore.rules · lógica pura en src/visits.js
+   ========================================================================== */
+let VISIT_SLOTS = [];      // admin: huecos recientes y futuros · cliente: huecos de las promociones de sus invitaciones
+let VISIT_INVITES = [];    // admin: todas · cliente: solo las suyas (mismo correo verificado)
+let VISITS_LOADED = false;
+const VISIT_HISTORY_DAYS = 90;
+
+const visitDocData = d => ({ ...d.data(), id: d.id });
+
+async function loadVisitsForAdmin() {
+  try {
+    const since = Timestamp.fromMillis(Date.now() - VISIT_HISTORY_DAYS * 86400000);
+    const [slotSnap, invSnap] = await Promise.all([
+      getDocs(query(collection(fbDb, 'visitSlots'), where('startsAt', '>=', since))),
+      getDocs(collection(fbDb, 'visitInvites'))
+    ]);
+    VISIT_SLOTS = slotSnap.docs.map(visitDocData);
+    VISIT_INVITES = invSnap.docs.map(visitDocData);
+    VISITS_LOADED = true;
+    reconcileVisitStatuses();
+  } catch (err) {
+    console.warn('No se pudieron cargar las visitas:', err);
+  }
+}
+
+async function loadVisitsForClient(email) {
+  try {
+    const invSnap = await getDocs(query(collection(fbDb, 'visitInvites'), where('email', '==', String(email || '').toLowerCase())));
+    VISIT_INVITES = invSnap.docs.map(visitDocData);
+    const promoIds = [...new Set(VISIT_INVITES.filter(isInviteOpen).map(i => String(i.promoId || '')))].filter(Boolean);
+    const snaps = await Promise.all(promoIds.map(pid => getDocs(query(collection(fbDb, 'visitSlots'), where('promoId', '==', pid)))));
+    VISIT_SLOTS = snaps.flatMap(sn => sn.docs.map(visitDocData));
+    VISITS_LOADED = true;
+  } catch (err) {
+    VISIT_INVITES = [];
+    VISIT_SLOTS = [];
+    console.warn('No se pudieron cargar tus visitas:', err);
+  }
+}
+
+const getClientInviteFor = (solId, ref) => VISIT_INVITES.find(i => i.id === inviteIdFor(solId, ref)) || null;
+const getSlotById = id => VISIT_SLOTS.find(sl => sl.id === id) || null;
+
+/**
+ * Admin: alinea el estado de cada vivienda con su invitación (el candidato reserva o cancela
+ * desde su Área de clientes y no puede modificar candidaturas): reservada → «Visita programada»,
+ * pendiente → «Programar visita». Guarda en Firestore y Google Sheets solo lo que cambia.
+ */
+function reconcileVisitStatuses() {
+  if (!isVerifiedAdmin()) return 0;
+  let changed = 0;
+  VISIT_INVITES.forEach(inv => {
+    if (!isInviteOpen(inv)) return;
+    const sol = SOLS.find(x => x.id === inv.solId);
+    const sel = sol && (sol.selecciones || []).find(x => String(x.ref || '').toUpperCase() === String(inv.ref || '').toUpperCase());
+    if (!sel) return;
+    const cur = normSolStatus(sel.estado);
+    if (!isVisitStatus(cur)) return;
+    const want = inv.status === INVITE_STATES.BOOKED ? SOL_STATES.VISIT_SCHEDULED : SOL_STATES.VISIT_TO_SCHEDULE;
+    if (cur === want) return;
+    sel.estado = want;
+    trackBgOp(cloudSaveSol(sol));
+    if (getCfg().appsScriptUrl) {
+      const viviendasEstados = (sol.selecciones || []).map(x => `${x.ref} (${normSolStatus(x.estado)})`).join(' | ');
+      queueSheetUpsert(sol, { 6: getSolOverallStatus(sol), 14: viviendasEstados });
+    }
+    changed++;
+  });
+  return changed;
+}
+
+/** Admin: crea (o reabre) la invitación a programar visita de una vivienda de una candidatura. */
+async function ensureVisitInvite(sol, ref) {
+  if (!isVerifiedAdmin() || !sol || !ref) return null;
+  const id = inviteIdFor(sol.id, ref);
+  const existing = VISIT_INVITES.find(i => i.id === id);
+  if (existing && isInviteOpen(existing)) return existing;
+  const prop = V.find(v => String(v.ref).toUpperCase() === String(ref).toUpperCase()) || null;
+  const promo = prop ? getPromoById(prop.promoId || 'cadmia') : null;
+  const invite = {
+    id,
+    solId: String(sol.id),
+    ref: String(ref).toUpperCase(),
+    promoId: String(prop?.promoId || 'cadmia'),
+    promoName: promo?.name || '',
+    unitLabel: [String(ref).toUpperCase(), promo?.name, prop?.portal].filter(Boolean).join(' · '),
+    email: String(sol.email || '').trim().toLowerCase(),
+    nombre: String(sol.nombre || '').slice(0, 140),
+    telefono: String(sol.telefono || '').slice(0, 24),
+    status: INVITE_STATES.PENDING,
+    slotId: '',
+    slotStartsAt: null,
+    slotLabel: '',
+    createdAt: Timestamp.now(),
+    updatedAt: Timestamp.now(),
+    createdBy: CURRENT_USER?.email || ''
+  };
+  try {
+    await setDoc(doc(fbDb, 'visitInvites', id), invite);
+    VISIT_INVITES = [...VISIT_INVITES.filter(i => i.id !== id), invite];
+    return invite;
+  } catch (err) {
+    reportCloudWriteError('la invitación de visita', err);
+    return null;
+  }
+}
+
+/** Admin: cierra una invitación (anulada, realizada o no presentado) liberando su hueco si hace falta. */
+async function closeVisitInvite(inviteId, status = INVITE_STATES.CANCELLED) {
+  if (!isVerifiedAdmin()) return false;
+  const inv = VISIT_INVITES.find(i => i.id === inviteId);
+  if (!inv) return true;
+  const batch = writeBatch(fbDb);
+  const releaseSlot = status === INVITE_STATES.CANCELLED && inv.slotId;
+  if (releaseSlot) batch.update(doc(fbDb, 'visitSlots', inv.slotId), { booked: false, inviteId: '', bookedAt: null });
+  batch.update(doc(fbDb, 'visitInvites', inviteId), {
+    status,
+    ...(releaseSlot ? { slotId: '', slotStartsAt: null, slotLabel: '' } : {}),
+    updatedAt: Timestamp.now(),
+    closedBy: CURRENT_USER?.email || ''
+  });
+  try {
+    await batch.commit();
+    if (releaseSlot) {
+      const sl = getSlotById(inv.slotId);
+      if (sl) Object.assign(sl, { booked: false, inviteId: '', bookedAt: null });
+      Object.assign(inv, { slotId: '', slotStartsAt: null, slotLabel: '' });
+    }
+    inv.status = status;
+    return true;
+  } catch (err) {
+    reportCloudWriteError('la actualización de la visita', err);
+    return false;
+  }
+}
+
+const hasLiveSyncForVisits = () => Boolean(getCfg().appsScriptUrl);
+
+/** Admin: asigna un hueco a una vivienda de una candidatura (crea la invitación si no existe). */
+async function openAdminAssignSlotModal(sol, ref, onDone = null) {
+  if (!isVerifiedAdmin() || !sol) return;
+  if (!VISITS_LOADED) await loadVisitsForAdmin();
+  const inv = await ensureVisitInvite(sol, ref);
+  if (!inv) return;
+  const nowMs = Date.now();
+  const free = VISIT_SLOTS
+    .filter(sl => sl.promoId === inv.promoId && !sl.booked && slotStartMs(sl) > nowMs)
+    .sort((a, b) => slotStartMs(a) - slotStartMs(b));
+  const dlg = $('dlg');
+  dlg.oncancel = null;
+  dlg.classList.remove('wide');
+  const byDay = groupSlotsByDate(free);
+  dlg.innerHTML = `
+    <h3>Asignar visita · ${esc(inv.ref)}</h3>
+    <p class="m" style="margin-top:6px">${esc(sol.nombre || '')} · ${esc(inv.unitLabel || '')}${inv.slotLabel ? `<br>Visita actual: <b>${esc(inv.slotLabel)}</b>` : ''}</p>
+    ${free.length ? `
+      <label style="margin-top:10px">Hueco libre
+        <select id="assignSlotSel">${[...byDay.entries()].map(([date, list]) => `<optgroup label="${esc(formatVisitDate(date))}">${list.map(sl => `<option value="${esc(sl.id)}">${esc(sl.time)}</option>`).join('')}</optgroup>`).join('')}</select>
+      </label>
+      ${hasLiveSyncForVisits() && sol.email ? `<label class="confirm-check"><input type="checkbox" id="assignSendMail" ${getAutoEmailEnabled() ? 'checked' : ''}><span>Enviar confirmación por correo a <b>${esc(sol.email)}</b></span></label>` : ''}`
+      : `<p class="m" style="margin-top:10px">No hay huecos libres en esta promoción. Créalos en <a href="#admin/visitas" data-close-dlg>Visitas</a>.</p>`}
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px">
+      <button type="button" class="btn g sm" data-close-dlg>Cancelar</button>
+      ${free.length ? '<button type="button" class="btn sm" id="assignSlotBtn">Asignar visita</button>' : ''}
+    </div>`;
+  safeShowModal(dlg);
+  const btn = $('assignSlotBtn');
+  if (!btn) return;
+  btn.onclick = async () => {
+    const slot = getSlotById($('assignSlotSel').value);
+    if (!slot) return;
+    btn.disabled = true;
+    try {
+      await bookVisitSlot(inv, slot);
+    } catch (err) {
+      btn.disabled = false;
+      reportCloudWriteError('la reserva de la visita', err);
+      return;
+    }
+    const sel = (sol.selecciones || []).find(x => String(x.ref).toUpperCase() === String(ref).toUpperCase());
+    if (sel) {
+      sel.estado = SOL_STATES.VISIT_SCHEDULED;
+      trackBgOp(cloudSaveSol(sol));
+      if (getCfg().appsScriptUrl) {
+        const viviendasEstados = (sol.selecciones || []).map(x => `${x.ref} (${normSolStatus(x.estado)})`).join(' | ');
+        queueSheetUpsert(sol, { 6: getSolOverallStatus(sol), 14: viviendasEstados });
+      }
+    }
+    if ($('assignSendMail')?.checked) {
+      const prop = V.find(v => String(v.ref).toUpperCase() === String(ref).toUpperCase()) || null;
+      sendStatusChangeEmail(sol, { ref, status: SOL_STATES.VISIT_SCHEDULED, prop });
+    }
+    dlg.close();
+    notify(`Visita asignada: ${inv.slotLabel}`);
+    if (typeof onDone === 'function') onDone();
+  };
+}
+
+/** Admin: cierra todas las invitaciones abiertas de una candidatura (alquilada, rechazada o archivada). */
+function closeSolVisitInvites(sol, doneRef = '') {
+  if (!sol) return;
+  VISIT_INVITES.filter(i => i.solId === sol.id && isInviteOpen(i)).forEach(inv => {
+    // La vivienda alquilada con visita ya reservada se da por visitada; el resto se anula (libera su hueco)
+    const status = doneRef && String(inv.ref).toUpperCase() === String(doneRef).toUpperCase() && inv.status === INVITE_STATES.BOOKED
+      ? INVITE_STATES.DONE
+      : INVITE_STATES.CANCELLED;
+    trackBgOp(closeVisitInvite(inv.id, status));
+  });
+}
+
+/**
+ * Reserva (candidato o admin) un hueco para una invitación en una única escritura:
+ * libera el hueco anterior (si lo había), ocupa el nuevo y apunta la invitación a él.
+ */
+async function bookVisitSlot(invite, slot) {
+  const batch = writeBatch(fbDb);
+  if (invite.slotId && invite.slotId !== slot.id) {
+    batch.update(doc(fbDb, 'visitSlots', invite.slotId), { booked: false, inviteId: '', bookedAt: null });
+  }
+  const bookedAt = Timestamp.now();
+  const slotLabel = formatSlotLabel(slot);
+  batch.update(doc(fbDb, 'visitSlots', slot.id), { booked: true, inviteId: invite.id, bookedAt });
+  batch.update(doc(fbDb, 'visitInvites', invite.id), { status: INVITE_STATES.BOOKED, slotId: slot.id, slotStartsAt: slot.startsAt, slotLabel, updatedAt: bookedAt });
+  await batch.commit();
+  const prevSlot = invite.slotId && invite.slotId !== slot.id ? getSlotById(invite.slotId) : null;
+  if (prevSlot) Object.assign(prevSlot, { booked: false, inviteId: '', bookedAt: null });
+  Object.assign(slot, { booked: true, inviteId: invite.id, bookedAt });
+  Object.assign(invite, { status: INVITE_STATES.BOOKED, slotId: slot.id, slotStartsAt: slot.startsAt, slotLabel, updatedAt: bookedAt });
+  return invite;
+}
+
+/** Cancela la reserva (candidato hasta 24 h antes, o admin): la invitación vuelve a «elegir día y hora». */
+async function cancelVisitBooking(invite) {
+  if (!invite?.slotId) return invite;
+  const batch = writeBatch(fbDb);
+  batch.update(doc(fbDb, 'visitSlots', invite.slotId), { booked: false, inviteId: '', bookedAt: null });
+  batch.update(doc(fbDb, 'visitInvites', invite.id), { status: INVITE_STATES.PENDING, slotId: '', slotStartsAt: null, slotLabel: '', updatedAt: Timestamp.now() });
+  await batch.commit();
+  const sl = getSlotById(invite.slotId);
+  if (sl) Object.assign(sl, { booked: false, inviteId: '', bookedAt: null });
+  Object.assign(invite, { status: INVITE_STATES.PENDING, slotId: '', slotStartsAt: null, slotLabel: '' });
+  return invite;
 }
 
 /* Detección de entrada por Código QR (?qr=1 o ?ref=REF-XX) */
@@ -4426,6 +4761,7 @@ function updateUserHeader() {
       <a href="#admin/promociones" data-menu-close>${ICO('building')} Promociones</a>
       <a href="#admin/inventario" data-menu-close>${ICO('building')} Inventario</a>
       <a href="#admin/candidatos" data-menu-close>${ICO('users')} Candidaturas y Solvencia</a>
+      <a href="#admin/visitas" data-menu-close>${ICO('clock')} Visitas</a>
       <a href="#admin/archivo" data-menu-close>${ICO('file')} Archivo</a>
       <a href="#admin/suscriptores" data-menu-close>${ICO('bell')} Suscriptores (Alertas)</a>
       <a href="#admin/qrs" data-menu-close>${ICO('qr')} Generador Códigos QR</a>
@@ -4448,6 +4784,7 @@ function updateUserHeader() {
           : '<span class="role-tag">Área de clientes</span>'}
       </div>
       <a href="#area-clientes" data-menu-close>${ICO('file')} ${needsVerify ? 'Verificar correo / Mis solicitudes' : 'Mis solicitudes'}</a>
+      <a href="#area-clientes/visitas" data-menu-close>${ICO('clock')} Mis visitas</a>
       <a href="#area-clientes/historial" data-menu-close>${ICO('clock')} Historial</a>
       <a href="#contacto" data-menu-close>${ICO('plus')} Nueva candidatura</a>
       <hr>
@@ -4598,6 +4935,15 @@ const ensureClientMenu = () => {
       <span class="client-opt-body">
         <b class="client-opt-title">Mis solicitudes</b>
         <small class="client-opt-sub">Consulta el estado actual de tus candidaturas en curso en Deltacor.</small>
+      </span>
+      <svg class="client-opt-end" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>
+    </a>
+    <hr class="client-sep">
+    <a class="client-opt" id="clientOptVisitas" href="#area-clientes/visitas" role="menuitem" data-client-close>
+      <svg class="client-opt-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+      <span class="client-opt-body">
+        <b class="client-opt-title">Mis visitas</b>
+        <small class="client-opt-sub">Elige día y hora para visitar tus viviendas preseleccionadas.</small>
       </span>
       <svg class="client-opt-end" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>
     </a>
@@ -4989,6 +5335,9 @@ let alzadoInspTab = 'specs';
 let alzadoIncome = '';
 let alzadoFilters = { st: 'ALL', h: 0, ori: 'ALL', maxR: 0, fl: null, t: false, g: false, tr: false };
 let adminTab = 'promociones';
+let visitAdminPromo = '';   // Admin → Visitas: promoción seleccionada
+let visitAdminMonth = '';   // 'YYYY-MM'
+let visitAdminDay = '';     // 'YYYY-MM-DD'
 
 function buildPlanSvg(v) {
   if (!v) return '';
@@ -7774,18 +8123,16 @@ function renderSolicitudCards(email, opts = {}) {
           <div class="sol-step rej" role="listitem" aria-current="step"><span class="sol-step-dot">✕</span><span class="sol-step-lbl">No seleccionada</span></div>
         </div>`;
     }
-    const isRev = st === 'En revisión';
-    const isOk = st === 'Aprobado';
+    // Pasos: Recibida → En revisión → Preaprobada → Visita → Alquilada
+    const order = ['En revisión', 'Aprobado', 'Programar visita', 'Vendido'];
+    const pos = st === 'Visita programada' ? 2 : Math.max(0, order.indexOf(st));
     const isSold = st === 'Vendido';
-    const s2 = isRev ? 'cur is-rev' : 'done';
-    const s3 = isSold ? 'done' : isOk ? 'cur is-ok' : 'todo';
-    const s4 = isSold ? 'done cur' : 'todo';
+    const stepCls = i => (isSold || i < pos ? 'done' : i === pos ? `cur ${i === 0 ? 'is-rev' : 'is-ok'}` : 'todo');
+    const labels = ['En revisión', 'Preaprobada', st === 'Visita programada' ? 'Visita programada' : 'Visita', 'Alquilada'];
     return `
-      <div class="sol-stepper" role="list" aria-label="Progreso de solicitud: ${esc(st)}">
+      <div class="sol-stepper" role="list" aria-label="Progreso de solicitud: ${esc(solStatusLabel(st))}">
         <div class="sol-step done" role="listitem"><span class="sol-step-dot">✓</span><span class="sol-step-lbl">Recibida</span></div>
-        <div class="sol-step ${s2}" role="listitem" ${isRev ? 'aria-current="step"' : ''}><span class="sol-step-dot">${isRev ? '2' : '✓'}</span><span class="sol-step-lbl">En revisión</span></div>
-        <div class="sol-step ${s3}" role="listitem" ${isOk ? 'aria-current="step"' : ''}><span class="sol-step-dot">${isSold ? '✓' : '3'}</span><span class="sol-step-lbl">Pre-aprobada</span></div>
-        <div class="sol-step ${s4}" role="listitem" ${isSold ? 'aria-current="step"' : ''}><span class="sol-step-dot">${isSold ? '✓' : '4'}</span><span class="sol-step-lbl">Cerrada</span></div>
+        ${labels.map((lbl, i) => `<div class="sol-step ${stepCls(i)}" role="listitem" ${i === pos && !isSold ? 'aria-current="step"' : ''}><span class="sol-step-dot">${isSold || i < pos ? '✓' : i + 2}</span><span class="sol-step-lbl">${esc(lbl)}</span></div>`).join('')}
       </div>`;
   };
   return activeFound.map(s => `
@@ -7798,7 +8145,8 @@ function renderSolicitudCards(email, opts = {}) {
         const prop = V.find(v => v.ref === item.ref);
         const promo = prop ? getPromoById(prop.promoId || 'cadmia') : null;
         const st = normSolStatus(item.estado);
-        const badgeClass = st === 'Aprobado' || st === 'Vendido' ? 'D' : st === 'Rechazada' ? 'A' : 'R';
+        const badgeClass = st === 'Aprobado' || st === 'Vendido' || isVisitStatus(st) ? 'D' : st === 'Rechazada' ? 'A' : 'R';
+        const visitInvite = isVisitStatus(st) ? getClientInviteFor(s.id, item.ref) : null;
         const safeRentger = prop?.rentgerUrl && isSafeHttpUrl(prop.rentgerUrl) ? prop.rentgerUrl : '';
         return `
         <div class="sol-unit-card" data-sol-status="${esc(st)}">
@@ -7808,13 +8156,17 @@ function renderSolicitudCards(email, opts = {}) {
               ${promo ? `<span class="m" style="font-size:.76rem"> · ${esc(promo.name)}</span>` : ''}
               ${prop ? `<div class="m" style="font-size:.78rem;margin-top:2px">${esc(unitRoomsShort(prop))} · ${floorFullLabel(prop.pl)} · ${eur(prop.r)}/mes</div>` : ''}
             </div>
-            <span class="st ${badgeClass}">${esc(st)}</span>
+            <span class="st ${badgeClass}">${esc(solStatusLabel(st))}</span>
           </div>
           ${buildSolProgressHtml(st)}
           <div class="sol-unit-foot">
             <div style="flex:1;min-width:180px">
               ${st === 'Aprobado'
-                ? `<span style="color:var(--ok-tx);font-weight:700;font-size:.83rem">${ICO('check')} ${safeRentger ? '¡Pre-aprobado! Sube tu documentación para continuar.' : 'Pre-aprobado · Te enviaremos el enlace de documentación por correo.'}</span>`
+                ? `<span style="color:var(--ok-tx);font-weight:700;font-size:.83rem">${ICO('check')} ${safeRentger ? '¡Preaprobado! Sube tu documentación para continuar.' : 'Preaprobado · Te enviaremos el enlace de documentación por correo.'}</span>`
+                : st === 'Programar visita'
+                ? `<span style="color:var(--ok-tx);font-weight:700;font-size:.83rem">${ICO('clock')} ¡Ya puedes programar tu visita! Elige día y hora en «Mis visitas».</span>`
+                : st === 'Visita programada'
+                ? `<span style="color:var(--ok-tx);font-weight:700;font-size:.83rem">${ICO('check')} Visita programada${visitInvite?.slotLabel ? `: ${esc(visitInvite.slotLabel)}` : ''}</span>`
                 : st === 'Vendido'
                 ? `<span style="color:var(--ok-tx);font-weight:700;font-size:.83rem">${ICO('check')} Operación cerrada · ¡Gracias por confiar en Deltacor Properties!</span>`
                 : st === 'Rechazada'
@@ -7823,6 +8175,8 @@ function renderSolicitudCards(email, opts = {}) {
             </div>
             ${st === 'Aprobado' && safeRentger
               ? `<a class="btn ok sm" href="${esc(safeRentger)}" target="_blank" rel="noopener noreferrer">${ICO('file')} Subir documentación en Rentger →</a>`
+              : isVisitStatus(st)
+              ? `<a class="btn ok sm" href="#area-clientes/visitas">${ICO('clock')} ${st === 'Programar visita' ? 'Programar visita →' : 'Ver mis visitas →'}</a>`
               : st === 'Rechazada'
               ? `<a class="btn g sm" href="#viviendas">Ver otras viviendas →</a>`
               : `<a class="btn g sm" href="#ficha/${encodeURIComponent(item.ref)}">Ver vivienda</a>`}
@@ -7834,16 +8188,137 @@ function renderSolicitudCards(email, opts = {}) {
 
 let CLIENT_AREA_RENDER_SEQ = 0;
 
+/* --------------------------------------------------------------------------
+   ÁREA DE CLIENTES · MIS VISITAS (#area-clientes/visitas)
+   -------------------------------------------------------------------------- */
+let myVisitsChangeOpen = '';   // invitación cuya lista de horarios para «Cambiar día» está desplegada
+
+function renderVisitSlotPicker(inv) {
+  const byDay = groupSlotsByDate(availableSlotsForInvite(VISIT_SLOTS, inv));
+  if (!byDay.size) {
+    return '<p class="m" style="font-size:.84rem">Todavía no hay horarios disponibles para esta promoción. Te avisaremos por correo en cuanto los publiquemos.</p>';
+  }
+  return `<div class="my-visit-days">${[...byDay.entries()].map(([date, list]) => `
+    <div class="my-visit-day">
+      <b>${esc(formatVisitDate(date))}</b>
+      <div class="my-visit-times">${list.map(sl => `<button type="button" class="btn g sm" data-book-slot="${esc(sl.id)}" data-invite="${esc(inv.id)}">${esc(sl.time)}</button>`).join('')}</div>
+    </div>`).join('')}</div>`;
+}
+
+function renderMyVisitsHtml() {
+  const nowMs = Date.now();
+  const open = VISIT_INVITES.filter(isInviteOpen).sort((a, b) => String(a.ref).localeCompare(String(b.ref)));
+  const past = VISIT_INVITES.filter(i => !isInviteOpen(i)).sort((a, b) => slotStartMs({ startsAt: b.updatedAt }) - slotStartMs({ startsAt: a.updatedAt }));
+  const office = [SITE_CONTENT?.officePhone, SITE_CONTENT?.officeEmail].filter(Boolean).join(' · ');
+  const cards = open.map(inv => {
+    const disp = inviteDisplayStatus(inv, nowMs);
+    const promo = getPromoById(inv.promoId);
+    const canChange = inv.status === INVITE_STATES.BOOKED && canChangeBooking(inv.slotStartsAt, nowMs);
+    return `
+      <div class="sol-unit-card my-visit-card">
+        <div class="sol-unit-top">
+          <div>
+            <a href="#ficha/${encodeURIComponent(inv.ref)}" style="font-weight:800;color:var(--tx);text-decoration:none">${esc(inv.ref)}</a>
+            <span class="m" style="font-size:.76rem"> · ${esc(promo?.name || inv.promoName || '')}</span>
+            ${promo?.location ? `<div class="m" style="font-size:.78rem;margin-top:2px">${ICO('pin')} ${esc(promo.location)}</div>` : ''}
+          </div>
+          <span class="st ${disp.cls === 'ok' ? 'D' : 'R'}">${esc(disp.label)}</span>
+        </div>
+        ${inv.status === INVITE_STATES.BOOKED ? `
+          <div class="my-visit-booked">
+            <b>${ICO('clock')} ${esc(inv.slotLabel || '')}</b>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+              ${canChange
+                ? `<button type="button" class="btn g sm" data-change-visit="${esc(inv.id)}">${myVisitsChangeOpen === inv.id ? 'Ocultar horarios' : 'Cambiar día u hora'}</button>
+                   <button type="button" class="btn bad sm" data-cancel-visit="${esc(inv.id)}">Cancelar visita</button>`
+                : `<span class="m" style="font-size:.8rem">Faltan menos de 24 h: para cualquier cambio contacta con nosotros${office ? ` (${esc(office)})` : ''}.</span>`}
+            </div>
+            ${canChange && myVisitsChangeOpen === inv.id ? `<div style="margin-top:10px">${renderVisitSlotPicker(inv)}</div>` : ''}
+          </div>`
+          : `<p style="margin:8px 0;font-weight:600;font-size:.88rem">Elige el día y la hora que mejor te vengan:</p>${renderVisitSlotPicker(inv)}`}
+      </div>`;
+  });
+  const hist = past.map(inv => {
+    const disp = inviteDisplayStatus(inv, nowMs);
+    return `<div class="vis-list-row"><span><b>${esc(inv.ref)}</b> · ${esc(getPromoById(inv.promoId)?.name || inv.promoName || '')}</span><span class="m">${esc(disp.label)}${inv.slotLabel ? ` · ${esc(inv.slotLabel)}` : ''}</span></div>`;
+  });
+  return `
+    ${cards.length ? cards.join('') : `<div class="panel" style="background:var(--card2)"><p class="m">No tienes visitas pendientes. Cuando una de tus solicitudes pase a <b>«Programar visita»</b> te avisaremos por correo y podrás elegir día y hora aquí.</p></div>`}
+    ${hist.length ? `<h3 style="margin:18px 0 6px;font-size:1.02rem">Visitas anteriores</h3>${hist.join('')}` : ''}`;
+}
+
+/** Avisa al Apps Script (v5.0) para enviar la confirmación o la cancelación por correo. Silencioso si no está disponible. */
+async function notifyVisitChange(inviteId, event) {
+  const url = String(getCfg().appsScriptUrl || '').trim();
+  if (!url || !fbAuth.currentUser) return;
+  const rawBase = String(getCfg().baseUrl || (location.origin + location.pathname)).trim().replace(/\/+$/, '');
+  const portalUrl = isSafeHttpUrl(rawBase) ? `${rawBase}/#area-clientes/visitas` : '';
+  try { await postToAppsScript(url, { action: 'visit_notify', inviteId, event, portalUrl }); } catch (_) {}
+}
+
+function bindMyVisits(isStillActive) {
+  const host = $('v-mi-solicitud');
+  if (!host) return;
+  host.onclick = async e => {
+    const btn = e.target.closest('[data-book-slot],[data-cancel-visit],[data-change-visit]');
+    if (!btn || !isStillActive()) return;
+    const rerender = () => { if ($('lsVisits')) $('lsVisits').innerHTML = renderMyVisitsHtml(); };
+    if (btn.dataset.changeVisit) {
+      myVisitsChangeOpen = myVisitsChangeOpen === btn.dataset.changeVisit ? '' : btn.dataset.changeVisit;
+      rerender();
+      return;
+    }
+    const inv = VISIT_INVITES.find(i => i.id === (btn.dataset.invite || btn.dataset.cancelVisit));
+    if (!inv) return;
+    if (btn.dataset.cancelVisit) {
+      if (!window.confirm(`¿Cancelar tu visita del ${inv.slotLabel}? Podrás elegir otro día después.`)) return;
+      btn.disabled = true;
+      try {
+        await cancelVisitBooking(inv);
+        notify('Visita cancelada. Puedes elegir otro día cuando quieras.');
+        notifyVisitChange(inv.id, 'cancelled');
+      } catch (err) {
+        console.warn('No se pudo cancelar la visita:', err?.code || err);
+        notify('No se pudo cancelar (quizá faltan menos de 24 h). Contacta con nosotros para cambiarla.');
+      }
+      myVisitsChangeOpen = '';
+      await loadVisitsForClient(CURRENT_USER?.email);
+      rerender();
+      return;
+    }
+    const slot = getSlotById(btn.dataset.bookSlot);
+    if (!slot) return;
+    const label = formatSlotLabel(slot);
+    const isChange = inv.status === INVITE_STATES.BOOKED;
+    if (!window.confirm(`${isChange ? '¿Cambiar tu visita a' : '¿Confirmar tu visita el'} ${label}?`)) return;
+    btn.disabled = true;
+    try {
+      await bookVisitSlot(inv, slot);
+      notify(`Visita confirmada: ${label}. Te enviamos la confirmación por correo.`);
+      notifyVisitChange(inv.id, isChange ? 'changed' : 'booked');
+    } catch (err) {
+      console.warn('No se pudo reservar la visita:', err?.code || err);
+      notify('Ese horario acaba de reservarse o ya no está disponible. Elige otro, por favor.');
+    }
+    myVisitsChangeOpen = '';
+    await loadVisitsForClient(CURRENT_USER?.email);
+    rerender();
+  };
+}
+
 function renderMiSolicitud(subTab = 'solicitudes') {
   const renderSeq = ++CLIENT_AREA_RENDER_SEQ;
   const sec = $('v-mi-solicitud');
-  const activeSub = subTab === 'historial' ? 'historial' : 'solicitudes';
+  const activeSub = subTab === 'historial' ? 'historial' : subTab === 'visitas' ? 'visitas' : 'solicitudes';
+  const subTitle = activeSub === 'historial' ? 'Historial' : activeSub === 'visitas' ? 'Mis visitas' : 'Mis solicitudes';
   const buildTabsHtml = (counts = null) => {
     const solSuffix = counts ? ` (${counts.active})` : '';
     const histSuffix = counts ? ` (${counts.past})` : '';
+    const openVisits = VISIT_INVITES.filter(isInviteOpen).length;
     return `
     <div class="tabs" id="clientAreaTabs" style="margin-bottom:16px">
       <a class="chip ${activeSub === 'solicitudes' ? 'on' : ''}" id="caTabSol" href="#area-clientes" style="text-decoration:none">${ICO('file')} Mis solicitudes${solSuffix}</a>
+      <a class="chip ${activeSub === 'visitas' ? 'on' : ''}" id="caTabVisits" href="#area-clientes/visitas" style="text-decoration:none">${ICO('clock')} Mis visitas${openVisits ? ` (${openVisits})` : ''}</a>
       <a class="chip ${activeSub === 'historial' ? 'on' : ''}" id="caTabHist" href="#area-clientes/historial" style="text-decoration:none">${ICO('clock')} Historial${histSuffix}</a>
     </div>`;
   };
@@ -7902,13 +8377,15 @@ function renderMiSolicitud(subTab = 'solicitudes') {
     <div class="head">
       <div>
         <span class="tag" style="margin-bottom:8px">ÁREA DE CLIENTES</span>
-        <h2>Área de clientes · ${activeSub === 'historial' ? 'Historial' : 'Mis solicitudes'}</h2>
+        <h2>Área de clientes · ${subTitle}</h2>
         <p style="font-weight:600;color:var(--tx);margin-bottom:4px">Mi cuenta · ${esc(CURRENT_USER.name)} <span class="m" style="font-weight:500">(${esc(CURRENT_USER.email)})</span></p>
         <p>${isAdmin
           ? 'Has iniciado sesión con perfil de administrador. Usa el menú desplegable superior derecho con tu nombre para gestionar viviendas, candidaturas y QRs.'
           : (activeSub === 'historial'
             ? 'Aquí se recopilan tus solicitudes que ya pasaron: operaciones formalizadas, no seleccionadas o cerradas.'
-            : 'Consulta el estado actualizado de tus solicitudes activas y accede a la fase documental cuando seas pre-aprobado.')}</p>
+            : activeSub === 'visitas'
+              ? 'Elige día y hora para visitar las viviendas que te hemos preseleccionado. Puedes cambiar o cancelar tu visita hasta 24 horas antes.'
+              : 'Consulta el estado actualizado de tus solicitudes activas y accede a la fase documental cuando seas preaprobado.')}</p>
       </div>
       ${isAdmin ? `<a class="btn sm" href="#admin/inventario">Abrir herramientas de gestión →</a>` : ''}
     </div>
@@ -7922,10 +8399,23 @@ function renderMiSolicitud(subTab = 'solicitudes') {
           </div>
         </label>
         <div id="ls" style="margin-top:14px"><p class="m">Introduce el correo de un solicitante para consultar ${activeSub === 'historial' ? 'sus solicitudes pasadas en el historial' : 'el estado de sus solicitudes activas'}.</p></div>
+      ` : activeSub === 'visitas' ? `
+        <div id="lsVisits">${VISITS_LOADED ? renderMyVisitsHtml() : '<p class="m">Cargando tus visitas…</p>'}</div>
       ` : `
         <div id="ls">${renderSolicitudCards(CURRENT_USER.email, { mode: activeSub })}</div>
       `}
     </div>`;
+
+    if (!isAdmin && activeSub === 'visitas') {
+      bindMyVisits(() => renderSeq === CLIENT_AREA_RENDER_SEQ && sec.classList.contains('on'));
+      loadVisitsForClient(CURRENT_USER.email).then(() => {
+        if (renderSeq !== CLIENT_AREA_RENDER_SEQ || !sec.classList.contains('on')) return;
+        if ($('lsVisits')) $('lsVisits').innerHTML = renderMyVisitsHtml();
+        const openVisits = VISIT_INVITES.filter(isInviteOpen).length;
+        if ($('caTabVisits')) $('caTabVisits').innerHTML = `${ICO('clock')} Mis visitas${openVisits ? ` (${openVisits})` : ''}`;
+      });
+      return;
+    }
 
     if (isAdmin) {
       $('quickLookupBtn').onclick = async () => {
@@ -7978,8 +8468,10 @@ function renderMiSolicitud(subTab = 'solicitudes') {
   <div class="head">
     <div>
       <span class="tag" style="margin-bottom:8px">ÁREA DE CLIENTES</span>
-      <h2>Área de clientes · ${activeSub === 'historial' ? 'Historial' : 'Mis solicitudes'}</h2>
-      <p>${activeSub === 'historial'
+      <h2>Área de clientes · ${subTitle}</h2>
+      <p>${activeSub === 'visitas'
+        ? 'Para programar tu visita, inicia sesión con el <b>mismo correo de tu candidatura</b> (con Google o con contraseña). Si enviaste la candidatura sin cuenta, crea una con ese correo.'
+        : activeSub === 'historial'
         ? 'Inicia sesión con tu cuenta o verifica tu correo y código para consultar las solicitudes que ya pasaron (cerradas, formalizadas o archivadas).'
         : 'Inicia sesión con tu cuenta o consulta directamente el estado de tu solicitud activa con tu correo y código de verificación.'}</p>
     </div>
@@ -8942,7 +9434,7 @@ function openDeletePromoModal(promo, onDeleted = null) {
       enqueueSheetOp('delete_promo_sheet', cleanSheetToDelete, {}, sheetRes => {
         if (!sheetRes || sheetRes.skipped) return;
         if (sheetRes.outdatedScript) {
-          notify('Promoción borrada en la web. Actualiza Google Apps Script a v4.9 («Nueva versión») para borrar automáticamente su pestaña del Excel.');
+          notify('Promoción borrada en la web. Actualiza Google Apps Script a v5.0 («Nueva versión») para borrar automáticamente su pestaña del Excel.');
         } else if (sheetRes.ok) {
           if (sheetRes.data?.deleted) {
             notify(`Pestaña «${cleanSheetToDelete}» eliminada automáticamente de Google Sheets`);
@@ -9957,7 +10449,7 @@ function openDeleteUnitModal(unit, onDeleted = null) {
    VISTAS DE ADMINISTRACIÓN (Solo accesibles si isVerifiedAdmin())
    ========================================================================== */
 const ALLOWED_ADMIN_TABS = new Set([
-  'promociones', 'inventario', 'candidatos', 'archivo', 'suscriptores', 'qrs', 'blog', 'web', 'usuarios', 'config'
+  'promociones', 'inventario', 'candidatos', 'visitas', 'archivo', 'suscriptores', 'qrs', 'blog', 'web', 'usuarios', 'config'
 ]);
 
 function renderAdmin(subTab) {
@@ -10009,6 +10501,7 @@ function renderAdmin(subTab) {
     <a class="chip ${adminTab === 'promociones' ? 'on' : ''}" id="admTabPromos" href="#admin/promociones" style="text-decoration:none">${ICO('building')} Promociones (${PROMOS.length})</a>
     <a class="chip ${adminTab === 'inventario' ? 'on' : ''}" id="admTabInv" href="#admin/inventario" style="text-decoration:none">${ICO('building')} Inventario (${V.length})</a>
     <a class="chip ${adminTab === 'candidatos' ? 'on' : ''}" id="admTabCand" href="#admin/candidatos" style="text-decoration:none">${ICO('users')} Candidaturas (${activeSols.length})</a>
+    <a class="chip ${adminTab === 'visitas' ? 'on' : ''}" id="admTabVisits" href="#admin/visitas" style="text-decoration:none">${ICO('clock')} Visitas${VISITS_LOADED ? ` (${VISIT_INVITES.filter(i => i.status === INVITE_STATES.BOOKED && slotStartMs({ startsAt: i.slotStartsAt }) > Date.now()).length})` : ''}</a>
     <a class="chip ${adminTab === 'archivo' ? 'on' : ''}" id="admTabArch" href="#admin/archivo" style="text-decoration:none">${ICO('file')} Archivo (${archivedSols.length})</a>
     <a class="chip ${adminTab === 'suscriptores' ? 'on' : ''}" id="admTabSubs" href="#admin/suscriptores" style="text-decoration:none">${ICO('bell')} Suscriptores (${activeSubsCount})</a>
     <a class="chip ${adminTab === 'qrs' ? 'on' : ''}" href="#admin/qrs" style="text-decoration:none">${ICO('qr')} Códigos QR</a>
@@ -10719,7 +11212,7 @@ function renderAdmin(subTab) {
     const pendingCount = getPendingSheetSols(activeSols).length;
     const statusCls = st => {
       const n = normSolStatus(st);
-      return n === 'Aprobado' ? 'st-ok' : n === 'Vendido' ? 'st-sold' : 'st-rev';
+      return n === 'Aprobado' ? 'st-ok' : n === 'Vendido' ? 'st-sold' : isVisitStatus(n) ? 'st-visit' : 'st-rev';
     };
 
     body.innerHTML = `
@@ -10768,7 +11261,7 @@ function renderAdmin(subTab) {
     </div>
 
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
-      <p class="m" style="margin:0">Cruce automático de solvencia (renta ≤ ${SOLVENCY_MAX_RENT_PCT}% de los ingresos). Estados: <b style="color:var(--warn-tx)">En revisión</b> · <b style="color:var(--ok-tx)">Aprobado</b> · <b style="color:var(--b1)">Vendido (mueve a Archivo)</b>.</p>
+      <p class="m" style="margin:0">Cruce automático de solvencia (renta ≤ ${SOLVENCY_MAX_RENT_PCT}% de los ingresos). Estados: <b style="color:var(--warn-tx)">En revisión</b> · <b style="color:var(--ok-tx)">Preaprobado</b> · <b style="color:var(--con-tx)">Programar visita</b> · <b style="color:var(--con-tx)">Visita programada</b> · <b style="color:var(--b1)">Alquilada (mueve a Archivo)</b>.</p>
       <span class="m" id="candFilterCount" style="font-weight:700"></span>
     </div>
 
@@ -10781,7 +11274,9 @@ function renderAdmin(subTab) {
       <select id="candFilterStatus" aria-label="Filtrar por estado">
         <option value="ALL">Todos los estados</option>
         <option value="En revisión">En revisión</option>
-        <option value="Aprobado">Aprobado (Rentger)</option>
+        <option value="Aprobado">Preaprobado (Rentger)</option>
+        <option value="Programar visita">Programar visita</option>
+        <option value="Visita programada">Visita programada</option>
       </select>
       <select id="candFilterSolv" aria-label="Filtrar por solvencia">
         <option value="ALL">Toda solvencia</option>
@@ -10886,8 +11381,10 @@ function renderAdmin(subTab) {
                 <div style="display:flex;align-items:center;gap:8px">
                   <select class="sol-select ${cls}" data-sol-id="${esc(s.id)}" data-sel="${selIdx}" data-prev="${esc(curSt)}">
                     <option value="En revisión" ${curSt === 'En revisión' ? 'selected' : ''}>En revisión</option>
-                    <option value="Aprobado" ${curSt === 'Aprobado' ? 'selected' : ''}>Aprobado (Rentger)</option>
-                    <option value="Vendido" ${curSt === 'Vendido' ? 'selected' : ''}>Vendido → Archivo</option>
+                    <option value="Aprobado" ${curSt === 'Aprobado' ? 'selected' : ''}>Preaprobado (Rentger)</option>
+                    <option value="Programar visita" ${curSt === 'Programar visita' ? 'selected' : ''}>Programar visita</option>
+                    <option value="Visita programada" ${curSt === 'Visita programada' ? 'selected' : ''}>Visita programada</option>
+                    <option value="Vendido" ${curSt === 'Vendido' ? 'selected' : ''}>Alquilada → Archivo</option>
                   </select>
                 </div>
               </div>`;
@@ -10942,7 +11439,7 @@ function renderAdmin(subTab) {
       dlg.oncancel = null;
       dlg.classList.remove('wide');
       dlg.innerHTML = `
-        <h3>Confirmar paso a «Vendido»</h3>
+        <h3>Confirmar paso a «Alquilada»</h3>
         <p class="m" style="margin-top:6px">Al confirmar, esta candidatura saldrá de <b>Candidaturas</b> y pasará a la pestaña <b>Archivo</b> (y a la hoja <b>Archivo</b> en Google Sheets).</p>
         <div class="confirm-box">
           <b>${esc(sol.nombre)}</b> · ${esc(sol.id)}<br>
@@ -10961,7 +11458,7 @@ function renderAdmin(subTab) {
           </label>` : ''}
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px">
           <button type="button" class="btn g sm" id="soldCancelBtn">Cancelar</button>
-          <button type="button" class="btn ok sm" id="soldConfirmBtn">Confirmar Vendido y Archivar</button>
+          <button type="button" class="btn ok sm" id="soldConfirmBtn">Confirmar alquiler y archivar</button>
         </div>`;
       safeShowModal(dlg);
 
@@ -10983,6 +11480,7 @@ function renderAdmin(subTab) {
         const shouldSendMail = Boolean($('soldSendEmailChk')?.checked);
         const soldPromo = prop ? getPromoById(prop.promoId || 'cadmia') : null;
         sol.selecciones[selIdx].estado = 'Vendido';
+        closeSolVisitInvites(sol, sol.selecciones[selIdx].ref);
         sol.archived = true;
         sol.archivePromo = soldPromo?.name || getSolPromoLabel(sol);
         sol.archiveReason = 'Vendido';
@@ -10997,7 +11495,7 @@ function renderAdmin(subTab) {
         const { total, items } = getFilteredActiveSols();
         if ($('candFilterCount')) $('candFilterCount').textContent = total ? `Mostrando ${items.length} de ${total} candidatura${total === 1 ? '' : 's'}` : '0 candidaturas activas';
         refreshAdminHeaderCounts();
-        notify(`${sol.nombre} (${sel.ref}) marcada como Vendido y movida a Archivo`);
+        notify(`${sol.nombre} (${sel.ref}) marcada como Alquilada y movida a Archivo`);
 
         if (markUnit) trackBgOp(cloudSaveUnit(prop));
         trackBgOp(cloudSaveSol(sol));
@@ -11058,6 +11556,7 @@ function renderAdmin(subTab) {
         const keepInArchive = Boolean(archOpt.checked);
         const shouldSendMail = Boolean($('rejSendEmailChk')?.checked);
         SHEET_PENDING_QUEUE.delete(sol.id);
+        closeSolVisitInvites(sol);
 
         if (keepInArchive) {
           sol.selecciones = (sol.selecciones || []).map(x => ({ ...x, estado: 'Rechazada' }));
@@ -11104,7 +11603,7 @@ function renderAdmin(subTab) {
       };
     };
 
-    body.onchange = e => {
+    body.onchange = async e => {
       if (e.target.dataset.solId !== undefined) {
         const sol = SOLS.find(x => x.id === e.target.dataset.solId);
         const selIdx = Number(e.target.dataset.sel);
@@ -11117,10 +11616,25 @@ function renderAdmin(subTab) {
           return;
         }
         if (newSt === prevSt) return;
+        const selRef = sol.selecciones[selIdx].ref;
+        // «Visita programada» a mano: el admin asigna el hueco (p. ej. visita acordada por teléfono)
+        if (newSt === SOL_STATES.VISIT_SCHEDULED) {
+          e.target.value = prevSt;
+          openAdminAssignSlotModal(sol, selRef, () => renderCandCards());
+          return;
+        }
 
         sol.selecciones[selIdx].estado = newSt;
         e.target.dataset.prev = newSt;
         renderCandCards();
+
+        // Invitación de visita: se crea al pasar a «Programar visita» y se anula al salir de la fase de visita
+        if (newSt === SOL_STATES.VISIT_TO_SCHEDULE) {
+          await ensureVisitInvite(sol, selRef);
+        } else if (isVisitStatus(prevSt)) {
+          const inv = getClientInviteFor(sol.id, selRef);
+          if (inv && isInviteOpen(inv)) await closeVisitInvite(inv.id, INVITE_STATES.CANCELLED);
+        }
 
         trackBgOp(cloudSaveSol(sol));
         const viviendasEstados = (sol.selecciones || []).map(x => `${x.ref} (${normSolStatus(x.estado)})`).join(' | ');
@@ -11128,8 +11642,10 @@ function renderAdmin(subTab) {
           queueSheetUpsert(sol, { 6: getSolOverallStatus(sol), 14: viviendasEstados });
         }
         notify(newSt === 'Aprobado'
-          ? 'Marcada como Aprobado (verde): el botón de Rentger ya es visible para el usuario'
-          : 'Marcada En revisión (amarillo)');
+          ? 'Marcada como Preaprobado (verde): el botón de Rentger ya es visible para el usuario'
+          : newSt === SOL_STATES.VISIT_TO_SCHEDULE
+            ? 'Marcada como Programar visita: el candidato ya puede elegir día y hora en «Mis visitas»'
+            : `Marcada como ${solStatusLabel(newSt)}`);
 
         if (hasLiveSync && getAutoEmailEnabled() && sol.email) {
           const selUnit = sol.selecciones[selIdx];
@@ -11296,7 +11812,7 @@ function renderAdmin(subTab) {
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
           <div>
             <b style="font-size:.95rem">Archivo de candidaturas (Hoja «Archivo» en Google Sheets)</b>
-            <div class="m" style="margin-top:2px">Aquí se guardan automáticamente las operaciones marcadas como <b>Vendido</b> y, de manera opcional, las <b>Rechazadas</b> que decidas conservar.</div>
+            <div class="m" style="margin-top:2px">Aquí se guardan automáticamente las operaciones marcadas como <b>Alquilada</b> y, de manera opcional, las <b>Rechazadas</b> que decidas conservar.</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
             ${hasSheetLink ? `<a class="btn ok sm" href="${esc(safeArchSheetHref)}" target="_blank" rel="noopener noreferrer">${ICO('file')} Abrir Google Sheets</a>` : ''}
@@ -11307,7 +11823,7 @@ function renderAdmin(subTab) {
 
       <div class="chips" style="margin-bottom:14px">
         <button type="button" class="chip ${archFilter === 'ALL' ? 'on' : ''}" id="archChipAll" data-af="ALL">Todas (${allArch.length})</button>
-        <button type="button" class="chip ${archFilter === 'Vendido' ? 'on' : ''}" id="archChipSold" data-af="Vendido">Vendidas (${soldCount})</button>
+        <button type="button" class="chip ${archFilter === 'Vendido' ? 'on' : ''}" id="archChipSold" data-af="Vendido">Alquiladas (${soldCount})</button>
         <button type="button" class="chip ${archFilter === 'Rechazada' ? 'on' : ''}" id="archChipRej" data-af="Rechazada">Rechazadas (${rejCount})</button>
       </div>
 
@@ -11364,7 +11880,7 @@ function renderAdmin(subTab) {
       const soldNow = allArchNow.filter(s => s.archiveReason === 'Vendido').length;
       const rejNow = allArchNow.filter(s => s.archiveReason === 'Rechazada').length;
       if ($('archChipAll')) $('archChipAll').textContent = `Todas (${allArchNow.length})`;
-      if ($('archChipSold')) $('archChipSold').textContent = `Vendidas (${soldNow})`;
+      if ($('archChipSold')) $('archChipSold').textContent = `Alquiladas (${soldNow})`;
       if ($('archChipRej')) $('archChipRej').textContent = `Rechazadas (${rejNow})`;
       refreshAdminHeaderCounts();
     };
@@ -11476,6 +11992,234 @@ function renderAdmin(subTab) {
   }
 
   /* TAB 2C: SUSCRIPTORES DE ALERTAS ("ENTÉRATE ANTES QUE NADIE") */
+  /* TAB: VISITAS (calendario por promoción, huecos y reservas) */
+  if (adminTab === 'visitas') {
+    if (!VISITS_LOADED) {
+      body.innerHTML = '<div class="panel"><p class="m">Cargando visitas…</p></div>';
+      loadVisitsForAdmin().then(() => { if (adminTab === 'visitas') renderAdmin('visitas'); });
+      return;
+    }
+    const pad2 = n => String(n).padStart(2, '0');
+    const todayStr = (() => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; })();
+    if (!PROMOS.some(p => p.id === visitAdminPromo)) visitAdminPromo = (getPublicPromos()[0] || PROMOS[0] || {}).id || 'cadmia';
+    if (!/^\d{4}-\d{2}$/.test(visitAdminMonth)) visitAdminMonth = todayStr.slice(0, 7);
+    if (!visitAdminDay || visitAdminDay.slice(0, 7) !== visitAdminMonth) {
+      visitAdminDay = todayStr.slice(0, 7) === visitAdminMonth ? todayStr : `${visitAdminMonth}-01`;
+    }
+    const nowMs = Date.now();
+    const inviteById = id => VISIT_INVITES.find(i => i.id === id) || null;
+    const promoSlots = VISIT_SLOTS.filter(sl => sl.promoId === visitAdminPromo);
+
+    const drawVisits = () => {
+      const [yy, mm] = visitAdminMonth.split('-').map(Number);
+      const first = new Date(yy, mm - 1, 1);
+      const daysInMonth = new Date(yy, mm, 0).getDate();
+      const lead = (first.getDay() + 6) % 7; // lunes = 0
+      const monthName = first.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
+      const cells = [];
+      for (let i = 0; i < lead; i++) cells.push('<div class="vis-cal-cell empty" aria-hidden="true"></div>');
+      for (let d = 1; d <= daysInMonth; d++) {
+        const date = `${visitAdminMonth}-${pad2(d)}`;
+        const daySlots = promoSlots.filter(sl => sl.date === date);
+        const booked = daySlots.filter(sl => sl.booked).length;
+        const free = daySlots.filter(sl => !sl.booked && slotStartMs(sl) > nowMs).length;
+        cells.push(`<button type="button" class="vis-cal-cell ${date === visitAdminDay ? 'sel' : ''} ${date === todayStr ? 'today' : ''} ${date < todayStr ? 'past' : ''}" data-vis-day="${date}" aria-label="${esc(formatVisitDate(date))}: ${free} libres, ${booked} reservadas">
+          <span class="vis-cal-num">${d}</span>
+          ${free ? `<span class="vis-cal-badge free">${free} libre${free === 1 ? '' : 's'}</span>` : ''}
+          ${booked ? `<span class="vis-cal-badge booked">${booked} visita${booked === 1 ? '' : 's'}</span>` : ''}
+        </button>`);
+      }
+      const daySlots = promoSlots.filter(sl => sl.date === visitAdminDay).sort((a, b) => slotStartMs(a) - slotStartMs(b));
+      const slotRow = sl => {
+        const inv = sl.booked ? inviteById(sl.inviteId) : null;
+        const started = slotStartMs(sl) <= nowMs;
+        let stateHtml = '';
+        let actions = '';
+        if (!sl.booked) {
+          stateHtml = started ? '<span class="st OFF">Sin reservar</span>' : '<span class="st D">Libre</span>';
+          actions = started ? '' : `<button type="button" class="btn g sm" data-vis-del="${esc(sl.id)}">Borrar</button>`;
+        } else if (inv) {
+          const disp = inviteDisplayStatus(inv, nowMs);
+          stateHtml = `<span class="st ${disp.cls === 'ok' ? 'D' : disp.cls === 'bad' ? 'A' : disp.cls === 'off' ? 'OFF' : 'R'}">${esc(disp.label)}</span>`;
+          actions = isInviteOpen(inv)
+            ? (started
+              ? `<button type="button" class="btn ok sm" data-vis-done="${esc(inv.id)}">Visita realizada</button><button type="button" class="btn g sm" data-vis-noshow="${esc(inv.id)}">No se presentó</button>`
+              : `<button type="button" class="btn g sm" data-vis-unbook="${esc(inv.id)}">Anular reserva</button>`)
+            : '';
+        } else {
+          stateHtml = '<span class="st R">Reservado</span>';
+        }
+        return `
+          <div class="vis-slot-row ${sl.booked ? 'is-booked' : ''}">
+            <b class="vis-slot-time">${esc(sl.time)}</b>
+            <div class="vis-slot-info">
+              ${stateHtml}
+              ${inv ? `<div class="vis-slot-who"><b>${esc(inv.nombre || '')}</b> · ${esc(inv.ref || '')}${inv.telefono ? ` · <a href="tel:${esc(String(inv.telefono).replace(/[^+\d]/g, ''))}">${esc(inv.telefono)}</a>` : ''}<br><span class="m">${esc(inv.email || '')}</span></div>` : ''}
+            </div>
+            <div class="vis-slot-acts">${actions}</div>
+          </div>`;
+      };
+      const upcoming = VISIT_INVITES
+        .filter(i => i.status === INVITE_STATES.BOOKED && slotStartMs({ startsAt: i.slotStartsAt }) > nowMs - 3 * 3600e3)
+        .sort((a, b) => slotStartMs({ startsAt: a.slotStartsAt }) - slotStartMs({ startsAt: b.slotStartsAt }))
+        .slice(0, 12);
+      const pending = VISIT_INVITES.filter(i => i.status === INVITE_STATES.PENDING)
+        .sort((a, b) => slotStartMs({ startsAt: a.createdAt }) - slotStartMs({ startsAt: b.createdAt }));
+      const freeFuture = promoSlots.filter(sl => !sl.booked && slotStartMs(sl) > nowMs).length;
+
+      body.innerHTML = `
+        <div class="vis-layout">
+          <div class="panel vis-cal-panel">
+            <div class="vis-cal-head">
+              <select id="visPromoSel" aria-label="Promoción">${PROMOS.map(p => `<option value="${esc(p.id)}" ${p.id === visitAdminPromo ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+              <div class="vis-month-nav">
+                <button type="button" class="btn g sm" data-vis-month="-1" aria-label="Mes anterior">‹</button>
+                <b>${esc(monthName.charAt(0).toUpperCase() + monthName.slice(1))}</b>
+                <button type="button" class="btn g sm" data-vis-month="1" aria-label="Mes siguiente">›</button>
+              </div>
+            </div>
+            <p class="m" style="font-size:.78rem;margin:6px 0 10px">${freeFuture} hueco${freeFuture === 1 ? '' : 's'} libre${freeFuture === 1 ? '' : 's'} en esta promoción. Pulsa un día para ver sus visitas o crear huecos.</p>
+            <div class="vis-cal-grid">
+              ${['L', 'M', 'X', 'J', 'V', 'S', 'D'].map(d => `<div class="vis-cal-dow">${d}</div>`).join('')}
+              ${cells.join('')}
+            </div>
+          </div>
+
+          <div class="panel vis-day-panel">
+            <h3 style="margin-bottom:4px">${esc(formatVisitDate(visitAdminDay))}</h3>
+            <p class="m" style="font-size:.78rem;margin-bottom:10px">${esc(getPromoById(visitAdminPromo).name)}</p>
+            ${visitAdminDay >= todayStr ? `
+            <form class="vis-gen" id="visGenForm">
+              <label>Desde<input type="time" id="visGenStart" value="10:00" required></label>
+              <label>Hasta<input type="time" id="visGenEnd" value="13:00" required></label>
+              <label>Cada (min)<input type="number" id="visGenStep" value="${VISIT_DEFAULT_DURATION}" min="10" max="240" step="5" required></label>
+              <label>Duración (min)<input type="number" id="visGenDur" value="${VISIT_DEFAULT_DURATION}" min="10" max="240" step="5" required></label>
+              <label title="Crea los mismos horarios el mismo día de las semanas siguientes">Repetir semanas<input type="number" id="visGenRepeat" value="0" min="0" max="8" step="1"></label>
+              <button type="submit" class="btn sm">${ICO('plus')} Crear huecos</button>
+            </form>` : '<p class="m" style="font-size:.8rem">Día pasado: no se pueden crear huecos.</p>'}
+            <div class="vis-slot-list">${daySlots.length ? daySlots.map(slotRow).join('') : '<p class="m" style="font-size:.84rem;padding:10px 0">No hay huecos este día.</p>'}</div>
+          </div>
+        </div>
+
+        <div class="vis-layout" style="margin-top:14px">
+          <div class="panel">
+            <h3 style="margin-bottom:8px">Próximas visitas (todas las promociones)</h3>
+            ${upcoming.length ? upcoming.map(inv => `
+              <div class="vis-list-row">
+                <b>${esc(inv.slotLabel || '')}</b>
+                <span>${esc(inv.nombre || '')} · ${esc(inv.unitLabel || inv.ref || '')}</span>
+                ${inv.telefono ? `<a href="tel:${esc(String(inv.telefono).replace(/[^+\d]/g, ''))}" class="m">${esc(inv.telefono)}</a>` : ''}
+              </div>`).join('') : '<p class="m" style="font-size:.84rem">No hay visitas reservadas.</p>'}
+          </div>
+          <div class="panel">
+            <h3 style="margin-bottom:8px">Pendientes de elegir día (${pending.length})</h3>
+            ${pending.length ? pending.map(inv => `
+              <div class="vis-list-row">
+                <span><b>${esc(inv.nombre || '')}</b> · ${esc(inv.unitLabel || inv.ref || '')}</span>
+                <span class="m">${esc(inv.email || '')}</span>
+                <span style="display:flex;gap:6px;flex-wrap:wrap">
+                  <button type="button" class="btn sm" data-vis-assign="${esc(inv.id)}">Asignar hueco</button>
+                  <button type="button" class="btn g sm" data-vis-remind="${esc(inv.id)}">Reenviar invitación</button>
+                </span>
+              </div>`).join('') : '<p class="m" style="font-size:.84rem">Nadie pendiente. Las invitaciones se crean al pasar una vivienda a «Programar visita» en Candidaturas.</p>'}
+          </div>
+        </div>`;
+
+      $('visPromoSel').onchange = e => { visitAdminPromo = e.target.value; renderAdmin('visitas'); };
+      const gen = $('visGenForm');
+      if (gen) gen.onsubmit = async ev => {
+        ev.preventDefault();
+        const repeat = Math.max(0, Math.min(8, Math.round(Number($('visGenRepeat').value) || 0)));
+        const existingIds = new Set(VISIT_SLOTS.map(sl => sl.id));
+        const created = [];
+        let lastError = '';
+        for (let w = 0; w <= repeat; w++) {
+          const d = new Date(`${visitAdminDay}T12:00:00`);
+          d.setDate(d.getDate() + 7 * w);
+          const date = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+          const r = buildDaySlots({ promoId: visitAdminPromo, date, start: $('visGenStart').value, end: $('visGenEnd').value, step: $('visGenStep').value, duration: $('visGenDur').value, existingIds });
+          if (r.error && !r.slots.length) lastError = r.error;
+          r.slots.forEach(sl => { existingIds.add(sl.id); created.push(sl); });
+        }
+        if (!created.length) { notify(lastError || 'Esos huecos ya existen'); return; }
+        const ops = created.map(sl => ({
+          type: 'set',
+          ref: doc(fbDb, 'visitSlots', sl.id),
+          data: { id: sl.id, promoId: sl.promoId, date: sl.date, time: sl.time, duration: sl.duration, startsAt: Timestamp.fromMillis(sl.startsAtMs), booked: false, inviteId: '', bookedAt: null, createdAt: Timestamp.now(), createdBy: CURRENT_USER?.email || '' }
+        }));
+        try {
+          await commitFirestoreOpsBatched(ops);
+          ops.forEach(op => VISIT_SLOTS.push({ ...op.data }));
+          notify(`${created.length} hueco(s) creados${repeat ? ` en ${repeat + 1} semanas` : ''}`);
+          renderAdmin('visitas');
+        } catch (err) {
+          reportCloudWriteError('los huecos de visita', err);
+        }
+      };
+    };
+    drawVisits();
+
+    body.onclick = async e => {
+      const t = e.target.closest('button,[data-vis-day]');
+      if (!t) return;
+      if (t.dataset.visDay) { visitAdminDay = t.dataset.visDay; drawVisits(); return; }
+      if (t.dataset.visMonth) {
+        const [yy, mm] = visitAdminMonth.split('-').map(Number);
+        const d = new Date(yy, mm - 1 + Number(t.dataset.visMonth), 1);
+        visitAdminMonth = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
+        visitAdminDay = '';
+        renderAdmin('visitas');
+        return;
+      }
+      if (t.dataset.visDel) {
+        const sl = getSlotById(t.dataset.visDel);
+        if (!sl || sl.booked) return;
+        try {
+          await deleteDoc(doc(fbDb, 'visitSlots', sl.id));
+          VISIT_SLOTS = VISIT_SLOTS.filter(x => x.id !== sl.id);
+          drawVisits();
+        } catch (err) { reportCloudWriteError('el hueco', err); }
+        return;
+      }
+      const invId = t.dataset.visUnbook || t.dataset.visDone || t.dataset.visNoshow || t.dataset.visAssign || t.dataset.visRemind;
+      const inv = invId ? inviteById(invId) : null;
+      if (!inv) return;
+      const sol = SOLS.find(x => x.id === inv.solId) || null;
+      const prop = V.find(v => String(v.ref).toUpperCase() === String(inv.ref).toUpperCase()) || null;
+      if (t.dataset.visUnbook) {
+        if (!window.confirm(`¿Anular la visita de ${inv.nombre} (${inv.slotLabel})? El hueco quedará libre y podrá elegir otro.`)) return;
+        try {
+          await cancelVisitBooking(inv);
+          reconcileVisitStatuses();
+          notify('Reserva anulada: el candidato puede elegir otro día');
+          renderAdmin('visitas');
+        } catch (err) { reportCloudWriteError('la anulación de la visita', err); }
+        return;
+      }
+      if (t.dataset.visDone || t.dataset.visNoshow) {
+        const done = Boolean(t.dataset.visDone);
+        const ok = await closeVisitInvite(inv.id, done ? INVITE_STATES.DONE : INVITE_STATES.NOSHOW);
+        if (!ok) return;
+        if (done && sol && hasLiveSyncForVisits() && getAutoEmailEnabled()) {
+          sendStatusChangeEmail(sol, { ref: inv.ref, status: 'Visita realizada', prop });
+        }
+        notify(done ? `Visita de ${inv.nombre} marcada como realizada` : `Visita de ${inv.nombre} marcada como no presentada`);
+        renderAdmin('visitas');
+        return;
+      }
+      if (t.dataset.visAssign) {
+        if (sol) openAdminAssignSlotModal(sol, inv.ref, () => renderAdmin('visitas'));
+        else notify('No se encuentra la candidatura de esta invitación');
+        return;
+      }
+      if (t.dataset.visRemind) {
+        if (!sol) { notify('No se encuentra la candidatura de esta invitación'); return; }
+        sendStatusChangeEmail(sol, { ref: inv.ref, status: SOL_STATES.VISIT_TO_SCHEDULE, prop });
+      }
+    };
+    return;
+  }
+
   if (adminTab === 'suscriptores') {
     body.innerHTML = `
       <div class="panel" style="margin-bottom:14px">
@@ -12415,7 +13159,7 @@ function renderAdmin(subTab) {
               <input id="cfgSheets" type="url" value="${esc(c.appsScriptUrl)}" placeholder="https://script.google.com/macros/s/XXXXX/exec">
             </label>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button type="button" class="btn g sm" id="copyAppsScriptBtn">${ICO('file')} Copiar Apps Script v4.9 (Endurecido + Emails + Suscriptores + Consultas)</button>
+              <button type="button" class="btn g sm" id="copyAppsScriptBtn">${ICO('file')} Copiar Apps Script v5.0 (Endurecido + Emails + Consultas + Visitas)</button>
               <button type="button" class="btn g sm" id="testAppsScriptBtn">Comprobar versión</button>
             </div>
           </div>
@@ -12434,7 +13178,7 @@ function renderAdmin(subTab) {
       if (!tpl) { notify('No se pudo cargar la plantilla de Apps Script'); return; }
       copyTextToClipboard(
         tpl,
-        'Apps Script v4.9 copiado: pégalo en Apps Script, ejecuta «autorizarPermisos» (▶) y publica «Nueva versión»',
+        'Apps Script v5.0 copiado: pégalo en Apps Script, ejecuta «autorizarPermisos» (▶) y publica «Nueva versión»',
         'No se pudo copiar automáticamente'
       );
     };
@@ -12454,26 +13198,28 @@ function renderAdmin(subTab) {
         const viaMsg = info.mailProvider === 'brevo'
           ? ' · correos automáticos vía Brevo (tu dominio)'
           : ' · correos automáticos vía Gmail (Brevo sin configurar)';
-        notify(`Conectado a Apps Script v${info.version} endurecido + emails + Suscriptores + Consultas (sin Web3Forms)${viaMsg}${info.mailProvider === 'brevo' ? '' : qMsg}`);
+        notify(info.version >= 5
+          ? `Conectado a Apps Script v${info.version} endurecido + emails + Suscriptores + Consultas + Visitas${viaMsg}${info.mailProvider === 'brevo' ? '' : qMsg}`
+          : `Conectado a Apps Script v${info.version}${viaMsg}. Disponible v5.0: correos de visitas (invitación, confirmación y agradecimiento).`);
       } else if (info.version >= 4.8) {
         const qMsg = typeof info.remainingEmailQuota === 'number' && info.remainingEmailQuota >= 0
           ? ` · ${info.remainingEmailQuota} correos disp. hoy`
           : '';
-        notify(`Conectado a Apps Script v${info.version}${qMsg}. Disponible v4.9: consultas, chat y lista de espera sin Web3Forms (pestaña «Consultas»).`);
+        notify(`Conectado a Apps Script v${info.version}${qMsg}. Disponible v5.0: consultas sin Web3Forms (pestaña «Consultas») y correos de visitas.`);
       } else if (info.version >= 4.7) {
         const qMsg = typeof info.remainingEmailQuota === 'number' && info.remainingEmailQuota >= 0
           ? ` · ${info.remainingEmailQuota} correos disp. hoy`
           : '';
-        notify(`Conectado a Apps Script v${info.version} seguro + emails + Suscriptores${qMsg}. Disponible v4.9 con cuota por correo, protección extra y consultas sin Web3Forms.`);
+        notify(`Conectado a Apps Script v${info.version} seguro + emails + Suscriptores${qMsg}. Disponible v5.0 con protección extra, consultas sin Web3Forms y correos de visitas.`);
       } else if (info.version >= 4.6) {
         const qMsg = typeof info.remainingEmailQuota === 'number' && info.remainingEmailQuota >= 0
           ? ` · ${info.remainingEmailQuota} correos disp. hoy`
           : '';
-        notify(`Conectado a Apps Script v${info.version} seguro + emails${qMsg}. Actualiza a v4.9 para activar Suscriptores y protección endurecida.`);
+        notify(`Conectado a Apps Script v${info.version} seguro + emails${qMsg}. Actualiza a v5.0 para activar Suscriptores y protección endurecida.`);
       } else if (info.version >= 4.5) {
-        notify(`Conectado a Apps Script v${info.version} seguro. Actualiza a v4.9 para activar emails automáticos y pestaña Suscriptores.`);
+        notify(`Conectado a Apps Script v${info.version} seguro. Actualiza a v5.0 para activar emails automáticos y pestaña Suscriptores.`);
       } else if (info.version >= 4.4) {
-        notify(`Conectado a Apps Script v${info.version}. Actualiza a v4.9 para activar Firebase Token, emails y Suscriptores.`);
+        notify(`Conectado a Apps Script v${info.version}. Actualiza a v5.0 para activar Firebase Token, emails y Suscriptores.`);
       } else if (info.version) {
         notify(`Tu enlace sigue en v${info.version}. En Apps Script pulsa Implementar → Administrar implementaciones → Editar → Nueva versión.`);
       } else {
@@ -12539,7 +13285,9 @@ function route(opts = {}) {
   if (routeName !== 'ficha') {
     document.title = (isClientRoute && param === 'historial')
       ? 'Área de clientes · Historial | Deltacor Properties'
-      : (ROUTE_TITLES[routeName] || ROUTE_TITLES.inicio);
+      : (isClientRoute && param === 'visitas')
+        ? 'Área de clientes · Mis visitas | Deltacor Properties'
+        : (ROUTE_TITLES[routeName] || ROUTE_TITLES.inicio);
   }
 
   const targetEl = $(isClientRoute ? 'v-mi-solicitud' : ('v-' + routeName)) || $('v-inicio');

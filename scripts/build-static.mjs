@@ -32,6 +32,7 @@ export const PUBLIC_FILES = [
   'src/security.js',
   'src/solicitations.js',
   'src/units.js',
+  'src/visits.js',
   'src/apps-script-template.js',
   'assets/demo/fachada_residencial_cadmia.webp',
   'assets/demo/salon_mirador_sur.webp',
