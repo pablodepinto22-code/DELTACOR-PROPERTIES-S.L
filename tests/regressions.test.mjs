@@ -49,3 +49,13 @@ test('fotos del panel: todas pasan por prepareImageForUpload (R2 si existe, si n
   assert.match(html, /const PHOTO_UPLOAD_ENDPOINT = '\.\/api\/upload';/);
   assert.match(html, /data\.service === 'deltacor-photo-upload'/);
 });
+
+test('ninguna clave de Brevo en el repositorio (solo en Propiedades del script)', () => {
+  const files = ['index.html', 'src/apps-script-template.js', 'src/config.js', 'MANUAL-CLOUDFLARE.md', 'ENVIRONMENT.md'];
+  for (const f of files) {
+    const txt = fs.readFileSync(path.join(ROOT, f), 'utf8');
+    assert.equal(/xkeysib-[0-9a-f]{20,}/i.test(txt), false, `Clave de Brevo encontrada en ${f}`);
+  }
+  const gas = fs.readFileSync(path.join(ROOT, 'src/apps-script-template.js'), 'utf8');
+  assert.match(gas, /getProperty\('BREVO_API_KEY'\)/);
+});

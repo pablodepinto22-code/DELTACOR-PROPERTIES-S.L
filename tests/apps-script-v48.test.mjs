@@ -14,9 +14,12 @@ function createAppsScriptHarness({
   cacheBroken = false,
   dailyMailQuota = 100,
   tokenUsers = {},
-  firestoreAdminDocs = {}
+  firestoreAdminDocs = {},
+  scriptProps = {},
+  brevoResponseCode = 201
 } = {}) {
   const sentEmails = [];
+  const brevoRequests = [];
   const cacheStore = new Map();
   let nextSheetId = 1;
 
@@ -200,8 +203,16 @@ function createAppsScriptHarness({
       getRemainingDailyQuota: () => Math.max(0, dailyMailQuota - sentEmails.length),
       sendEmail: opts => { sentEmails.push(opts); }
     },
+    PropertiesService: {
+      getScriptProperties: () => ({ getProperty: k => (Object.prototype.hasOwnProperty.call(scriptProps, k) ? scriptProps[k] : null) })
+    },
     UrlFetchApp: {
       fetch(url, opts = {}) {
+        if (url.startsWith('https://api.brevo.com/')) {
+          brevoRequests.push({ url, opts, payload: opts.payload ? JSON.parse(opts.payload) : null });
+          const code = url.endsWith('/account') ? (scriptProps.BREVO_API_KEY === 'clave-valida-de-prueba-123456' ? 200 : 401) : brevoResponseCode;
+          return { getResponseCode: () => code, getContentText: () => '{}' };
+        }
         if (url.includes('identitytoolkit.googleapis.com/v1/accounts:lookup')) {
           const payload = JSON.parse(opts.payload || '{}');
           const user = tokenUsers[payload.idToken];
@@ -231,7 +242,7 @@ function createAppsScriptHarness({
   };
   const callGet = () => JSON.parse(sandbox.doGet().getContent());
 
-  return { ss, sheets, sentEmails, cacheStore, callPost, callGet, sandbox };
+  return { ss, sheets, sentEmails, brevoRequests, cacheStore, callPost, callGet, sandbox };
 }
 
 const VALID_TOKEN_BOOTSTRAP = 'A'.repeat(64);
@@ -534,4 +545,87 @@ test('v4.9 contact_message: valida datos, limita abusos y reserva cuota de corre
   // Caché caída: falla cerrado (no se puede evadir la cuota)
   const h4 = createAppsScriptHarness({ cacheBroken: true });
   assert.equal(h4.callPost(base).error, 'rate_limited');
+});
+
+const BREVO_PROPS = {
+  BREVO_API_KEY: 'clave-valida-de-prueba-123456',
+  BREVO_SENDER_EMAIL: 'candidaturas@deltacor.es',
+  BREVO_REPLY_TO: 'info@deltacor.es'
+};
+
+test('Brevo: con clave y remitente, los correos de estado salen por Brevo desde el dominio (y nunca por Gmail)', () => {
+  const h = createAppsScriptHarness({ tokenUsers: BASE_TOKENS, scriptProps: BREVO_PROPS });
+  const res = h.callPost({
+    action: 'send_status_email', idToken: VALID_TOKEN_BOOTSTRAP,
+    to: 'candidato@gmail.com', status: 'Aprobado', candidateName: 'Ana', solId: 'SOL-ABC123', unitRef: 'REF-05'
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.via, 'brevo');
+  assert.equal(h.sentEmails.length, 0, 'Gmail no se usa');
+  const req = h.brevoRequests.find(r => r.url === 'https://api.brevo.com/v3/smtp/email');
+  assert.ok(req);
+  assert.equal(req.opts.headers['api-key'], BREVO_PROPS.BREVO_API_KEY);
+  assert.deepEqual(req.payload.sender, { email: 'candidaturas@deltacor.es', name: 'Deltacor Properties' });
+  assert.deepEqual(req.payload.to, [{ email: 'candidato@gmail.com' }]);
+  assert.deepEqual(req.payload.replyTo, { email: 'info@deltacor.es' }, 'Las respuestas llegan al buzón de OVH');
+  assert.match(req.payload.subject, /pre-aprobada/);
+  assert.ok(req.payload.htmlContent.length > 100 && req.payload.textContent.length > 20);
+  // La clave nunca aparece en respuestas públicas
+  assert.equal(JSON.stringify(res).includes(BREVO_PROPS.BREVO_API_KEY), false);
+  const info = h.callGet();
+  assert.equal(info.mailProvider, 'brevo');
+  assert.equal(JSON.stringify(info).includes(BREVO_PROPS.BREVO_API_KEY), false);
+});
+
+test('Brevo: si falla (401/500) el correo sale por Gmail; sin configurar se usa Gmail como siempre', () => {
+  for (const code of [401, 500]) {
+    const h = createAppsScriptHarness({ tokenUsers: BASE_TOKENS, scriptProps: BREVO_PROPS, brevoResponseCode: code });
+    const res = h.callPost({ action: 'send_status_email', idToken: VALID_TOKEN_BOOTSTRAP, to: 'candidato@gmail.com', status: 'En revisión' });
+    assert.equal(res.ok, true);
+    assert.equal(res.via, 'gmail', `Respaldo tras HTTP ${code}`);
+    assert.equal(h.sentEmails.length, 1);
+    assert.equal(h.sentEmails[0].replyTo, 'info@deltacor.es', 'El respaldo mantiene la respuesta al buzón del dominio');
+  }
+  // Sin remitente (dominio aún no verificado) → Gmail, aunque haya clave
+  const noSender = createAppsScriptHarness({ tokenUsers: BASE_TOKENS, scriptProps: { BREVO_API_KEY: BREVO_PROPS.BREVO_API_KEY } });
+  const r2 = noSender.callPost({ action: 'send_status_email', idToken: VALID_TOKEN_BOOTSTRAP, to: 'candidato@gmail.com', status: 'En revisión' });
+  assert.equal(r2.via, 'gmail');
+  assert.equal(noSender.brevoRequests.length, 0);
+  assert.equal(noSender.callGet().mailProvider, 'gmail');
+  // Sin nada configurado
+  const plain = createAppsScriptHarness({ tokenUsers: BASE_TOKENS });
+  assert.equal(plain.callPost({ action: 'send_status_email', idToken: VALID_TOKEN_BOOTSTRAP, to: 'candidato@gmail.com', status: 'Rechazada' }).via, 'gmail');
+});
+
+test('Brevo: avisos a suscriptores con baja (List-Unsubscribe) y consultas sin depender de la cuota de Gmail', () => {
+  const h = createAppsScriptHarness({ tokenUsers: BASE_TOKENS, scriptProps: BREVO_PROPS, dailyMailQuota: 0 });
+  const alert = h.callPost({ action: 'send_alert_email', idToken: VALID_TOKEN_BOOTSTRAP, to: 'sub@gmail.com', nombre: 'Luis', message: 'Nueva promoción disponible' });
+  assert.equal(alert.ok, true, 'Con Brevo no bloquea la cuota agotada de Gmail');
+  assert.equal(alert.via, 'brevo');
+  const req = h.brevoRequests.find(r => r.payload && r.payload.to[0].email === 'sub@gmail.com');
+  assert.match(req.payload.headers['List-Unsubscribe'], /^<mailto:info@deltacor\.es\?subject=BAJA/);
+  assert.match(req.payload.htmlContent, /darte de baja/);
+
+  const contact = h.callPost({ action: 'contact_message', nombre: 'Marta', email: 'marta@correo.es', mensaje: 'Hola' });
+  assert.equal(contact.emailSent, true, 'La reserva de cuota de Gmail no aplica con Brevo');
+  const creq = h.brevoRequests.find(r => r.payload && r.payload.replyTo && r.payload.replyTo.email === 'marta@correo.es');
+  assert.ok(creq, 'El aviso interno de consulta responde directamente al cliente');
+  assert.equal(creq.payload.to[0].email, 'deltacor.properties@gmail.com');
+
+  // Sin Brevo y con la cuota de Gmail agotada se mantiene el comportamiento anterior
+  const g = createAppsScriptHarness({ tokenUsers: BASE_TOKENS, dailyMailQuota: 0 });
+  assert.equal(g.callPost({ action: 'send_alert_email', idToken: VALID_TOKEN_BOOTSTRAP, to: 'sub@gmail.com', message: 'x' }).error, 'mail_quota_exceeded');
+});
+
+test('autorizarPermisos comprueba la clave de Brevo sin mostrarla', () => {
+  const ok = createAppsScriptHarness({ scriptProps: BREVO_PROPS });
+  const r1 = ok.sandbox.autorizarPermisos();
+  assert.match(r1.brevo, /clave OK · remitente candidaturas@deltacor\.es/);
+  assert.equal(JSON.stringify(r1).includes(BREVO_PROPS.BREVO_API_KEY), false);
+  const bad = createAppsScriptHarness({ scriptProps: { BREVO_API_KEY: 'otra-clave-incorrecta-000000' } });
+  assert.match(bad.sandbox.autorizarPermisos().brevo, /401/);
+  const none = createAppsScriptHarness();
+  assert.match(none.sandbox.autorizarPermisos().brevo, /sin configurar/);
+  const noSender = createAppsScriptHarness({ scriptProps: { BREVO_API_KEY: BREVO_PROPS.BREVO_API_KEY } });
+  assert.match(noSender.sandbox.autorizarPermisos().brevo, /FALTA BREVO_SENDER_EMAIL/);
 });

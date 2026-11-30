@@ -1671,7 +1671,8 @@ async function checkAppsScriptVersion(force = false) {
       archiveSheet: LAST_APPS_SCRIPT_CHECK.archiveSheet,
       promoSheets: LAST_APPS_SCRIPT_CHECK.promoSheets || [],
       emailEnabled: Boolean(LAST_APPS_SCRIPT_CHECK.emailEnabled),
-      remainingEmailQuota: LAST_APPS_SCRIPT_CHECK.remainingEmailQuota
+      remainingEmailQuota: LAST_APPS_SCRIPT_CHECK.remainingEmailQuota,
+      mailProvider: LAST_APPS_SCRIPT_CHECK.mailProvider || 'gmail'
     };
   }
   try {
@@ -1693,7 +1694,8 @@ async function checkAppsScriptVersion(force = false) {
       archiveSheet: data.archiveSheet || '',
       promoSheets: pSheets,
       emailEnabled: Boolean(data.emailEnabled || ver >= 4.6),
-      remainingEmailQuota: remQuota
+      remainingEmailQuota: remQuota,
+      mailProvider: data.mailProvider === 'brevo' ? 'brevo' : 'gmail'
     };
     updateMailQuotaBadge();
     return {
@@ -1705,7 +1707,8 @@ async function checkAppsScriptVersion(force = false) {
       archiveSheet: data.archiveSheet || '',
       promoSheets: pSheets,
       emailEnabled: Boolean(data.emailEnabled || ver >= 4.6),
-      remainingEmailQuota: remQuota
+      remainingEmailQuota: remQuota,
+      mailProvider: data.mailProvider === 'brevo' ? 'brevo' : 'gmail'
     };
   } catch {
     return { ok: false, version: null, configured: true };
@@ -12037,7 +12040,10 @@ function renderAdmin(subTab) {
         const qMsg = typeof info.remainingEmailQuota === 'number' && info.remainingEmailQuota >= 0
           ? ` · ${info.remainingEmailQuota} correos disp. hoy`
           : '';
-        notify(`Conectado a Apps Script v${info.version} endurecido + emails + Suscriptores + Consultas (sin Web3Forms)${qMsg}`);
+        const viaMsg = info.mailProvider === 'brevo'
+          ? ' · correos automáticos vía Brevo (tu dominio)'
+          : ' · correos automáticos vía Gmail (Brevo sin configurar)';
+        notify(`Conectado a Apps Script v${info.version} endurecido + emails + Suscriptores + Consultas (sin Web3Forms)${viaMsg}${info.mailProvider === 'brevo' ? '' : qMsg}`);
       } else if (info.version >= 4.8) {
         const qMsg = typeof info.remainingEmailQuota === 'number' && info.remainingEmailQuota >= 0
           ? ` · ${info.remainingEmailQuota} correos disp. hoy`

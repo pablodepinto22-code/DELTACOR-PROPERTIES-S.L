@@ -54,6 +54,8 @@ En **Cloudflare → tudominio.es → DNS → Records**, comprueba que están (Cl
 
 Después, envía y recibe un correo de prueba desde `info@tudominio.es`.
 
+> ⚠️ **Solo puede haber UN registro SPF** (el TXT que empieza por `v=spf1`). Si más adelante Brevo te pide añadir su SPF en el dominio principal, **no crees un segundo registro: añade su `include` al existente**, por ejemplo `v=spf1 include:mx.ovh.com include:spf.brevo.com ~all`. Con dos registros SPF el correo empieza a fallar.
+
 ---
 
 ## Paso 4 · Cloudflare R2: almacenamiento de fotos
@@ -132,7 +134,37 @@ Qué cambia:
 - Consultas rápidas, chat y lista de espera se guardan en una pestaña nueva **«Consultas»** y te llegan por correo (respondiendo al correo contestas directamente al cliente).
 - El aviso de candidatura nueva llega por correo sin el número de documento (está completo en la hoja).
 - Web3Forms queda solo como respaldo automático si el script no responde.
-- Para no agotar los ~100 correos diarios de Gmail, si quedan menos de 20 las consultas se guardan en la hoja sin enviar aviso: esos correos se reservan para los avisos de estado a candidatos.
+- Para no agotar los ~100 correos diarios de Gmail, si quedan menos de 20 las consultas se guardan en la hoja sin enviar aviso: esos correos se reservan para los avisos de estado a candidatos. (Con Brevo configurado esta reserva no hace falta.)
+
+---
+
+## Paso 8b · Brevo: correos automáticos desde tu dominio
+
+Los correos automáticos (cambio de estado de candidatura, avisos a suscriptores y avisos internos de consultas) salen por **Brevo** con remitente de tu dominio en cuanto configures dos ajustes privados del script. Mientras no estén, o si Brevo falla, siguen saliendo por **Gmail** como ahora: nunca se pierde un correo.
+
+> 🔒 **La clave de Brevo nunca se pone en el código ni en la web** (el repositorio es público). Solo va en las *Propiedades del script*, que únicamente ve tu cuenta de Google. Si alguna vez la compartes por error (chat, correo, captura), créala de nuevo en Brevo y borra la anterior.
+
+1. **Verifica tu dominio en Brevo** (cuando ya lo tengas en Cloudflare): Brevo → *Remitentes, dominios e IPs* → *Dominios* → *Añadir dominio* → `tudominio.es`. Brevo te mostrará unos registros (código de verificación, **DKIM** y, a veces, **DMARC**/SPF): añádelos en **Cloudflare → DNS** como *DNS only* (nube gris) y pulsa *Verificar*. Recuerda la advertencia del paso 3 sobre el SPF único.
+2. **Crea el remitente** en Brevo: `candidaturas@tudominio.es` (nombre «Deltacor Properties»).
+3. **Guarda la configuración en el Apps Script:** abre el Apps Script → ⚙️ **Configuración del proyecto** → **Propiedades del script** → *Añadir propiedad de script*:
+
+   | Propiedad | Valor | |
+   |---|---|---|
+   | `BREVO_API_KEY` | tu clave de Brevo (empieza por `xkeysib-`) | obligatoria |
+   | `BREVO_SENDER_EMAIL` | `candidaturas@tudominio.es` | obligatoria (debe estar verificado en Brevo) |
+   | `BREVO_REPLY_TO` | `info@tudominio.es` | recomendado: las respuestas de los candidatos llegan a vuestro buzón de OVH |
+   | `BREVO_SENDER_NAME` | `Deltacor Properties` | opcional |
+
+   Puedes guardar `BREVO_API_KEY` ya mismo, antes de tener dominio: sin `BREVO_SENDER_EMAIL` el script sigue usando Gmail.
+4. Selecciona **autorizarPermisos** → ▶ **Ejecutar** y acepta los permisos nuevos. En el registro de ejecución verás el estado de Brevo **sin que se muestre la clave**:
+   - `clave OK · remitente candidaturas@tudominio.es` → listo;
+   - `clave OK · FALTA BREVO_SENDER_EMAIL` → falta el remitente (se usa Gmail);
+   - `clave rechazada (401)` → clave incorrecta o Brevo bloquea la IP: Brevo → *Seguridad* → *IPs autorizadas* → desactiva el bloqueo (Google Apps Script envía desde IPs variables).
+5. **Panel admin → Configuración → Comprobar versión**: debe decir «correos automáticos vía Brevo (tu dominio)».
+
+Detalles:
+- Los avisos a suscriptores incluyen el enlace/cabecera de **baja** (exigido por la LSSI para comunicaciones comerciales); las peticiones de baja llegan a `BREVO_REPLY_TO`.
+- Comprueba en Brevo los **límites diarios de tu plan**: si un día se superan, el script usa Gmail automáticamente.
 
 ---
 
@@ -144,6 +176,7 @@ Qué cambia:
 - [ ] Desde el panel admin, subir una foto a una vivienda: la dirección guardada empieza por `https://www.tudominio.es/fotos/` (o `https://fotos.tudominio.es/`).
 - [ ] Inicio de sesión con Google (probar también desde un iPhone) y con correo/contraseña.
 - [ ] Enviar una consulta rápida de prueba: aparece en la pestaña «Consultas» y llega el correo.
+- [ ] Cambiar el estado de una candidatura de prueba: el candidato recibe el correo desde `candidaturas@tudominio.es` (en Gmail, «Mostrar original» → SPF, DKIM y DMARC en **PASS**).
 - [ ] Enviar una candidatura de prueba: aparece en el Área de clientes y en la hoja.
 - [ ] Recibir y enviar correo con `info@tudominio.es`.
 - [ ] `https://www.tudominio.es/server.js` y `/firestore.rules` devuelven **404**.
