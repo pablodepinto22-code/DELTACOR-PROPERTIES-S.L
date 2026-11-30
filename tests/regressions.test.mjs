@@ -151,3 +151,10 @@ test('stripUndefinedDeep conserva los Timestamp de Firestore (si no, las reglas 
   assert.equal('a' in out, false);
   assert.equal('b' in out.nested, false);
 });
+
+test('visitas: una sola carga a la vez, en paralelo y sin reintentos en bucle si Firestore la rechaza', () => {
+  assert.match(html, /VISITS_ADMIN_INFLIGHT = fetchVisitsForAdmin\(\)/, 'La pestaña reutiliza la carga en curso');
+  assert.match(html, /const visitsReady = loadVisitsForAdmin\(\{ reconcile: false \}\);/, 'Se carga en paralelo con las candidaturas');
+  assert.match(html, /if \(VISITS_LOAD_ERROR\) \{\s*body\.innerHTML = visitsLoadErrorHtml\(true\);/, 'Si falla, explica el motivo en vez de reintentar sin fin');
+  assert.match(html, /falta <b>publicar las reglas nuevas<\/b>/);
+});
