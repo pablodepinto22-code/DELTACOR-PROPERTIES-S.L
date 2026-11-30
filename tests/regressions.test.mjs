@@ -183,3 +183,10 @@ test('visitas (admin): borrar quita el hueco de la pantalla al instante, antes d
   assert.ok(optimistic > 0 && optimistic < server, 'Primero se quita de la pantalla, después se confirma con el servidor');
   assert.match(del, /VISIT_SLOTS = \[\.\.\.VISIT_SLOTS, \.\.\.back\]/, 'Si falla, el hueco vuelve a aparecer');
 });
+
+test('área de clientes: sin pestaña Historial; las solicitudes cerradas salen en «Mis solicitudes»', () => {
+  assert.doesNotMatch(html, /id="caTabHist"/, 'Ya no hay pestaña Historial');
+  assert.doesNotMatch(html, /id="clientOptHistorial"/, 'Ni opción Historial en el menú');
+  assert.match(html, /Solicitudes anteriores \(\$\{pastFound\.length\}\)/, 'Sección de solicitudes anteriores');
+  assert.match(html, /const activeSub = subTab === 'visitas' \? 'visitas' : 'solicitudes';/, '#area-clientes/historial abre Mis solicitudes');
+});

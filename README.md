@@ -9,7 +9,7 @@ Plataforma web empresarial de **Deltacor Properties S.L.** para la comercializac
 ## Características principales
 
 - **Catálogo público:** Promociones (obra nueva, activas, usadas, próximas), viviendas y naves con filtros, galería fotográfica, planos y alzado interactivo del edificio.
-- **Candidatura única y Área de clientes:** Envío de candidaturas multi-vivienda (`#contacto`), seguimiento autenticado en `#area-clientes` (*Mis solicitudes* en curso) e `#area-clientes/historial` (solicitudes pasadas/cerradas/archivadas), manteniendo compatibilidad con `#mi-solicitud`.
+- **Candidatura única y Área de clientes:** Envío de candidaturas multi-vivienda (`#contacto`), seguimiento autenticado en `#area-clientes` (*Mis solicitudes*: en curso y, al final, «Solicitudes anteriores» cerradas/archivadas) y `#area-clientes/visitas` (*Mis visitas*), manteniendo compatibilidad con `#mi-solicitud` y `#area-clientes/historial`.
 - **Visitas (`#admin/visitas` y `#area-clientes/visitas`):** El admin abre huecos por promoción en un calendario; el candidato preaprobado elige día y hora desde *Mis visitas*, puede cambiarla o cancelarla hasta 24 h antes y recibe la confirmación por correo. Estados: En revisión → Preaprobado → Programar visita → Visita programada → Alquilada (ver [VISITAS.md](./VISITAS.md)).
 - **Panel de administración (`#admin`):** Gestión de promociones, inventario de viviendas/naves, candidaturas, visitas, archivo histórico, suscriptores a alertas, generación de códigos QR, gestión de administradores, editor de contenidos y sincronización con Google Sheets.
 - **Asistente flotante:** Calculadora de solvencia (la renta no puede superar el 40 % de los ingresos netos) y formulario de consulta directa con enlace a política de privacidad.
