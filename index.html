@@ -3769,7 +3769,11 @@ async function ensureCadmiaUnitsAndPromos({ persistToCloud = false, forceRepair4
     if (num < 1 || num > 45) return false;
     return /cadmia|alamos|álamos/i.test(String(u.rentgerUrl || '')) || /cadmia|alamos|álamos/i.test(String(u.desc || '')) || /cadmia|alamos|álamos/i.test(String(u.nombre || ''));
   };
-  if (getAllPromoUnits(cadmiaId).length < 45 || forceRepair45) {
+  // Las viviendas de demostración solo se recolocan/recrean en la instalación inicial (Firestore sin
+  // viviendas), sin conexión o con el botón «Inicializar» (forceRepair45). Con datos reales, mover,
+  // borrar o renombrar REF-01…REF-45 es intencionado y no debe deshacerse al entrar un administrador.
+  const allowSeedRepair = forceRepair45 || FB_VIVIENDAS_EMPTY || !FB_DB_ONLINE;
+  if (allowSeedRepair && (getAllPromoUnits(cadmiaId).length < 45 || forceRepair45)) {
     V.forEach(u => {
       if (!u || u.deleted) return;
       if (u.promoId !== cadmiaId && isCadmiaSeedUnit(u)) {
@@ -3780,8 +3784,10 @@ async function ensureCadmiaUnitsAndPromos({ persistToCloud = false, forceRepair4
   }
 
   // 4. Si aún faltan viviendas entre las 45 de Residencial Cadmia, añadir las faltantes sin sobreescribir las ya editadas
-  if (getAllPromoUnits(cadmiaId).length < 45 || forceRepair45) {
+  if (allowSeedRepair && (getAllPromoUnits(cadmiaId).length < 45 || forceRepair45)) {
     const existingRefs = new Set(V.map(u => String(u.ref || '').toUpperCase()));
+    // Una referencia renombrada nunca se recrea (sus enlaces antiguos redirigen a la nueva)
+    V.forEach(u => (Array.isArray(u?.refAliases) ? u.refAliases : []).forEach(a => existingRefs.add(String(a || '').toUpperCase())));
     const seeds = seedViviendas();
     for (const seed of seeds) {
       if (getAllPromoUnits(cadmiaId).length >= 45) break;
@@ -8047,6 +8053,12 @@ function renderFicha(ref) {
   const isAdmin = isVerifiedAdmin();
   const exactUnit = decodedRef ? V.find(x => String(x.ref || '').toUpperCase() === decodedRef) : null;
   if (decodedRef && !exactUnit) {
+    // Referencia renombrada: los enlaces y QR antiguos llevan a la vivienda con su referencia actual
+    const aliasUnit = V.find(x => !x.deleted && Array.isArray(x.refAliases) && x.refAliases.some(a => String(a || '').toUpperCase() === decodedRef));
+    if (aliasUnit) {
+      location.replace(`#ficha/${encodeURIComponent(aliasUnit.ref)}`);
+      return;
+    }
     document.title = `${decodedRef} · Vivienda no encontrada | Deltacor Properties`;
     $('v-ficha').innerHTML = `
       <div class="ficha-bar">
@@ -9200,7 +9212,8 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
           </select>
         </label>
         <label>Referencia *
-          <input id="ueRef" required value="${esc(baseRef)}" ${isNew ? '' : 'readonly'} placeholder="Ej. REF-46" style="${isNew ? '' : 'opacity:.75;cursor:not-allowed'}">
+          <input id="ueRef" required value="${esc(baseRef)}" placeholder="Ej. REF-46" maxlength="24" autocomplete="off" style="text-transform:uppercase">
+          ${isNew ? '' : '<small class="m" style="display:block;font-size:.72rem;margin-top:3px">Si la cambias, se actualizan sus candidaturas y los enlaces/QR antiguos redirigen a la nueva.</small>'}
         </label>
         <label>Nombre / Tipología *
           <input id="ueNombre" required value="${esc(existingUnit?.nombre || '')}" placeholder="Ej. Ático Mirador · 3D">
@@ -9590,6 +9603,8 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
 
   let savingUnit = false;
   let savedNewRef = null;
+  // Referencia guardada actualmente (al editar): permite renombrar y reintentar sin duplicar
+  let currentRef = existingUnit ? String(existingUnit.ref || '').trim().toUpperCase() : '';
 
   $('unitEditorForm').onsubmit = async e => {
     e.preventDefault();
@@ -9632,6 +9647,12 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
       $('ueRef').focus();
       return;
     }
+    const renaming = !isNew && Boolean(currentRef) && ref !== currentRef;
+    if (renaming && V.some(x => !x.deleted && String(x.ref).toUpperCase() === ref)) {
+      showErr(`Ya existe un inmueble con la referencia ${ref}. Elige otra referencia.`);
+      $('ueRef').focus();
+      return;
+    }
     if (nombre.length < 3) { showErr(`Indica el nombre o tipología de ${isNave ? 'la nave' : 'la vivienda'}.`); $('ueNombre').focus(); return; }
     if (!portal) { showErr(isNave ? 'Indica la nave o módulo.' : 'Indica el portal o bloque de la vivienda.'); $('uePortal').focus(); return; }
     const maxR = isNave ? 100000 : 50000;
@@ -9663,8 +9684,20 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
         src: String(p.src).trim()
       }));
 
-    const existingIdx = V.findIndex(x => String(x.ref).toUpperCase() === ref);
+    const lookupRef = renaming ? currentRef : ref;
+    const existingIdx = V.findIndex(x => String(x.ref).toUpperCase() === lookupRef);
     const baseUnit = existingIdx >= 0 ? V[existingIdx] : existingUnit;
+    const affectedSols = renaming
+      ? SOLS.filter(sol => !sol.deleted && (sol.selecciones || []).some(sel => String(sel.ref || '').toUpperCase() === currentRef))
+      : [];
+    if (renaming) {
+      const confirmMsg = `¿Cambiar la referencia ${currentRef} por ${ref}?\n\n` +
+        (affectedSols.length
+          ? `Se actualizarán ${affectedSols.length} candidatura${affectedSols.length === 1 ? '' : 's'} que la incluye${affectedSols.length === 1 ? '' : 'n'} (también en Google Sheets).\n`
+          : 'No hay candidaturas con esta referencia.\n') +
+        `Los enlaces y códigos QR con ${currentRef} seguirán funcionando: redirigen a ${ref}.`;
+      if (!window.confirm(confirmMsg)) return;
+    }
     const updatedUnit = {
       ...(baseUnit || {}),
       promoId,
@@ -9695,8 +9728,63 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
       rentgerUrl,
       desc
     };
+    if (renaming) {
+      // Referencias anteriores: los enlaces/QR antiguos (#ficha/REF-ANTIGUA) redirigen a la nueva
+      const prevAliases = Array.isArray(baseUnit?.refAliases) ? baseUnit.refAliases : [];
+      updatedUnit.refAliases = [...new Set([...prevAliases, currentRef].map(x => String(x || '').trim().toUpperCase()))]
+        .filter(x => x && x !== ref)
+        .slice(-10);
+    }
     delete updatedUnit.deleted;
     delete updatedUnit.needsDetails;
+
+    if (renaming) {
+      savingUnit = true;
+      const saveBtnR = $('ueSaveBtn');
+      const prevTxtR = saveBtnR ? saveBtnR.textContent : '';
+      if (saveBtnR) { saveBtnR.disabled = true; saveBtnR.textContent = 'Cambiando referencia…'; }
+      const oldRef = currentRef;
+      // 1) Se guarda primero con la referencia nueva; solo si funciona se retira la antigua
+      const savedNew = await cloudSaveUnit(updatedUnit);
+      if (!savedNew) {
+        savingUnit = false;
+        if (saveBtnR) { saveBtnR.disabled = false; saveBtnR.textContent = prevTxtR; }
+        showErr(`No se pudo guardar ${ref} en Cloud Firestore. La vivienda sigue como ${oldRef}; revisa tu conexión y vuelve a intentarlo.`);
+        return;
+      }
+      if (existingIdx >= 0) {
+        Object.keys(V[existingIdx]).forEach(k => { delete V[existingIdx][k]; });
+        Object.assign(V[existingIdx], updatedUnit);
+      } else {
+        V.push(updatedUnit);
+      }
+      V.sort((a, b2) => String(a.ref || '').localeCompare(String(b2.ref || ''), 'es', { numeric: true }));
+      saveV();
+      await cloudDeleteUnit(oldRef, { ...updatedUnit, ref: oldRef });
+      currentRef = ref;
+
+      // 2) Candidaturas que incluían la referencia antigua (Firestore + Sheets si siguen activas)
+      affectedSols.forEach(sol => {
+        sol.selecciones = (sol.selecciones || []).map(sel => (String(sel.ref || '').toUpperCase() === oldRef ? { ...sel, ref } : sel));
+        trackBgOp(cloudSaveSol(sol));
+        if (!sol.archived) enqueueSheetOp('upsert', sol);
+      });
+      // 3) Favoritas, comparador y selección de este navegador
+      const swapRef = list => list.map(x => (String(x).toUpperCase() === oldRef ? ref : x));
+      if (FAVS.some(x => String(x).toUpperCase() === oldRef)) { FAVS = swapRef(FAVS); saveFavs(); }
+      CMP = swapRef(CMP);
+      SEL = swapRef(SEL);
+
+      savingUnit = false;
+      if (saveBtnR) { saveBtnR.disabled = false; saveBtnR.textContent = prevTxtR; }
+      activeAlzadoPromo = promoId;
+      previewRef = ref;
+      refreshAllPropertyViews();
+      if (typeof onSaved === 'function') onSaved(V.find(x => x.ref === ref) || updatedUnit);
+      closeModal();
+      notify(`Referencia cambiada: ${oldRef} → ${ref}${affectedSols.length ? ` · ${affectedSols.length} candidatura${affectedSols.length === 1 ? '' : 's'} actualizada${affectedSols.length === 1 ? '' : 's'}` : ''}`);
+      return;
+    }
 
     let targetUnit;
     if (existingIdx >= 0) {
