@@ -10,7 +10,7 @@
 // ============================================================================
 import fs from 'fs';
 import path from 'path';
-import { structureDescription, resolveEnergyCert, resolveElevator } from '../src/units.js';
+import { structureDescription, resolveEnergyCert, resolveElevator, SIN_PROMO_ID, STANDALONE_GROUP_NAME } from '../src/units.js';
 
 export const BRAND = 'Deltacor Properties';
 const REGION = 'Comunidad de Madrid';
@@ -69,6 +69,7 @@ export const isPromoPublic = p => Boolean(p && p.id && !p.deleted && p.visible !
 
 export function isUnitPublic(u, promosById) {
   if (!u || !u.ref || u.deleted || u.active === false || u.needsDetails === true) return false;
+  if (String(u.promoId || '') === SIN_PROMO_ID) return true; // vivienda independiente (sin promoción)
   const p = promosById.get(String(u.promoId || 'cadmia'));
   return isPromoPublic(p);
 }
@@ -305,6 +306,8 @@ export function writeSeoPages({ outDir, siteUrl, catalog = null }) {
       <b>${esc(p.name)}</b><span>${esc([p.location, STATUS_LABEL[p.status] || p.badge, n ? `${n} vivienda${n === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · '))}</span>
     </div></a></li>`;
     }).join('')}</ul>` : '<p>Consulta nuestras promociones en la web.</p>'}
+  ${(unitsByPromo.get(SIN_PROMO_ID) || []).length ? `<h2>${esc(STANDALONE_GROUP_NAME)}</h2>
+  <ul class="cards">${(unitsByPromo.get(SIN_PROMO_ID) || []).map(u => unitCardHtml(u, { name: u.ubicacion || STANDALONE_GROUP_NAME }, siteUrl, '')).join('')}</ul>` : ''}
   <div class="cta"><a class="btn" href="${siteUrl}#viviendas">Ver viviendas disponibles</a><a class="btn g" href="${siteUrl}#contacto">Solicitar vivienda</a></div>`;
     const ld = [organizationJsonLd(siteUrl), {
       '@context': 'https://schema.org', '@type': 'ItemList', name: 'Promociones de obra nueva en alquiler en Móstoles',
@@ -351,9 +354,12 @@ export function writeSeoPages({ outDir, siteUrl, catalog = null }) {
 
   // 3) Una página por vivienda publicada
   units.forEach(u => {
-    const p = promosById.get(String(u.promoId || 'cadmia'));
+    const standalone = String(u.promoId || '') === SIN_PROMO_ID;
+    const p = standalone ? null : promosById.get(String(u.promoId || 'cadmia'));
     const url = `${siteUrl}${unitPath(u)}`;
-    const city = cityOf(p?.location);
+    const placeText = (standalone ? String(u.ubicacion || '') : p?.location) || '';
+    const city = cityOf(placeText);
+    const newBuild = standalone ? '' : 'de obra nueva ';
     const kind = unitKind(u);
     const housing = isHousing(u);
     const photos = unitPhotoSources(u)
@@ -369,7 +375,7 @@ export function writeSeoPages({ outDir, siteUrl, catalog = null }) {
   <div class="desc">${descParts.sections.map(sec => sec.group
       ? `<h3 class="grp">${esc(sec.title)}</h3>`
       : `<section><h3>${esc(sec.title)}${sec.subtitle ? ` <small>${esc(sec.subtitle)}</small>` : ''}</h3>${sec.items.length > 1 ? `<ul>${sec.items.map(it => `<li>${esc(it)}</li>`).join('')}</ul>` : `<p>${esc(sec.items[0] || '')}</p>`}</section>`).join('')}</div>` : '';
-    const description = clip(`${kind} de obra nueva en alquiler en ${p?.location || city}${p ? ` (${p.name})` : ''}: ${[u.h ? `${u.h} hab.` : '', u.b ? `${u.b} baño${Number(u.b) === 1 ? '' : 's'}` : '', u.m2 ? `${u.m2} m²` : ''].filter(Boolean).join(', ')}${extras.length ? `, ${extras.join(', ')}` : ''}${rent ? `. ${eur(rent)}/mes` : ''}. Alquiler directo, sin intermediarios.`, 158);
+    const description = clip(`${kind} ${newBuild}en alquiler en ${placeText || city}${p ? ` (${p.name})` : ''}: ${[u.h ? `${u.h} hab.` : '', u.b ? `${u.b} baño${Number(u.b) === 1 ? '' : 's'}` : '', u.m2 ? `${u.m2} m²` : ''].filter(Boolean).join(', ')}${extras.length ? `, ${extras.join(', ')}` : ''}${rent ? `. ${eur(rent)}/mes` : ''}. Alquiler directo, sin intermediarios.`, 158);
     const facts = [
       rent ? [`${eur(rent)}/mes`, 'Alquiler'] : null,
       u.h ? [`${u.h}`, 'Habitaciones'] : null,
@@ -384,9 +390,9 @@ export function writeSeoPages({ outDir, siteUrl, catalog = null }) {
       String(u.st || 'D') === 'R' ? ['Reservada', 'Estado'] : ['Disponible', 'Estado']
     ].filter(Boolean);
     const body = `
-  <span class="tag">${esc(p?.name || 'Obra nueva')}</span>
+  <span class="tag">${esc(standalone ? 'Vivienda independiente' : (p?.name || 'Obra nueva'))}</span>
   <h1>${esc(u.nombre || kind)} · ${esc(u.ref)}</h1>
-  <p class="lead">${esc(`${kind} de obra nueva en alquiler en ${p?.location || city}.`)} ${esc(descParts.lead)}</p>
+  <p class="lead">${esc(`${kind} ${newBuild}en alquiler en ${placeText || city}.`)} ${esc(descParts.lead)}</p>
   ${img ? `<img class="hero" src="${esc(img)}" alt="${esc(`${kind} ${u.ref} en ${p?.name || city}`)}">` : ''}
   <ul class="facts">${facts.map(([v, k]) => `<li><b>${esc(v)}</b><span>${esc(k)}</span></li>`).join('')}</ul>
   <div class="cta"><a class="btn" href="${siteUrl}#ficha/${encodeURIComponent(u.ref)}">Ver ficha, planos y solicitar</a><a class="btn g" href="${siteUrl}#condiciones">Requisitos y condiciones</a></div>
@@ -399,7 +405,7 @@ export function writeSeoPages({ outDir, siteUrl, catalog = null }) {
       ...(housing && u.h ? { numberOfRooms: Number(u.h), numberOfBedrooms: Number(u.h) } : {}),
       ...(housing && u.b ? { numberOfBathroomsTotal: Number(u.b) } : {}),
       ...(u.m2 ? { floorSize: { '@type': 'QuantitativeValue', value: Number(u.m2), unitCode: 'MTK' } } : {}),
-      address: { '@type': 'PostalAddress', addressLocality: city, addressRegion: REGION, addressCountry: 'ES' },
+      address: { '@type': 'PostalAddress', addressLocality: city, addressRegion: REGION, addressCountry: 'ES', ...(standalone && placeText && placeText !== city ? { streetAddress: placeText } : {}) },
       ...(p ? { containedInPlace: { '@type': 'ApartmentComplex', name: p.name, url: `${siteUrl}${promoPath(p)}` } } : {})
     };
     const ld = [{

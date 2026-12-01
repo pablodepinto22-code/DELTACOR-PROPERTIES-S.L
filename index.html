@@ -1658,6 +1658,13 @@ import {
   normalizeEnergyCert,
   normalizeCertPdf,
   resolveEnergyCert,
+  SIN_PROMO_ID,
+  STANDALONE_PROMO,
+  STANDALONE_GROUP_NAME,
+  isStandaloneUnit,
+  visitGroupIdFor,
+  isStandaloneVisitGroup,
+  unitOriginLabel,
   UNIT_ORIENTATIONS
 } from "./src/units.js";
 
@@ -2419,7 +2426,7 @@ async function sendStatusChangeEmail(sol, { ref = '', status = '', prop = null, 
   let visitAddress = '';
   if (isVisitMail) {
     const promo = prop ? getPromoById(prop.promoId || 'cadmia') : null;
-    visitAddress = String(promo?.location || '').slice(0, 140);
+    visitAddress = String((prop && isStandaloneUnit(prop) ? prop.ubicacion : promo?.location) || '').slice(0, 140);
     const inv = getClientInviteFor(sol.id, String(ref || '').split(',')[0].trim());
     if (st === SOL_STATES.VISIT_TO_SCHEDULE && inv) {
       const byDay = groupSlotsByDate(availableSlotsForInvite(VISIT_SLOTS, inv));
@@ -3545,6 +3552,10 @@ function getNextUnitRef() {
 
 /** Certificado que aplica a la vivienda (individual > global de la promoción > antiguo > pendiente). */
 const unitCertInfo = v => resolveEnergyCert(v, getPromoById(v?.promoId || 'cadmia'));
+/** «Residencial Cadmia» o «Vivienda independiente · Calle Mayor 3, Alcorcón». */
+const unitOrigin = v => unitOriginLabel(v, getPromoById(v?.promoId || 'cadmia'));
+/** «Portal A · Planta 1» (las viviendas independientes pueden no tener portal). */
+const unitPlaceLabel = (v, floorFn = floorFullLabel) => [String(v?.portal || '').trim(), floorFn(v?.pl)].filter(Boolean).join(' · ');
 const ceeShort = v => unitCertInfo(v).letter || 'pendiente';
 
 function getUnitCustomPhotos(v) {
@@ -3667,6 +3678,7 @@ function getPromoById(id) {
     _promoMapLen = PROMOS.length;
   }
   const pid = String(id || 'cadmia');
+  if (pid === SIN_PROMO_ID) return STANDALONE_PROMO; // viviendas independientes (sin promoción)
   return _promoMap.get(pid) || PROMOS[0] || DEFAULT_PROMOS[0];
 }
 function getPublicPromos() {
@@ -4260,7 +4272,8 @@ async function ensureCadmiaUnitsAndPromos({ persistToCloud = false, forceRepair4
   sortPromos(PROMOS);
 
   const cadmiaId = cadmiaPromo.id;
-  const promoIdSet = new Set(PROMOS.map(p => p.id));
+  // Las viviendas independientes (sin promoción) NO son huérfanas: nunca se recolocan en Cadmia
+  const promoIdSet = new Set([...PROMOS.map(p => p.id), SIN_PROMO_ID]);
 
   // 2. Re-vincular viviendas huérfanas o con promoId='cadmia' a la promoción Cadmia real
   V.forEach(u => {
@@ -4676,6 +4689,26 @@ function reconcileVisitStatuses() {
 }
 
 /** Admin: crea (o reabre) la invitación a programar visita de una vivienda de una candidatura. */
+/**
+ * Grupo de visitas = promoción, o la propia vivienda si es independiente (cada una está en una
+ * dirección distinta y tiene su propio calendario de huecos).
+ */
+function visitGroupInfo(groupId, inv = null) {
+  if (isStandaloneVisitGroup(groupId)) {
+    const u = V.find(x => isStandaloneUnit(x) && visitGroupIdFor(x) === groupId);
+    return { id: groupId, name: u ? `Vivienda ${u.ref}` : (inv?.promoName || 'Vivienda independiente'), location: u?.ubicacion || '' };
+  }
+  const p = PROMOS.find(x => x.id === groupId);
+  return { id: groupId, name: p?.name || inv?.promoName || '', location: p?.location || '' };
+}
+function visitGroupsForAdmin() {
+  return [
+    ...PROMOS.map(p => ({ id: p.id, name: p.name })),
+    ...V.filter(u => u && !u.deleted && isStandaloneUnit(u))
+      .map(u => ({ id: visitGroupIdFor(u), name: `Vivienda ${u.ref}${u.ubicacion ? ` · ${u.ubicacion}` : ''} (independiente)` }))
+  ];
+}
+
 async function ensureVisitInvite(sol, ref) {
   if (!isVerifiedAdmin() || !sol || !ref) return null;
   const id = inviteIdFor(sol.id, ref);
@@ -4687,9 +4720,9 @@ async function ensureVisitInvite(sol, ref) {
     id,
     solId: String(sol.id),
     ref: String(ref).toUpperCase(),
-    promoId: String(prop?.promoId || 'cadmia'),
-    promoName: promo?.name || '',
-    unitLabel: [String(ref).toUpperCase(), promo?.name, prop?.portal].filter(Boolean).join(' · '),
+    promoId: prop ? visitGroupIdFor(prop) : 'cadmia',
+    promoName: prop && isStandaloneUnit(prop) ? unitOrigin(prop) : (promo?.name || ''),
+    unitLabel: [String(ref).toUpperCase(), prop ? unitOrigin(prop) : promo?.name, prop?.portal].filter(Boolean).join(' · '),
     email: String(sol.email || '').trim().toLowerCase(),
     nombre: String(sol.nombre || '').slice(0, 140),
     telefono: String(sol.telefono || '').slice(0, 24),
@@ -5871,7 +5904,7 @@ const propertyCard = v => {
       <img src="${esc(cover.src)}" alt="${safeRef} · ${esc(cover.caption)}" loading="lazy" decoding="async">
     </a>
     <div class="card-top">
-      <span class="ref-badge">${safeRef} · ${esc(v.portal)}</span>
+      <span class="ref-badge">${safeRef}${v.portal ? ` · ${esc(v.portal)}` : ''}</span>
       <span class="st ${safeSt}">${stLabel(safeSt)}</span>
     </div>
     <div class="card-media-bot">
@@ -5882,7 +5915,7 @@ const propertyCard = v => {
   <div class="card-body">
     <div>
       <div class="card-title">${esc(v.nombre || (isNave ? `Nave · ${Number(v.m2) || 0} m²` : (v.h + ' Habitaciones')))}</div>
-      <div class="card-sub">${esc(pr.name)}${promoInlineTag}${naveTag} · ${isNave ? (Number(v.h) > 0 ? `${Number(v.h)} desp.` : 'Diáfana') : `${Number(v.h) || 0} dorm.`} · ${Number(v.m2) || 0} m²</div>
+      <div class="card-sub">${esc(unitOrigin(v))}${promoInlineTag}${naveTag} · ${isNave ? (Number(v.h) > 0 ? `${Number(v.h)} desp.` : 'Diáfana') : `${Number(v.h) || 0} dorm.`} · ${Number(v.m2) || 0} m²</div>
     </div>
     <div class="card-feats">
       <span>${ICO('ruler')} ${Number(v.m2) || 0} m²</span>
@@ -5930,7 +5963,7 @@ function renderUniqueForm(preselectedRef = null) {
       <input id="pick" list="dl" maxlength="40" autocomplete="off" placeholder="Escribe REF-01 o selecciona del desplegable…">
     </label>
     <datalist id="dl">
-      ${avail.map(v => `<option value="${esc(v.ref)}">${esc(v.ref)} · ${esc(getPromoById(v.promoId).name)} · ${esc(unitRoomsShort(v))} · ${floorFullLabel(v.pl)} · ${Number(v.m2)} m² · ${eur(v.r)}/mes</option>`).join('')}
+      ${avail.map(v => `<option value="${esc(v.ref)}">${esc(v.ref)} · ${esc(unitOrigin(v))} · ${esc(unitRoomsShort(v))} · ${floorFullLabel(v.pl)} · ${Number(v.m2)} m² · ${eur(v.r)}/mes</option>`).join('')}
     </datalist>
     <div class="tags" id="tg"></div>
 
@@ -6072,7 +6105,7 @@ function bindUniqueForm(hostRoot = document) {
     const filtered = checkedVals.length
       ? avail.filter(v => (wantNave && isNaveUnit(v)) || (!isNaveUnit(v) && checkedRooms.includes(Number(v.h))))
       : avail;
-    elDl.innerHTML = filtered.map(v => `<option value="${esc(v.ref)}">${esc(v.ref)} · ${esc(getPromoById(v.promoId).name)} · ${esc(unitRoomsShort(v))} · ${floorFullLabel(v.pl)} · ${Number(v.m2)} m² · ${eur(v.r)}/mes</option>`).join('');
+    elDl.innerHTML = filtered.map(v => `<option value="${esc(v.ref)}">${esc(v.ref)} · ${esc(unitOrigin(v))} · ${esc(unitRoomsShort(v))} · ${floorFullLabel(v.pl)} · ${Number(v.m2)} m² · ${eur(v.r)}/mes</option>`).join('');
   };
 
   elTg.onclick = e => {
@@ -8082,10 +8115,10 @@ function renderApp() {
     if (!items.length) return;
     const availIds = items.filter(isUnitBookable).map(v => v.ref);
     const rows = [
-      ['Promoción', v => esc(getPromoById(v.promoId).name)],
+      ['Promoción', v => esc(unitOrigin(v))],
       ['Tipo', v => isNaveUnit(v) ? '<span class="st NAVE">Nave</span>' : 'Vivienda'],
       ['Estado', v => { const s = normalizeUnitSt(v.st); return `<span class="st ${s}">${stLabel(s)}</span>`; }],
-      ['Ubicación', v => `${esc(v.portal)} · ${floorFullLabel(v.pl)}`],
+      ['Ubicación', v => esc(unitPlaceLabel(v))],
       ['Distribución', v => esc(unitDistLabel(v))],
       ['Superficie', v => `${Number(v.m2)} m²`],
       ['Orientación', v => esc(v.ori)],
@@ -8136,7 +8169,8 @@ function renderApp() {
   const F = { h: 0, kind: 'ALL', onlyU: false, t: false, g: false, tr: false, onlyD: false, onlyFav: false, maxPrice: null, sort: 'avail' };
   window.renderCatalog = () => {
     const pubPromos = getPublicPromos();
-    if (activeCatalogPromo !== 'ALL' && !pubPromos.some(p => p.id === activeCatalogPromo)) {
+    const pubStandalone = getPublicUnits(SIN_PROMO_ID).length;
+    if (activeCatalogPromo !== 'ALL' && !pubPromos.some(p => p.id === activeCatalogPromo) && !(activeCatalogPromo === SIN_PROMO_ID && pubStandalone)) {
       activeCatalogPromo = 'ALL';
     }
     const allPubUnits = getPublicUnits('ALL');
@@ -8176,7 +8210,8 @@ function renderApp() {
         ${pubPromos.map(p => `<button type="button" class="chip ${activeCatalogPromo === p.id ? 'on' : ''}" data-cat-promo="${esc(p.id)}">
             ${esc(p.name)}
             ${p.status === 'usada' ? '<span class="st U" style="font-size:.58rem;padding:1px 5px;margin-left:4px">USADAS</span>' : (p.isNew ? '<span class="new-tag-inline">NUEVA</span>' : '')}
-          </button>`).join('')}`;
+          </button>`).join('')}
+        ${pubStandalone ? `<button type="button" class="chip ${activeCatalogPromo === SIN_PROMO_ID ? 'on' : ''}" data-cat-promo="${SIN_PROMO_ID}">${esc(STANDALONE_GROUP_NAME)}</button>` : ''}`;
       sw.onclick = e => {
         const b = e.target.closest('[data-cat-promo]');
         if (!b) return;
@@ -8237,7 +8272,7 @@ function renderApp() {
       (!F.onlyFav || FAVS.includes(v.ref)) &&
       (plFilter === null || Number(v.pl) === plFilter) &&
       Number(v.r) <= mx &&
-      (String(v.ref || '').toUpperCase().includes(q) || String(v.portal || '').toUpperCase().includes(q) || String(v.nombre || '').toUpperCase().includes(q) || (isNaveUnit(v) ? 'NAVE INDUSTRIAL' : 'PISO VIVIENDA').includes(q) || (isUsadaUnit(v) ? 'USADA USADAS' : '').includes(q) || getPromoById(v.promoId).name.toUpperCase().includes(q))
+      (String(v.ref || '').toUpperCase().includes(q) || String(v.portal || '').toUpperCase().includes(q) || String(v.nombre || '').toUpperCase().includes(q) || (isNaveUnit(v) ? 'NAVE INDUSTRIAL' : 'PISO VIVIENDA').includes(q) || (isUsadaUnit(v) ? 'USADA USADAS' : '').includes(q) || unitOrigin(v).toUpperCase().includes(q))
     );
 
     const cmpRef = (a, b) => String(a.ref || '').localeCompare(String(b.ref || ''), 'es', { numeric: true });
@@ -8651,7 +8686,7 @@ let myVisitsChangeOpen = '';   // invitación cuya lista de horarios para «Camb
 function renderVisitSlotPicker(inv) {
   const byDay = groupSlotsByDate(availableSlotsForInvite(VISIT_SLOTS, inv));
   if (!byDay.size) {
-    return '<p class="m" style="font-size:.84rem">Todavía no hay horarios disponibles para esta promoción. Te avisaremos por correo en cuanto los publiquemos.</p>';
+    return '<p class="m" style="font-size:.84rem">Todavía no hay horarios disponibles para esta vivienda. Te avisaremos por correo en cuanto los publiquemos.</p>';
   }
   return `<div class="my-visit-days">${[...byDay.entries()].map(([date, list]) => `
     <div class="my-visit-day">
@@ -8667,7 +8702,7 @@ function renderMyVisitsHtml() {
   const office = [SITE_CONTENT?.officePhone, SITE_CONTENT?.officeEmail].filter(Boolean).join(' · ');
   const cards = open.map(inv => {
     const disp = inviteDisplayStatus(inv, nowMs);
-    const promo = getPromoById(inv.promoId);
+    const promo = visitGroupInfo(inv.promoId, inv);
     const canChange = inv.status === INVITE_STATES.BOOKED && canChangeBooking(inv.slotStartsAt, nowMs);
     return `
       <div class="sol-unit-card my-visit-card">
@@ -8695,7 +8730,7 @@ function renderMyVisitsHtml() {
   });
   const hist = past.map(inv => {
     const disp = inviteDisplayStatus(inv, nowMs);
-    return `<div class="vis-list-row"><span><b>${esc(inv.ref)}</b> · ${esc(getPromoById(inv.promoId)?.name || inv.promoName || '')}</span><span class="m">${esc(disp.label)}${inv.slotLabel ? ` · ${esc(inv.slotLabel)}` : ''}</span></div>`;
+    return `<div class="vis-list-row"><span><b>${esc(inv.ref)}</b> · ${esc(visitGroupInfo(inv.promoId, inv).name)}</span><span class="m">${esc(disp.label)}${inv.slotLabel ? ` · ${esc(inv.slotLabel)}` : ''}</span></div>`;
   });
   return `
     ${cards.length ? cards.join('') : `<div class="panel" style="background:var(--card2)"><p class="m">No tienes visitas pendientes. Cuando una de tus solicitudes pase a <b>«Programar visita»</b> te avisaremos por correo y podrás elegir día y hora aquí.</p></div>`}
@@ -9178,7 +9213,7 @@ function renderFicha(ref) {
         <div class="gallery-main" id="galMain" title="Pulsa para ampliar en pantalla completa" style="touch-action:pan-y">
           <img id="galImg" src="${esc(photos[0].src)}" alt="${esc(photos[0].caption)}" decoding="async" fetchpriority="high">
           <div class="gallery-overlay">
-            <span class="ref-badge">${safeRef} · ${esc(v.portal)} · ${floorFullLabel(v.pl)}</span>
+            <span class="ref-badge">${safeRef} · ${esc(unitPlaceLabel(v))}</span>
             <span class="st ${safeSt}">${stLabel(safeSt)}</span>
           </div>
           <span class="gallery-counter" id="galCounter">1 / ${photos.length}</span>
@@ -9209,10 +9244,10 @@ function renderFicha(ref) {
       <div class="ficha-head-block">
         <div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px">
-            <span class="tag" style="margin:0">${esc(promo.name.toUpperCase())}</span>
+            <span class="tag" style="margin:0">${esc(unitOrigin(v).toUpperCase())}</span>
             ${promo.status === 'usada' ? '<span class="st U">USADAS</span>' : (promo.isNew ? '<span class="st NEW">NUEVA · OBRA NUEVA</span>' : '')}
             ${isNave ? '<span class="st NAVE">NAVE</span>' : ''}
-            <span class="m" style="font-size:.76rem;font-weight:700">${esc(v.portal)} · ${floorFullLabel(v.pl)}</span>
+            <span class="m" style="font-size:.76rem;font-weight:700">${esc(unitPlaceLabel(v))}</span>
           </div>
           <h2 style="font-size:1.72rem">${safeRef} · ${esc(v.nombre || (isNave ? `Nave · ${Number(v.m2)} m²` : (v.h + ' Habitaciones')))}</h2>
         </div>
@@ -9225,7 +9260,7 @@ function renderFicha(ref) {
       ${renderUnitDescriptionHtml(v.desc, 'fichaDesc')}
 
       <div class="specs-grid">
-        <div class="spec-box"><small>Promoción</small><b>${esc(promo.name)}</b></div>
+        <div class="spec-box">${isStandaloneUnit(v) ? `<small>Ubicación</small><b>${esc(v.ubicacion || 'Vivienda independiente')}</b>` : `<small>Promoción</small><b>${esc(promo.name)}</b>`}</div>
         <div class="spec-box"><small>Superficie</small><b>${Number(v.m2)} m²</b></div>
         <div class="spec-box"><small>${isNave ? 'Tipo / Distribución' : 'Distribución'}</small><b>${esc(unitDistLabel(v))}</b></div>
         <div class="spec-box"><small>${isNave ? (elevator.manual ? 'Planta / Ascensor' : 'Planta / Acceso') : 'Planta / Ascensor'}</small><b>${isNave && !elevator.manual ? (Number(v.pl) === 0 ? 'Planta baja · Acceso rodado' : floorFullLabel(v.pl)) : `${floorFullLabel(v.pl)} · ${esc(elevator.label)}`}</b></div>
@@ -9360,7 +9395,7 @@ function renderFicha(ref) {
     } else {
       currentSlide = Number(s);
       const ph = photos[currentSlide] || photos[0];
-      $('galMain').innerHTML = `<img id="galImg" src="${esc(ph.src)}" alt="${esc(ph.caption)}" decoding="async"><div class="gallery-overlay"><span class="ref-badge">${safeRef} · ${esc(v.portal)} · ${floorFullLabel(v.pl)}</span><span class="st ${safeSt}">${stLabel(safeSt)}</span></div><span class="gallery-counter" id="galCounter">${currentSlide + 1} / ${photos.length}</span>`;
+      $('galMain').innerHTML = `<img id="galImg" src="${esc(ph.src)}" alt="${esc(ph.caption)}" decoding="async"><div class="gallery-overlay"><span class="ref-badge">${safeRef} · ${esc(unitPlaceLabel(v))}</span><span class="st ${safeSt}">${stLabel(safeSt)}</span></div><span class="gallery-counter" id="galCounter">${currentSlide + 1} / ${photos.length}</span>`;
       $('galCaption').textContent = ph.caption;
       $('galFile').textContent = photoFileLabel(ph.file);
     }
@@ -9433,8 +9468,8 @@ function renderFicha(ref) {
   }
   if ($('scrollToFormBtn')) $('scrollToFormBtn').onclick = () => $('ficha-form-anchor')?.scrollIntoView({ behavior: 'smooth' });
   const qrKindLbl = isNave ? 'NAVE' : `${v.h} HAB`;
-  $('dlUnitQrPng').onclick = () => downloadQrPng(shareUrl, `QR_${v.ref}_Deltacor`, `DELTACOR · ${v.ref}`, `${promo.name.toUpperCase()} · ${qrKindLbl} · ${eur(v.r)}/MES`);
-  $('dlUnitQrSvg').onclick = () => downloadQrSvg(shareUrl, `QR_${v.ref}_Deltacor`, `DELTACOR · ${v.ref}`, `${promo.name.toUpperCase()} · ${qrKindLbl} · ${eur(v.r)}/MES`);
+  $('dlUnitQrPng').onclick = () => downloadQrPng(shareUrl, `QR_${v.ref}_Deltacor`, `DELTACOR · ${v.ref}`, `${unitOrigin(v).toUpperCase()} · ${qrKindLbl} · ${eur(v.r)}/MES`);
+  $('dlUnitQrSvg').onclick = () => downloadQrSvg(shareUrl, `QR_${v.ref}_Deltacor`, `DELTACOR · ${v.ref}`, `${unitOrigin(v).toUpperCase()} · ${qrKindLbl} · ${eur(v.r)}/MES`);
 
   $('dlCeeBtn').onclick = () => {
     const info = unitCertInfo(v);
@@ -9814,6 +9849,7 @@ function openDeletePromoModal(promo, onDeleted = null) {
         <div id="delPromoTargetWrap" style="margin:0 0 10px 24px">
           <select id="delPromoTarget" style="margin:0;background:var(--card);color:var(--tx)">
             ${otherPromos.map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.location)})</option>`).join('')}
+            <option value="${SIN_PROMO_ID}">Dejarlas como viviendas independientes (sin promoción)</option>
           </select>
         </div>
         <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;margin:0;font-weight:600;color:var(--bad-tx)">
@@ -9864,8 +9900,8 @@ function openDeletePromoModal(promo, onDeleted = null) {
     btn.disabled = true;
     btn.textContent = 'Eliminando…';
     const unitsAction = getUnitsAction();
-    const targetId = $('delPromoTarget')?.value || otherPromos[0].id;
-    const targetPromoName = otherPromos.find(p => p.id === targetId)?.name || 'la promoción seleccionada';
+    const targetId = $('delPromoTarget')?.value || otherPromos[0]?.id || SIN_PROMO_ID;
+    const targetPromoName = targetId === SIN_PROMO_ID ? STANDALONE_GROUP_NAME : (otherPromos.find(p => p.id === targetId)?.name || 'la promoción seleccionada');
     const plan = planPromoDeletion({
       promoId: promo.id,
       units: V,
@@ -9891,6 +9927,8 @@ function openDeletePromoModal(promo, onDeleted = null) {
     } else if (plan.mode === 'move' && plan.reassignedUnits.length) {
       linkedUnits.forEach(u => {
         u.promoId = targetId;
+        // Como independientes conservan la ubicación que tenían por la promoción
+        if (targetId === SIN_PROMO_ID && !String(u.ubicacion || '').trim()) u.ubicacion = String(promo.location || '').trim();
         reassignedRefs.add(String(u.ref || '').toUpperCase());
         if (isValidDocKey(u.ref)) {
           const clean = stripUndefinedDeep(u);
@@ -10009,6 +10047,7 @@ function openBulkUnitsModal(defaultPromoId = null, onCreated = null) {
         <label>Promoción destino *
           <select id="buPromo">
             ${PROMOS.map(p => `<option value="${esc(p.id)}" ${curPromoId === p.id ? 'selected' : ''}>${esc(p.name)} (${esc(p.location)})</option>`).join('')}
+            <option value="${SIN_PROMO_ID}" ${curPromoId === SIN_PROMO_ID ? 'selected' : ''}>— Sin promoción (viviendas independientes) —</option>
           </select>
         </label>
         <label>Tipo de inmueble *
@@ -10283,7 +10322,12 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
         <label>Promoción *
           <select id="uePromo">
             ${PROMOS.map(p => `<option value="${esc(p.id)}" ${curPromoId === p.id ? 'selected' : ''}>${esc(p.name)} (${esc(p.location)})</option>`).join('')}
+            <option value="${SIN_PROMO_ID}" ${curPromoId === SIN_PROMO_ID ? 'selected' : ''}>— Sin promoción (vivienda independiente) —</option>
           </select>
+        </label>
+        <label id="ueUbicacionWrap" ${curPromoId === SIN_PROMO_ID ? '' : 'hidden'}>Ubicación / dirección *
+          <input id="ueUbicacion" maxlength="140" value="${esc(existingUnit?.ubicacion || '')}" placeholder="Ej. Calle Mayor 12, Alcorcón (Madrid)">
+          <small class="m" style="display:block;font-size:.72rem;margin-top:3px">Se muestra en la ficha y en el catálogo en lugar de la ubicación de una promoción.</small>
         </label>
         <label>Tipo de inmueble *
           <select id="ueTipo">
@@ -10356,7 +10400,7 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
       <fieldset class="cert-box">
         <legend>Certificado de eficiencia energética</legend>
         <div class="seg-field" role="radiogroup" aria-label="Certificado que utiliza">
-          <label><input type="radio" name="ueCeeMode" value="promo" ${curCeeMode === 'promo' ? 'checked' : ''}> Usar el <b>global de la promoción</b></label>
+          <label><input type="radio" name="ueCeeMode" value="promo" ${curCeeMode === 'promo' ? 'checked' : ''}> <span id="ueCeeModePromoLbl">Usar el <b>global de la promoción</b></span></label>
           <label><input type="radio" name="ueCeeMode" value="own" ${curCeeMode === 'own' ? 'checked' : ''}> <b>Certificado individual</b> de esta vivienda</label>
         </div>
         <div id="ueCeeInherited" class="cert-inherit"></div>
@@ -10447,6 +10491,14 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
     const promoCert = normalizeEnergyCert(promoNow?.energyCert, 'promo');
     $('ueCeeOwn').hidden = mode !== 'own';
     $('ueCeeInherited').hidden = mode !== 'promo';
+    // Vivienda independiente: no hay certificado global que heredar
+    const standaloneNow = promoNow?.id === SIN_PROMO_ID;
+    $('ueCeeModePromoLbl').innerHTML = standaloneNow ? 'Sin certificado todavía (<b>pendiente</b>)' : 'Usar el <b>global de la promoción</b>';
+    $('ueUbicacionWrap').hidden = !standaloneNow;
+    if (standaloneNow) {
+      $('ueCeeInherited').innerHTML = '<p style="margin:0;font-size:.84rem">Las viviendas independientes no tienen certificado global. Se mostrará como <b>certificado pendiente</b> hasta que añadas uno <b>individual</b>.</p>';
+      return;
+    }
     $('ueCeeInherited').innerHTML = `<p class="cert-tag-row"><span class="cert-tag global">Global de la promoción</span>${promoCert?.provisional ? ' <span class="cert-tag prov">Provisional</span>' : ''}</p>
       <p style="margin:6px 0 0;font-size:.84rem">${certSummaryHtml(promoCert)}</p>
       ${promoCert ? `<p class="m" style="margin:6px 0 0;font-size:.76rem">El documento y la calificación proceden de «${esc(promoNow?.name || '')}». Si se actualiza el certificado de la promoción, esta vivienda lo reflejará automáticamente.</p>` : ''}
@@ -10468,7 +10520,12 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
     };
   };
   dlg.querySelectorAll('input[name="ueCeeMode"]').forEach(r => r.addEventListener('change', syncCeeMode));
-  $('uePromo')?.addEventListener('change', syncCeeMode);
+  $('uePromo')?.addEventListener('change', () => {
+    // Una vivienda independiente no tiene portal: se quita el «Portal A»/«Nave 1» sugerido por defecto
+    if (isNew && $('uePromo').value === SIN_PROMO_ID && ['Portal A', 'Nave 1'].includes($('uePortal').value.trim())) $('uePortal').value = '';
+    syncCeeMode();
+    syncUnitKindUi();
+  });
   syncCeeMode();
 
   const errBox = $('ueError');
@@ -10515,7 +10572,8 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
 
   const syncUnitKindUi = (fromChange = false) => {
     const isNave = $('ueTipo').value === 'nave';
-    $('uePortalLbl').textContent = isNave ? 'Nave / Módulo *' : 'Portal / Bloque *';
+    const standaloneNow = $('uePromo')?.value === SIN_PROMO_ID;
+    $('uePortalLbl').textContent = `${isNave ? 'Nave / Módulo' : 'Portal / Bloque'}${standaloneNow ? ' (opcional)' : ' *'}`;
     $('ueHabsLbl').textContent = isNave ? 'Despachos / Estancias (0 = diáfana)' : 'Habitaciones *';
     $('ueBanosLbl').textContent = isNave ? 'Aseos / Vestuarios' : 'Baños *';
     $('uePlantaLbl').textContent = isNave ? 'Planta (0 = Pie de calle) *' : 'Planta (0 = Bajo) *';
@@ -10780,7 +10838,10 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
       return;
     }
     if (nombre.length < 3) { showErr(`Indica el nombre o tipología de ${isNave ? 'la nave' : 'la vivienda'}.`); $('ueNombre').focus(); return; }
-    if (!portal) { showErr(isNave ? 'Indica la nave o módulo.' : 'Indica el portal o bloque de la vivienda.'); $('uePortal').focus(); return; }
+    const standalone = promoId === SIN_PROMO_ID;
+    const ubicacion = standalone ? $('ueUbicacion').value.trim() : '';
+    if (standalone && ubicacion.length < 3) { showErr(`Indica la ubicación o dirección de ${isNave ? 'la nave' : 'la vivienda'} independiente.`); $('ueUbicacion').focus(); return; }
+    if (!portal && !standalone) { showErr(isNave ? 'Indica la nave o módulo.' : 'Indica el portal o bloque de la vivienda.'); $('uePortal').focus(); return; }
     const maxR = isNave ? 100000 : 50000;
     if (!Number.isFinite(r) || r < 100 || r > maxR) { showErr(`Introduce una renta mensual válida (entre 100 € y ${maxR.toLocaleString('es-ES')} €).`); $('ueRent').focus(); return; }
     if (isNave) {
@@ -10876,7 +10937,9 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
       delete updatedUnit.energyCert;
       delete updatedUnit.cee;
     }
-    const UNIT_OPTIONAL_KEYS = ['asc', 'energyCert', 'cee'];
+    // Vivienda independiente: guarda su propia ubicación (en una promoción se usa la de la promoción)
+    if (standalone) updatedUnit.ubicacion = ubicacion; else delete updatedUnit.ubicacion;
+    const UNIT_OPTIONAL_KEYS = ['asc', 'energyCert', 'cee', 'ubicacion'];
 
     if (renaming) {
       savingUnit = true;
@@ -10908,7 +10971,7 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
 
       savingUnit = false;
       if (saveBtnR) { saveBtnR.disabled = false; saveBtnR.textContent = prevTxtR; }
-      activeAlzadoPromo = promoId;
+      if (!standalone) activeAlzadoPromo = promoId;
       previewRef = ref;
       refreshAllPropertyViews();
       if (typeof onSaved === 'function') onSaved(V.find(x => x.ref === ref) || updatedUnit);
@@ -10931,7 +10994,7 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
       targetUnit = updatedUnit;
       savedNewRef = ref;
     }
-    activeAlzadoPromo = promoId;
+    if (!standalone) activeAlzadoPromo = promoId;
     previewRef = ref;
     if (activePortal !== 'ALL' && activePortal !== portal) activePortal = 'ALL';
 
@@ -11341,7 +11404,7 @@ function renderAdmin(subTab) {
 
   /* TAB 1: INVENTARIO */
   if (adminTab === 'inventario') {
-    if (adminInvPromo !== 'ALL' && !PROMOS.some(p => p.id === adminInvPromo)) adminInvPromo = 'ALL';
+    if (adminInvPromo !== 'ALL' && adminInvPromo !== SIN_PROMO_ID && !PROMOS.some(p => p.id === adminInvPromo)) adminInvPromo = 'ALL';
     const pendingDraftsCount = V.filter(v => v.needsDetails).length;
     body.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
@@ -11349,6 +11412,7 @@ function renderAdmin(subTab) {
         <select id="admInvPromoSel" style="max-width:240px;margin:0;padding:8px 10px">
           <option value="ALL" ${adminInvPromo === 'ALL' ? 'selected' : ''}>Todas las promociones (${V.length})</option>
           ${PROMOS.map(p => `<option value="${esc(p.id)}" ${adminInvPromo === p.id ? 'selected' : ''}>${esc(p.name)} (${getAllPromoUnits(p.id).length})</option>`).join('')}
+          <option value="${SIN_PROMO_ID}" ${adminInvPromo === SIN_PROMO_ID ? 'selected' : ''}>${esc(STANDALONE_GROUP_NAME)} (${getAllPromoUnits(SIN_PROMO_ID).length})</option>
         </select>
         <select id="admInvVisSel" style="max-width:230px;margin:0;padding:8px 10px">
           <option value="ALL" ${adminInvVis === 'ALL' ? 'selected' : ''}>Todas (activas y ocultas)</option>
@@ -11382,7 +11446,7 @@ function renderAdmin(subTab) {
         </span>
         <span class="inv-bulk-tool">
           <label>Promoción para todas
-            <select id="bulkPromoAll">${PROMOS.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>
+            <select id="bulkPromoAll">${PROMOS.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}<option value="${SIN_PROMO_ID}">Sin promoción (independiente)</option></select>
           </label>
           <button type="button" class="btn g sm" id="bulkPromoApplyBtn">Aplicar</button>
         </span>
@@ -11492,7 +11556,7 @@ function renderAdmin(subTab) {
       return `
         <tr>
           ${td('ref', bulkInput(v, 'ref', 'maxlength="24" style="width:92px;text-transform:uppercase" aria-label="Referencia"'))}
-          ${td('promoId', `<select data-bref="${esc(v.ref)}" data-bf="promoId" style="width:150px" aria-label="Promoción">${PROMOS.map(p => `<option value="${esc(p.id)}" ${bulkVal(v, 'promoId') === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`)}
+          ${td('promoId', `<select data-bref="${esc(v.ref)}" data-bf="promoId" style="width:150px" aria-label="Promoción">${PROMOS.map(p => `<option value="${esc(p.id)}" ${bulkVal(v, 'promoId') === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}<option value="${SIN_PROMO_ID}" ${bulkVal(v, 'promoId') === SIN_PROMO_ID ? 'selected' : ''}>Sin promoción</option></select>`)}
           ${td('nombre', bulkInput(v, 'nombre', 'maxlength="120" style="width:170px" aria-label="Nombre"'))}
           ${td('portal', bulkInput(v, 'portal', 'maxlength="60" style="width:92px" aria-label="Portal"'))}
           ${td('pl', bulkInput(v, 'pl', 'type="number" min="0" max="30" step="1" style="width:58px" aria-label="Planta"'))}
@@ -11633,7 +11697,7 @@ function renderAdmin(subTab) {
           origRef,
           fields: Object.fromEntries(Object.entries(d).map(([k, val]) => [k, numericKeys.has(k) ? (String(val).trim() === '' ? Number.NaN : Number(val)) : val]))
         }));
-        const plan = planBulkUnitEdit({ units: V, edits, promoIds: new Set(PROMOS.map(p => p.id)) });
+        const plan = planBulkUnitEdit({ units: V, edits, promoIds: new Set([...PROMOS.map(p => p.id), SIN_PROMO_ID]) });
         if (plan.errors.length) {
           errBox.innerHTML = `<b>Revisa estos datos antes de guardar:</b><ul>${plan.errors.slice(0, 12).map(x => `<li>${esc(x)}</li>`).join('')}</ul>${plan.errors.length > 12 ? `<span>… y ${plan.errors.length - 12} más</span>` : ''}`;
           errBox.hidden = false;
@@ -11691,7 +11755,7 @@ function renderAdmin(subTab) {
       const sel = $('admInvPromoSel');
       if (!sel) return;
       sel.innerHTML = `<option value="ALL" ${adminInvPromo === 'ALL' ? 'selected' : ''}>Todas las promociones (${V.length})</option>` +
-        PROMOS.map(p => `<option value="${esc(p.id)}" ${adminInvPromo === p.id ? 'selected' : ''}>${esc(p.name)} (${getAllPromoUnits(p.id).length})</option>`).join('');
+        PROMOS.map(p => `<option value="${esc(p.id)}" ${adminInvPromo === p.id ? 'selected' : ''}>${esc(p.name)} (${getAllPromoUnits(p.id).length})</option>`).join('') + `<option value="${SIN_PROMO_ID}" ${adminInvPromo === SIN_PROMO_ID ? 'selected' : ''}>${esc(STANDALONE_GROUP_NAME)} (${getAllPromoUnits(SIN_PROMO_ID).length})</option>`;
       refreshVisPendingOption();
     };
 
@@ -11912,6 +11976,7 @@ function renderAdmin(subTab) {
       <select id="candFilterPromo" aria-label="Filtrar por promoción">
         <option value="ALL">Todas las promociones</option>
         ${PROMOS.map(p => `<option value="${esc(p.name)}">${esc(p.name)}</option>`).join('')}
+        ${V.some(isStandaloneUnit) ? `<option value="${esc(STANDALONE_GROUP_NAME)}">${esc(STANDALONE_GROUP_NAME)}</option>` : ''}
       </select>
       <select id="candFilterStatus" aria-label="Filtrar por estado">
         <option value="ALL">Todos los estados</option>
@@ -12649,7 +12714,8 @@ function renderAdmin(subTab) {
     }
     const pad2 = n => String(n).padStart(2, '0');
     const todayStr = (() => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; })();
-    if (!PROMOS.some(p => p.id === visitAdminPromo)) visitAdminPromo = (getPublicPromos()[0] || PROMOS[0] || {}).id || 'cadmia';
+    const visitGroups = visitGroupsForAdmin();
+    if (!visitGroups.some(g => g.id === visitAdminPromo)) visitAdminPromo = (getPublicPromos()[0] || PROMOS[0] || {}).id || 'cadmia';
     if (!/^\d{4}-\d{2}$/.test(visitAdminMonth)) visitAdminMonth = todayStr.slice(0, 7);
     if (!visitAdminDay || visitAdminDay.slice(0, 7) !== visitAdminMonth) {
       visitAdminDay = todayStr.slice(0, 7) === visitAdminMonth ? todayStr : `${visitAdminMonth}-01`;
@@ -12727,7 +12793,7 @@ function renderAdmin(subTab) {
         <div class="vis-layout">
           <div class="panel vis-cal-panel">
             <div class="vis-cal-head">
-              <select id="visPromoSel" aria-label="Promoción">${PROMOS.map(p => `<option value="${esc(p.id)}" ${p.id === visitAdminPromo ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+              <select id="visPromoSel" aria-label="Promoción o vivienda independiente">${visitGroups.map(g => `<option value="${esc(g.id)}" ${g.id === visitAdminPromo ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>
               <div class="vis-month-nav">
                 <button type="button" class="btn g sm" data-vis-month="-1" aria-label="Mes anterior">‹</button>
                 <b>${esc(monthName.charAt(0).toUpperCase() + monthName.slice(1))}</b>
@@ -12743,7 +12809,7 @@ function renderAdmin(subTab) {
 
           <div class="panel vis-day-panel">
             <h3 style="margin-bottom:4px">${esc(formatVisitDate(visitAdminDay))}</h3>
-            <p class="m" style="font-size:.78rem;margin-bottom:10px">${esc(getPromoById(visitAdminPromo).name)}</p>
+            <p class="m" style="font-size:.78rem;margin-bottom:10px">${esc(visitGroupInfo(visitAdminPromo).name)}${visitGroupInfo(visitAdminPromo).location ? ` · ${esc(visitGroupInfo(visitAdminPromo).location)}` : ''}</p>
             ${visitAdminDay >= todayStr ? `
             <form class="vis-gen" id="visGenForm">
               <label>Desde<input type="time" id="visGenStart" value="${esc(visitGenPrefs.start)}" required></label>
@@ -13200,7 +13266,7 @@ function renderAdmin(subTab) {
         return `
         <div class="qr-card">
           <b>${esc(v.ref)} · ${isNaveUnit(v) ? 'Nave' : `${Number(v.h)} hab`}</b>
-          ${makeQrSvg(u, v.ref, `${v.portal} · ${floorShortLabel(v.pl)}`)}
+          ${makeQrSvg(u, v.ref, unitPlaceLabel(v, floorShortLabel))}
           <span class="m" style="font-size:.72rem">${esc(pr.name)}</span>
           <span class="m" style="font-size:.74rem">${esc(v.nombre || '')}</span>
           <div style="display:flex;gap:6px;width:100%">
@@ -13218,7 +13284,7 @@ function renderAdmin(subTab) {
       if (pngBtn) {
         const refPng = pngBtn.dataset.dlQr;
         const v = V.find(x => x.ref === refPng);
-        const prName = v ? getPromoById(v.promoId).name.toUpperCase() : 'DELTACOR';
+        const prName = v ? unitOrigin(v).toUpperCase() : 'DELTACOR';
         const refUri = encodeURIComponent(refPng);
         downloadQrPng(`${base}?qr=1&ref=${refUri}#ficha/${refUri}`, `QR_${refPng}_Deltacor`, `DELTACOR · ${refPng}`, v ? `${prName} · ${isNaveUnit(v) ? 'NAVE' : `${v.h} HAB`} · ${eur(v.r)}/MES` : '');
         return;
@@ -13227,7 +13293,7 @@ function renderAdmin(subTab) {
       if (svgBtn) {
         const refSvg = svgBtn.dataset.dlSvg;
         const v = V.find(x => x.ref === refSvg);
-        const prName = v ? getPromoById(v.promoId).name.toUpperCase() : 'DELTACOR';
+        const prName = v ? unitOrigin(v).toUpperCase() : 'DELTACOR';
         const refUri = encodeURIComponent(refSvg);
         downloadQrSvg(`${base}?qr=1&ref=${refUri}#ficha/${refUri}`, `QR_${refSvg}_Deltacor`, `DELTACOR · ${refSvg}`, v ? `${prName} · ${isNaveUnit(v) ? 'NAVE' : `${v.h} HAB`} · ${eur(v.r)}/MES` : '');
       }
@@ -14684,7 +14750,7 @@ function initFloatingChat() {
       const reqIncome = minIncomeForRent(unit.r);
       const pm2 = unit.m2 > 0 ? (unit.r / unit.m2).toFixed(1) : '0.0';
       const rows = [
-        { label: 'Vivienda', value: `${unit.portal} · ${floorFullLabel(unit.pl)} · ${unit.h} hab · ${unit.m2} m²` },
+        { label: 'Vivienda', value: `${unitPlaceLabel(unit)} · ${unit.h} hab · ${unit.m2} m²` },
         { label: unit.g ? 'Renta mensual (garaje incl.)' : 'Renta mensual', value: `${eur(unit.r)}/mes (${pm2} €/m²)`, em: true },
         { label: 'Firma (1.er mes + fianza + garantía)', value: eur(entrada) },
         { label: 'Coste anual (12 meses)', value: eur(unit.r * 12) },
