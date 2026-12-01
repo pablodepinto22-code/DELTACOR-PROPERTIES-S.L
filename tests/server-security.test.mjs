@@ -18,7 +18,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 test('extractInlineScriptHashes + buildCspHeader eliminate unsafe-inline from script-src on index.html', () => {
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const hashes = extractInlineScriptHashes(html);
-  assert.equal(hashes.length, 2, 'Expected exactly 2 executable inline scripts (boot + module)');
+  assert.equal(hashes.length, 1, 'Expected exactly 1 executable inline script (anti-FOUC theme boot; app.js is external)');
+  assert.match(html, /<script type="module" src="assets\/js\/app\.js"><\/script>/);
   for (const h of hashes) {
     assert.match(h, /^'sha256-[A-Za-z0-9+/=]{43,44}'$/);
   }
@@ -27,8 +28,8 @@ test('extractInlineScriptHashes + buildCspHeader eliminate unsafe-inline from sc
   const scriptSrc = csp.split(';').map(d => d.trim()).find(d => d.startsWith('script-src '));
   assert.ok(scriptSrc, 'Missing script-src directive');
   assert.equal(scriptSrc.includes("'unsafe-inline'"), false, 'script-src MUST NOT contain unsafe-inline');
+  assert.equal(scriptSrc.includes("'self'"), true);
   assert.equal(scriptSrc.includes(hashes[0]), true);
-  assert.equal(scriptSrc.includes(hashes[1]), true);
   assert.equal(csp.includes('upgrade-insecure-requests'), true);
 
   // Also ensure zero inline HTML event handlers exist in index.html
@@ -38,6 +39,9 @@ test('extractInlineScriptHashes + buildCspHeader eliminate unsafe-inline from sc
 test('dist/ static build enforces allowlist and compiles matching SHA-256 CSP into dist/_headers', () => {
   const distDir = path.join(ROOT, 'dist');
   assert.equal(fs.existsSync(path.join(distDir, 'index.html')), true, 'Run npm run build before testing');
+  assert.equal(fs.existsSync(path.join(distDir, 'assets/css/styles.css')), true, 'dist/ must include extracted styles.css');
+  assert.equal(fs.existsSync(path.join(distDir, 'assets/js/app.js')), true, 'dist/ must include extracted app.js');
+  assert.equal(fs.existsSync(path.join(distDir, 'assets/js/admin.js')), true, 'dist/ must include lazy admin.js');
 
   // Private/backend files must NEVER be copied to dist/
   for (const forbidden of [
@@ -76,6 +80,20 @@ test('dist/ static build enforces allowlist and compiles matching SHA-256 CSP in
   for (const h of distHashes) {
     assert.equal(metaScriptSrc.includes(h), true, `Missing hash ${h} in dist/index.html meta CSP`);
   }
+
+  // Estrategia de caché: index.html no-cache + versionado por hash (?v=xxxxxxxx) en styles.css, app.js y admin.js
+  assert.match(distHtml, /href="assets\/css\/styles\.css\?v=[a-f0-9]{8}"/, 'dist/index.html debe versionar styles.css');
+  assert.match(distHtml, /src="assets\/js\/app\.js\?v=[a-f0-9]{8}"/, 'dist/index.html debe versionar app.js');
+  const distAppJs = fs.readFileSync(path.join(distDir, 'assets/js/app.js'), 'utf8');
+  assert.match(distAppJs, /import\('\.\/admin\.js\?v=[a-f0-9]{8}'\)/, 'dist/assets/js/app.js debe versionar el import dinámico de admin.js');
+  assert.match(distHeaders, /\/index\.html\s+Cache-Control: no-cache/);
+  assert.match(distHeaders, /\/assets\/css\/\*\s+Content-Type: text\/css; charset=utf-8\s+Cache-Control: public, max-age=31536000, immutable/);
+  assert.match(distHeaders, /\/assets\/js\/\*\s+Content-Type: application\/javascript; charset=utf-8\s+Cache-Control: public, max-age=31536000, immutable/);
+  assert.match(distHeaders, /\/assets\/demo\/\*\s+Cache-Control: public, max-age=604800/);
+  const distHtaccess = fs.readFileSync(path.join(distDir, '.htaccess'), 'utf8');
+  assert.match(distHtaccess, /<FilesMatch "\^index\\\.html\$">\s+Header set Cache-Control "no-cache"/);
+  assert.match(distHtaccess, /<FilesMatch "\^\(styles\\\.css\|app\\\.js\|admin\\\.js\)\$">\s+Header set Cache-Control "public, max-age=31536000, immutable"/);
+  assert.match(distHtaccess, /AddOutputFilterByType DEFLATE[^\n]*text\/css/);
 });
 
 test('sanitizeRequestPath blocks directory traversal, dotfiles, null bytes, and malformed encoding', () => {

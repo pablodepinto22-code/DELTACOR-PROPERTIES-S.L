@@ -25,6 +25,15 @@ export const PUBLIC_DEMO_ASSETS = new Set([
   'bano_porcelanico_gres.webp',
 ]);
 
+export const PUBLIC_CSS_ASSETS = new Set([
+  'styles.css',
+]);
+
+export const PUBLIC_JS_ASSETS = new Set([
+  'app.js',
+  'admin.js',
+]);
+
 // Allowlist estricta de módulos ES de cliente bajo /src/
 // NUNCA incluir server-security.js ni utilidades de backend aquí.
 export const PUBLIC_SRC_MODULES = new Set([

@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
@@ -35,6 +36,9 @@ export const PUBLIC_FILES = [
   'src/units.js',
   'src/visits.js',
   'src/apps-script-template.js',
+  'assets/css/styles.css',
+  'assets/js/app.js',
+  'assets/js/admin.js',
   'assets/demo/fachada_residencial_cadmia.webp',
   'assets/demo/salon_mirador_sur.webp',
   'assets/demo/cocina_roble_norte.webp',
@@ -105,8 +109,11 @@ ${hostRule}</IfModule>
   <FilesMatch "^index\\.html$">
     Header set Cache-Control "no-cache"
   </FilesMatch>
-  <FilesMatch "\\.(js|webmanifest)$">
+  <FilesMatch "\\.(css|js|webmanifest)$">
     Header set Cache-Control "public, max-age=3600"
+  </FilesMatch>
+  <FilesMatch "^(styles\\.css|app\\.js|admin\\.js)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
   </FilesMatch>
   <FilesMatch "\\.(png|jpe?g)$">
     Header set Cache-Control "public, max-age=86400"
@@ -117,16 +124,21 @@ ${hostRule}</IfModule>
 </IfModule>
 
 # Tipos MIME (los módulos ES necesitan JavaScript con charset UTF-8)
+AddType text/css .css
 AddType application/javascript .js .mjs
 AddType application/manifest+json .webmanifest
 AddType image/webp .webp
 AddDefaultCharset utf-8
-AddCharset utf-8 .js .webmanifest .xml .txt
+AddCharset utf-8 .css .js .webmanifest .xml .txt
 
 <IfModule mod_deflate.c>
-  AddOutputFilterByType DEFLATE text/html text/plain text/xml application/xml application/javascript application/manifest+json image/svg+xml
+  AddOutputFilterByType DEFLATE text/html text/css text/plain text/xml application/xml application/javascript application/manifest+json image/svg+xml
 </IfModule>
 `;
+}
+
+function shortContentHash(text) {
+  return crypto.createHash('sha256').update(text, 'utf8').digest('hex').slice(0, 8);
 }
 
 /**
@@ -160,12 +172,28 @@ export function buildStatic({ siteUrl = '', outDir = DEFAULT_DIST, catalog = nul
   //    los hashes (si cambia texto dentro de un <script>, el hash se calcula ya sobre el texto final).
   const indexPath = path.join(DIST, 'index.html');
   let indexHtml = fs.readFileSync(indexPath, 'utf8');
+  const appJsPath = path.join(DIST, 'assets/js/app.js');
+  let appJsText = fs.readFileSync(appJsPath, 'utf8');
   if (site && site !== LEGACY_PUBLIC_ORIGIN) {
     indexHtml = indexHtml.split(LEGACY_PUBLIC_ORIGIN).join(site);
     // 404.html usa URLs absolutas (se sirve en cualquier ruta): también apunta al dominio definitivo
     const notFoundPath = path.join(DIST, '404.html');
     fs.writeFileSync(notFoundPath, fs.readFileSync(notFoundPath, 'utf8').split(LEGACY_PUBLIC_ORIGIN).join(site), 'utf8');
+    // assets/js/app.js contiene la URL de respaldo para códigos QR: también apunta al dominio definitivo
+    appJsText = appJsText.split(LEGACY_PUBLIC_ORIGIN).join(site);
   }
+
+  // 1b) Versionado automático por hash de contenido (?v=xxxxxxxx) en dist/ para invalidación
+  //     inmediata de caché (compatible con GitHub Pages, Cloudflare Pages y OVH Apache).
+  const stylesHash = shortContentHash(fs.readFileSync(path.join(DIST, 'assets/css/styles.css'), 'utf8'));
+  const adminHash = shortContentHash(fs.readFileSync(path.join(DIST, 'assets/js/admin.js'), 'utf8'));
+  appJsText = appJsText.replace("import('./admin.js')", `import('./admin.js?v=${adminHash}')`);
+  fs.writeFileSync(appJsPath, appJsText, 'utf8');
+  const appHash = shortContentHash(appJsText);
+
+  indexHtml = indexHtml
+    .replace('href="assets/css/styles.css"', `href="assets/css/styles.css?v=${stylesHash}"`)
+    .replace('src="assets/js/app.js"', `src="assets/js/app.js?v=${appHash}"`);
 
   // 2) Hashes SHA-256 exactos de los <script> inline (elimina 'unsafe-inline' de script-src)
   const scriptHashes = extractInlineScriptHashes(indexHtml);
@@ -204,7 +232,15 @@ export function buildStatic({ siteUrl = '', outDir = DEFAULT_DIST, catalog = nul
   fs.writeFileSync(path.join(DIST, 'sitemap.xml'), seo.urls.length ? buildFullSitemapXml(publicBase, seo.urls) : buildSitemapXml(site), 'utf8');
   fs.writeFileSync(path.join(DIST, 'robots.txt'), buildRobotsTxt(site), 'utf8');
 
-  return { outDir: DIST, copied, scriptHashes, siteUrl: site || LEGACY_PUBLIC_ORIGIN, csp: strictCsp, seo };
+  return {
+    outDir: DIST,
+    copied,
+    scriptHashes,
+    assetVersions: { styles: stylesHash, app: appHash, admin: adminHash },
+    siteUrl: site || LEGACY_PUBLIC_ORIGIN,
+    csp: strictCsp,
+    seo
+  };
 }
 
 function readSiteUrlFromCli(argv) {
