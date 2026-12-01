@@ -42,3 +42,12 @@
 
 /assets/demo/*
   Cache-Control: public, max-age=604800
+
+# Solo el dominio propio: las direcciones *.pages.dev (producción y vistas previas de cada PR) no se
+# indexan en Google. La producción en pages.dev además redirige a deltacor.es (script del <head>);
+# la redirección 301 de servidor se configura en Cloudflare → Bulk Redirects (ver MANUAL-CLOUDFLARE.md).
+https://:project.pages.dev/*
+  X-Robots-Tag: noindex
+
+https://:version.:project.pages.dev/*
+  X-Robots-Tag: noindex
