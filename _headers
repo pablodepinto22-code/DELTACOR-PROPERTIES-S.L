@@ -32,5 +32,13 @@
 /*.webp
   Cache-Control: public, max-age=604800
 
-/assets/*
+/assets/css/*
+  Content-Type: text/css; charset=utf-8
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/js/*
+  Content-Type: application/javascript; charset=utf-8
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/demo/*
   Cache-Control: public, max-age=604800

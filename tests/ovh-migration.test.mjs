@@ -55,12 +55,13 @@ test('sitemap.xml y robots.txt apuntan al dominio activo (o a GitHub Pages por d
 
 test('index.html y server.js usan la misma URL heredada que sustituye el build', () => {
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const appJs = fs.readFileSync(path.join(ROOT, 'assets/js/app.js'), 'utf8');
   const server = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
   assert.equal(html.includes(`<link rel="canonical" href="${LEGACY_PUBLIC_ORIGIN}">`), true);
   assert.match(server, /DEFAULT_PUBLIC_ORIGIN = LEGACY_PUBLIC_ORIGIN/);
   // Un dominio de GitHub Pages guardado en #admin/config no debe secuestrar QR/correos tras migrar
-  assert.match(html, /function isStaleHostingBase\(/);
-  assert.match(html, /isStaleHostingBase\(savedBase\)\) \? liveBase : savedBase/);
+  assert.match(appJs, /function isStaleHostingBase\(/);
+  assert.match(appJs, /isStaleHostingBase\(savedBase\)\) \? liveBase : savedBase/);
 });
 
 test('build por defecto: mantiene GitHub Pages y genera .htaccess, sitemap y robots coherentes', () => {
@@ -91,6 +92,7 @@ test('build con SITE_URL: sustituye todo el dominio y recalcula los hashes CSP e
     const html = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
     assert.equal(html.includes('github.io'), false, 'No debe quedar ninguna URL de GitHub Pages');
     assert.equal(fs.readFileSync(path.join(out, '404.html'), 'utf8').includes('github.io'), false, '404.html también apunta al dominio definitivo');
+    assert.equal(fs.readFileSync(path.join(out, 'assets/js/app.js'), 'utf8').includes('github.io'), false, 'assets/js/app.js también apunta al dominio definitivo');
     assert.match(html, /<link rel="canonical" href="https:\/\/www\.deltacor\.es\/">/);
     assert.match(html, /<meta property="og:url" content="https:\/\/www\.deltacor\.es\/">/);
     assert.match(html, /<meta property="og:image" content="https:\/\/www\.deltacor\.es\/og-deltacor\.jpg/);
@@ -98,7 +100,7 @@ test('build con SITE_URL: sustituye todo el dominio y recalcula los hashes CSP e
 
     // Los hashes se calculan sobre el HTML final y coinciden en las tres ubicaciones
     const hashes = extractInlineScriptHashes(html);
-    assert.equal(hashes.length >= 2, true);
+    assert.equal(hashes.length >= 1, true);
     const metaSrc = scriptSrcOf(metaCsp(html));
     const headersSrc = scriptSrcOf((fs.readFileSync(path.join(out, '_headers'), 'utf8').match(/Content-Security-Policy:\s*(.*)$/m) || [])[1]);
     const htaccess = fs.readFileSync(path.join(out, '.htaccess'), 'utf8');

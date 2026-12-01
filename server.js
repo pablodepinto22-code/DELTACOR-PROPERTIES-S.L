@@ -7,6 +7,8 @@ import zlib from 'zlib';
 import {
   PUBLIC_ROOT_FILES,
   PUBLIC_DEMO_ASSETS,
+  PUBLIC_CSS_ASSETS,
+  PUBLIC_JS_ASSETS,
   PUBLIC_SRC_MODULES,
   extractInlineScriptHashes,
   buildCspHeader,
@@ -151,7 +153,7 @@ app.get('/src/:moduleFile', (req, res, next) => {
   return res.sendFile(filePath);
 });
 
-// 6. Explicit allowlisted demo images (/assets/demo/*.webp)
+// 6. Explicit allowlisted demo images (/assets/demo/*.webp) and stylesheets (/assets/css/*.css)
 app.get('/assets/demo/:demoAsset', (req, res, next) => {
   const name = req.params.demoAsset;
   if (!PUBLIC_DEMO_ASSETS.has(name)) return next();
@@ -161,6 +163,39 @@ app.get('/assets/demo/:demoAsset', (req, res, next) => {
 
   res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
   res.setHeader('Cache-Control', 'public, max-age=604800');
+  return res.sendFile(filePath);
+});
+
+function staticAssetCacheControl(req) {
+  const v = typeof req.query?.v === 'string' ? req.query.v.trim() : '';
+  return /^[a-z0-9._-]{1,32}$/i.test(v)
+    ? 'public, max-age=31536000, immutable'
+    : 'public, max-age=3600, must-revalidate';
+}
+
+app.get('/assets/css/:cssAsset', (req, res, next) => {
+  const name = req.params.cssAsset;
+  if (!PUBLIC_CSS_ASSETS.has(name)) return next();
+
+  const filePath = path.join(__dirname, 'assets', 'css', name);
+  if (!fs.existsSync(filePath)) return res.status(404).type('text/plain').send('Not Found');
+
+  res.setHeader('Content-Type', 'text/css; charset=utf-8');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader('Cache-Control', staticAssetCacheControl(req));
+  return res.sendFile(filePath);
+});
+
+app.get('/assets/js/:jsAsset', (req, res, next) => {
+  const name = req.params.jsAsset;
+  if (!PUBLIC_JS_ASSETS.has(name)) return next();
+
+  const filePath = path.join(__dirname, 'assets', 'js', name);
+  if (!fs.existsSync(filePath)) return res.status(404).type('text/plain').send('Not Found');
+
+  res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader('Cache-Control', staticAssetCacheControl(req));
   return res.sendFile(filePath);
 });
 
