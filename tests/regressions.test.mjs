@@ -297,3 +297,36 @@ test('Instagram: sin parámetros de compartición personal (?knvt=, ?igsh=, ?igs
   assert.match(appJs, /const igHref = cleanInstagramUrl\(rawIg\);/, 'Limpia incluso enlaces antiguos guardados en Firestore o localStorage');
   assert.match(adminJs, /instagramUrl: cleanInstagramUrl\(\$\('scInstagramUrl'\)\.value\.trim\(\)\)/, 'Limpia al guardar desde el panel admin');
 });
+
+test('CSP: Cloudflare Web Analytics permitido igual en index.html, _headers y el build (sin errores de consola)', async () => {
+  const { buildCspHeader } = await import('../src/server-security.js');
+  const headers = fs.readFileSync(path.join(ROOT, '_headers'), 'utf8');
+  const metaCsp = html.match(/<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]+)"/i)[1];
+  const headerCsp = headers.match(/Content-Security-Policy:\s*(.+)/)[1];
+  for (const [name, csp] of [['index.html', metaCsp], ['_headers', headerCsp], ['build', buildCspHeader({ isHttps: true, scriptHashes: ["'sha256-x'"] })]]) {
+    const dir = d => (csp.split(';').map(s => s.trim()).find(s => s.startsWith(d + ' ')) || '');
+    assert.match(dir('script-src'), /https:\/\/static\.cloudflareinsights\.com/, `${name}: script del beacon`);
+    assert.match(dir('connect-src'), /https:\/\/cloudflareinsights\.com/, `${name}: envío de métricas`);
+  }
+});
+
+test('mensajes al administrador: la versión de Apps Script que se pide es la que ofrece Integraciones (v5.0)', async () => {
+  const { APPS_SCRIPT_VERSION } = await import('../src/apps-script-template.js');
+  const code = jsAll.split('\n').filter(l => !/^\s*(\/\/|\*)/.test(l)).join('\n');
+  assert.doesNotMatch(code, /Apps Script (?:a )?v4\.\d/, 'Ningún texto visible pide una versión antigua');
+  assert.match(appJs, /badge\.textContent = `Apps Script v\$\{Number\(info\.version\)\.toFixed\(1\)\} listo`;/, 'La insignia muestra la versión instalada');
+  assert.ok(code.includes(`Apps Script a v${APPS_SCRIPT_VERSION.toFixed(1)}`));
+});
+
+test('GitHub Pages declara deltacor.es como dirección oficial (sin contenido duplicado en Google)', () => {
+  const wf = fs.readFileSync(path.join(ROOT, '.github/workflows/deploy-pages.yml'), 'utf8');
+  const uses = wf.match(/SITE_URL: \$\{\{[^}]*\}\}/g) || [];
+  assert.ok(uses.length >= 2);
+  for (const u of uses) assert.equal(u, "SITE_URL: ${{ vars.SITE_URL || 'https://deltacor.es' }}");
+});
+
+test('solicitud enviada: el aviso al usuario no muestra errores técnicos (p. ej. «Failed to fetch»)', () => {
+  assert.doesNotMatch(appJs, /aviso email: \$\{mailRes\.message/);
+  assert.doesNotMatch(appJs, /sin sincronización en nube/);
+  assert.match(appJs, /`Candidatura \$\{payload\.id\} registrada correctamente\. Puedes seguirla en tu área de clientes\.`/);
+});

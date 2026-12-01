@@ -143,7 +143,9 @@ export function buildCspHeader({ isHttps = false, scriptHashes = [] } = {}) {
   scriptSources.push(
     'https://www.gstatic.com',
     'https://apis.google.com',
-    'https://www.googletagmanager.com'
+    'https://www.googletagmanager.com',
+    // Cloudflare Web Analytics (sin cookies), inyectado por Cloudflare Pages en el dominio
+    'https://static.cloudflareinsights.com'
   );
 
   const directives = [
@@ -152,7 +154,7 @@ export function buildCspHeader({ isHttps = false, scriptHashes = [] } = {}) {
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data:",
     "img-src 'self' data: blob: https:",
-    "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://invencor-a1477.firebaseapp.com https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.google-analytics.com https://region1.google-analytics.com https://api.web3forms.com https://script.google.com https://script.googleusercontent.com",
+    "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://invencor-a1477.firebaseapp.com https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.google-analytics.com https://region1.google-analytics.com https://cloudflareinsights.com https://api.web3forms.com https://script.google.com https://script.googleusercontent.com",
     "frame-src 'self' https://invencor-a1477.firebaseapp.com https://accounts.google.com https://www.openstreetmap.org https://www.google.com https://maps.google.com",
     "object-src 'none'",
     "base-uri 'self'",

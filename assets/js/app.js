@@ -288,7 +288,7 @@ function updateMailQuotaBadge() {
   if (!badge) return;
   const info = LAST_APPS_SCRIPT_CHECK;
   if (info.version !== null && info.version < 4.6) {
-    badge.textContent = 'Actualiza Apps Script a v4.6 para activar envíos automáticos';
+    badge.textContent = 'Actualiza Apps Script a v5.0 para activar envíos automáticos';
     badge.style.color = 'var(--warn-tx)';
   } else if (typeof info.remainingEmailQuota === 'number' && info.remainingEmailQuota >= 0) {
     badge.textContent = `${info.remainingEmailQuota} correos disponibles hoy`;
@@ -297,7 +297,7 @@ function updateMailQuotaBadge() {
     badge.textContent = 'Falta ejecutar «autorizarPermisos» (▶) una vez en Apps Script';
     badge.style.color = 'var(--warn-tx)';
   } else if (info.version >= 4.6) {
-    badge.textContent = 'Apps Script v4.6 listo';
+    badge.textContent = `Apps Script v${Number(info.version).toFixed(1)} listo`;
     badge.style.color = 'var(--ok-tx)';
   }
 }
@@ -905,13 +905,13 @@ async function sendStatusChangeEmail(sol, { ref = '', status = '', prop = null, 
   const needsV46 = errCode.startsWith('unknown_action') || (res.data && Number(res.data.version || 0) < 4.6);
   if (notifyResult) {
     if (needsV46) {
-      notify('Estado actualizado. Para enviar correos automáticos, actualiza Apps Script a v4.6 («Nueva versión»).');
+      notify('Estado actualizado. Para enviar correos automáticos, actualiza Apps Script a v5.0 («Nueva versión»).');
     } else if (errCode === 'mail_permission_required') {
-      notify('Estado actualizado, pero falta autorizar el permiso de correo en Google Apps Script (v4.6).');
+      notify('Estado actualizado, pero falta autorizar el permiso de correo en Google Apps Script (v5.0).');
     } else if (errCode === 'mail_quota_exceeded') {
       notify('Estado actualizado, pero se alcanzó el límite diario de correos de Gmail hoy.');
     } else if (errCode !== 'admin_auth_required' && errCode !== 'script_permission_required') {
-      notify(`Estado actualizado, pero no se pudo enviar el correo automático (${errCode || 'revisa Apps Script v4.6'}).`);
+      notify(`Estado actualizado, pero no se pudo enviar el correo automático (${errCode || 'revisa Apps Script v5.0'}).`);
     }
   }
   return { ok: false, needsV46, error: errCode };
@@ -4328,8 +4328,9 @@ function bindUniqueForm(hostRoot = document) {
     notify(cloudOk && mailRes.ok
       ? `¡Candidatura ${payload.id} registrada y enviada! Redirigiendo…`
       : cloudOk
-        ? `Candidatura ${payload.id} guardada correctamente (aviso email: ${mailRes.message || 'pendiente'})`
-        : `Candidatura ${payload.id} enviada por email (aviso: sin sincronización en nube en este momento)`);
+        // Guardada en la base de datos aunque falle el aviso por correo: el equipo la ve en el panel
+        ? `Candidatura ${payload.id} registrada correctamente. Puedes seguirla en tu área de clientes.`
+        : `Candidatura ${payload.id} enviada a Deltacor Properties. Guarda este número de referencia.`);
     const savedEmail = payload.email;
     const savedId = payload.id;
     SEL = [];

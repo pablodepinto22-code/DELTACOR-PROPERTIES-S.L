@@ -905,7 +905,7 @@ function sendStatusEmail_(data, adminEmail) {
     + '<div style="max-width:580px;margin:0 auto;background:#ffffff;border-radius:8px;overflow:hidden;border:1px solid #e2e8f0">'
     + '<div style="background:#2b3844;padding:20px 24px;border-bottom:4px solid ' + accent + '">'
     + '<div style="color:#ffffff;font-size:18px;font-weight:800;letter-spacing:.02em">DELTACOR <span style="color:#8cd136">PROPERTIES</span></div>'
-    + '<div style="color:#cbd5e1;font-size:12px;margin-top:3px">Gestión directa de alquiler · Obra nueva</div>'
+    + '<div style="color:#cbd5e1;font-size:12px;margin-top:3px">Gestión directa de alquiler · Sin intermediarios</div>'
     + '</div>'
     + '<div style="padding:24px">'
     + '<p style="margin:0 0 12px;font-size:15px">Hola <b>' + safeName + '</b>,</p>'
