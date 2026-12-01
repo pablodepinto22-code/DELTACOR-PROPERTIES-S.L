@@ -107,7 +107,7 @@ header{position:sticky;top:0;z-index:91;background:var(--hd);backdrop-filter:blu
 /* Main & Views */
 main{position:relative;z-index:1;max-width:1240px;width:100%;margin:auto;padding:0 24px 80px;flex:1;overflow-x:clip}
 .view{display:none}.view.on{display:block;animation:fadeUp .26s ease}.view.on.no-anim{animation:none}
-.app-boot{min-height:72vh;display:grid;place-items:center;padding:48px 16px}
+.app-boot{min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:48px 16px}
 .app-boot-inner{display:inline-flex;align-items:center;gap:10px;color:var(--mut);font-weight:600;font-size:.9rem;opacity:0;animation:bootShow .22s ease .22s forwards}
 .app-boot-spin{width:18px;height:18px;border:2px solid var(--line);border-top-color:var(--b1);border-radius:50%;animation:bootSpin .75s linear infinite}
 .split>*,.ficha-hero>*,.alz-layout>*,.hero>*,.row>*,.row3>*,.edit-grid>*,.edit-grid-2>*,.filter-inputs>*,.promos-grid>*,.grid>*{min-width:0}
@@ -122,6 +122,8 @@ main{position:relative;z-index:1;max-width:1240px;width:100%;margin:auto;padding
 .tag{display:inline-flex;align-items:center;gap:6px;background:var(--b1-soft);color:var(--b1);border:1px solid rgba(109,166,37,.28);font-weight:700;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;padding:5px 11px;border-radius:3px;margin-bottom:14px}
 .tag.new-launch{background:#3c4d5b;color:#ffffff;border-color:#3c4d5b}
 .tag.new-launch em{color:#a8e05a;font-style:normal;font-weight:800}
+/* La etiqueta de portada cambia de texto al llegar los datos: siempre en una línea para que la portada no salte (CLS) */
+#heroTag{display:inline-block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:top}
 h1{font-size:clamp(2.1rem,4.3vw,3.3rem);margin-bottom:16px;font-weight:700}
 h1 em{color:var(--b1);font-style:normal}
 .hero p{color:var(--mut);font-size:1rem;max-width:540px;margin-bottom:24px}

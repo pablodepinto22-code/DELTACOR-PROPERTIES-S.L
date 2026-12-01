@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { buildStatic, versionSrcImports } from '../scripts/build-static.mjs';
+import { buildStatic, versionSrcImports, versionSrcPreloads } from '../scripts/build-static.mjs';
 
 test('build: app.js, admin.js, styles.css y TODOS los módulos de src/ llevan versión por contenido', () => {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'dist-'));
@@ -29,3 +29,18 @@ test('build: app.js, admin.js, styles.css y TODOS los módulos de src/ llevan ve
   assert.doesNotMatch(again.appJs, new RegExp(urls(app).size ? [...urls(app)].find(u => u.includes('units.js')).split('?v=')[1] : 'x'));
 });
 
+
+test('build: las precargas modulepreload de index.html piden la misma URL versionada que importa app.js', () => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'dist-'));
+  buildStatic({ outDir: out });
+  const index = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
+  const app = fs.readFileSync(path.join(out, 'assets/js/app.js'), 'utf8');
+  const preloads = [...index.matchAll(/<link\b[^>]*rel="modulepreload"[^>]*href="\.\/src\/([^"]+)"/g)].map(m => m[1]);
+  assert.ok(preloads.length >= 1, 'index.html precarga módulos de src/');
+  for (const file of preloads) {
+    assert.match(file, /^[a-z0-9-]+\.js\?v=[0-9a-f]{8}$/, `precarga sin versión: ${file}`);
+    assert.ok(app.includes(`'../../src/${file}'`) || app.includes(`"../../src/${file}"`), `app.js no importa ${file}: se descargaría dos veces`);
+  }
+  // Un módulo desconocido (sin versión calculada) se deja tal cual
+  assert.equal(versionSrcPreloads('<link rel="modulepreload" href="./src/otro.js">', {}), '<link rel="modulepreload" href="./src/otro.js">');
+});

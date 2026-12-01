@@ -162,6 +162,18 @@ export function versionSrcImports({ appJs, adminJs, distDir }) {
 }
 
 /**
+ * Las precargas <link rel="modulepreload" href="./src/x.js"> de index.html deben pedir EXACTAMENTE
+ * la misma URL que importa app.js (con ?v=): si no, el navegador descarga cada módulo dos veces
+ * (una sin versión, que nadie usa) y la precarga no adelanta nada.
+ */
+export function versionSrcPreloads(indexHtml, versions) {
+  return indexHtml.replace(/(<link\b[^>]*\brel="modulepreload"[^>]*\bhref=")\.\/src\/([a-z0-9-]+\.js)(")/gi, (m, pre, file, post) => {
+    const v = versions[file];
+    return v ? `${pre}./src/${file}?v=${v}${post}` : m;
+  });
+}
+
+/**
  * Construye dist/ (o outDir) para hosting estático.
  * @param {object} [opts]
  * @param {string} [opts.siteUrl] Dominio definitivo (p. ej. https://www.deltacor.es). Vacío = URL actual de GitHub Pages.
@@ -228,9 +240,9 @@ export function buildStatic({ siteUrl = '', outDir = DEFAULT_DIST, catalog = nul
 
   requireOnce(indexHtml, 'href="assets/css/styles.css"', 'index.html');
   requireOnce(indexHtml, 'src="assets/js/app.js"', 'index.html');
-  indexHtml = indexHtml
+  indexHtml = versionSrcPreloads(indexHtml
     .replace('href="assets/css/styles.css"', `href="assets/css/styles.css?v=${stylesHash}"`)
-    .replace('src="assets/js/app.js"', `src="assets/js/app.js?v=${appHash}"`);
+    .replace('src="assets/js/app.js"', `src="assets/js/app.js?v=${appHash}"`), srcVersioned.versions);
 
   // 2) Hashes SHA-256 exactos de los <script> inline (elimina 'unsafe-inline' de script-src)
   const scriptHashes = extractInlineScriptHashes(indexHtml);
