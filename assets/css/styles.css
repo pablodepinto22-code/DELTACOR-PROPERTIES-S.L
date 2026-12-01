@@ -7,6 +7,11 @@
   --shadow-lg:0 18px 42px -12px rgba(43,56,68,.16);
   --radius:6px;
 }
+/* La web gestiona su propio tema claro/oscuro: «only» impide que el navegador lo repinte con su
+   modo oscuro forzado (Xiaomi, Samsung Internet, «Oscurecer sitios web» de Chrome Android…). */
+:root{color-scheme:only light}
+:root[data-theme="dark"]{color-scheme:only dark}
+@media (prefers-color-scheme:dark){:root:not([data-theme]){color-scheme:only dark}}
 :root[data-theme="dark"]{
   --bg:#0e151b;--card:#151f28;--card2:#1b2732;--tx:#edf3ee;--mut:#93a4b0;--line:#283743;
   --b1:#88c23b;--b2:#a4d65e;--b3:#a4d65e;--on-b1:#0e151b;--tag-tx:#88c23b;--b1-soft:rgba(136,194,59,.15);--hd:rgba(14,21,27,.95);
