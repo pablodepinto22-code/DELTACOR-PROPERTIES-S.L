@@ -37,20 +37,20 @@ jobs:
         run: npm run lint
 
       # pretest ejecuta scripts/build-static.mjs, que genera dist/ con los hashes CSP.
-      # SITE_URL (Settings → Secrets and variables → Actions → Variables) es opcional: cuando la web
-      # esté en OVH, ponla con el dominio definitivo y esta copia de GitHub Pages declarará ese
-      # dominio como canónico (evita contenido duplicado en Google). Vacía = URL de GitHub Pages.
+      # La web oficial es https://deltacor.es: esta copia de GitHub Pages declara ese dominio como
+      # canónico (Google no la trata como una web duplicada que compite con el dominio). Se puede
+      # cambiar con la variable SITE_URL (Settings → Secrets and variables → Actions → Variables).
       - name: Tests (incluye build de dist/)
         run: npm test
         env:
-          SITE_URL: ${{ vars.SITE_URL }}
+          SITE_URL: ${{ vars.SITE_URL || 'https://deltacor.es' }}
 
       # Build final con las páginas SEO generadas a partir de los datos PÚBLICOS de Firestore
       # (promociones y viviendas). Si Firestore no respondiera, publica igualmente sin ellas.
       - name: Build con páginas SEO
         run: node scripts/build-static.mjs
         env:
-          SITE_URL: ${{ vars.SITE_URL }}
+          SITE_URL: ${{ vars.SITE_URL || 'https://deltacor.es' }}
           SEO_PAGES: '1'
 
       - uses: actions/configure-pages@v5

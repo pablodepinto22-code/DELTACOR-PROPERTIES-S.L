@@ -851,12 +851,12 @@ function openPromoEditorModal(existingPromo = null, onSaved = null) {
         enqueueSheetOp('ensure_promo_sheet', cleanNew, renamed ? { oldName: cleanPrev } : {}, sheetRes => {
           if (!sheetRes || sheetRes.skipped) return;
           if (sheetRes.outdatedScript) {
-            notify('Promoción guardada, pero actualiza Google Apps Script a v4.6 («Nueva versión») para crear/renombrar/borrar hojas por promoción automáticamente.');
+            notify('Promoción guardada, pero actualiza Google Apps Script a v5.0 («Nueva versión») para crear/renombrar/borrar hojas por promoción automáticamente.');
           } else if (sheetRes.ok) {
             if (sheetRes.data?.renamed) {
               notify(`Pestaña de Excel renombrada automáticamente a «${cleanNew}»`);
             } else if (renamed && sheetRes.data && Number(sheetRes.data.version || 0) < 4.3) {
-              notify(`Hoja «${cleanNew}» creada en Excel (actualiza Apps Script a v4.6 para renombrado, borrado y emails automáticos)`);
+              notify(`Hoja «${cleanNew}» creada en Excel (actualiza Apps Script a v5.0 para renombrado, borrado y emails automáticos)`);
             } else if (isNew || sheetRes.data?.created) {
               notify(`Hoja «${cleanNew}» creada automáticamente en Google Sheets`);
             }
@@ -3005,7 +3005,7 @@ function renderAdmin(subTab) {
       <div class="auto-mail-bar">
         <label class="auto-mail-toggle">
           <input type="checkbox" id="autoEmailToggle" ${getAutoEmailEnabled() ? 'checked' : ''}>
-          <span>Avisar automáticamente por email al candidato al cambiar de estado (Apps Script v4.6)</span>
+          <span>Avisar automáticamente por email al candidato al cambiar de estado (Apps Script v5.0)</span>
         </label>
         <span class="m" id="mailQuotaBadge" style="font-size:.76rem;font-weight:700"></span>
       </div>` : ''}
@@ -3253,7 +3253,7 @@ function renderAdmin(subTab) {
         trackBgOp(cloudSaveSol(sol));
         enqueueSheetOp('archive', sol, {}, sheetRes => {
           if (sheetRes?.outdatedScript) {
-            notify('Movida a Archivo en la web, pero actualiza Apps Script a v4.6 («Nueva versión») para usar hojas por promoción y emails automáticos.');
+            notify('Movida a Archivo en la web, pero actualiza Apps Script a v5.0 («Nueva versión») para usar hojas por promoción y emails automáticos.');
           } else if (sheetRes && !sheetRes.ok) {
             notify(`Movida a Archivo en la web, pero falló Excel: ${sheetRes.error || 'revisa Apps Script'}`);
           }
@@ -3334,7 +3334,7 @@ function renderAdmin(subTab) {
           trackBgOp(cloudSaveSol(sol));
           enqueueSheetOp('archive', sol, {}, sheetRes => {
             if (sheetRes?.outdatedScript) {
-              notify('Guardada en Archivo en la web, pero actualiza Apps Script a v4.6 («Nueva versión») para moverla en Excel.');
+              notify('Guardada en Archivo en la web, pero actualiza Apps Script a v5.0 («Nueva versión») para moverla en Excel.');
             } else if (sheetRes && !sheetRes.ok) {
               notify(`Guardada en Archivo en la web, pero falló Excel: ${sheetRes.error || 'revisa Apps Script'}`);
             }
@@ -3343,7 +3343,7 @@ function renderAdmin(subTab) {
           trackBgOp(cloudKeepClientHistory(sol, 'Rechazada'));
           enqueueSheetOp('delete', sol.id, {}, sheetRes => {
             if (sheetRes?.outdatedScript) {
-              notify('Eliminada de la web, pero actualiza Apps Script a v4.6 («Nueva versión») para borrar filas por promoción.');
+              notify('Eliminada de la web, pero actualiza Apps Script a v5.0 («Nueva versión») para borrar filas por promoción.');
             } else if (sheetRes && !sheetRes.ok) {
               notify(`Eliminada de la web, pero falló Excel: ${sheetRes.error || 'revisa Apps Script'}`);
             }
@@ -3505,7 +3505,7 @@ function renderAdmin(subTab) {
         btn.textContent = 'Reconstruir hojas';
         updateSheetSyncBadge();
         notify(res.outdatedScript
-          ? 'Actualiza Google Apps Script a v4.6 («Nueva versión») para reconstruir las hojas por promoción y activar emails automáticos.'
+          ? 'Actualiza Google Apps Script a v5.0 («Nueva versión») para reconstruir las hojas por promoción y activar emails automáticos.'
           : res.ok
             ? `Hojas por promoción reconstruidas (${activeNow.length} candidaturas activas en ${res.sheetsCount || 1} hoja${res.sheetsCount === 1 ? '' : 's'})`
             : 'No se pudo reconstruir Google Sheets. Revisa la URL de conexión.');
@@ -3618,10 +3618,10 @@ function renderAdmin(subTab) {
           btn.disabled = false;
           btn.innerHTML = `${ICO('check')} Sincronizar hoja Archivo`;
           notify(res.outdatedScript
-            ? 'Actualiza Google Apps Script a v4.6 e implementa una «Nueva versión».'
+            ? 'Actualiza Google Apps Script a v5.0 e implementa una «Nueva versión».'
             : res.ok
               ? `Hoja «Archivo» sincronizada en Google Sheets (${archNow.length} registros con Estado en color y columna Promoción)`
-              : `No se pudo sincronizar la hoja Archivo: ${res.error || 'revisa la URL de Apps Script v4.6'}`);
+              : `No se pudo sincronizar la hoja Archivo: ${res.error || 'revisa la URL de Apps Script v5.0'}`);
         };
       }
       if (hasLiveSync) renderScriptVersionBanner('archScriptBanner');
@@ -3684,7 +3684,7 @@ function renderAdmin(subTab) {
           trackBgOp(cloudSaveSol(sol));
           enqueueSheetOp('restore', sol, {}, sheetRes => {
             if (sheetRes?.outdatedScript) {
-              notify('Restaurada en la web, pero actualiza Apps Script a v4.6 («Nueva versión») para moverla a su hoja de promoción.');
+              notify('Restaurada en la web, pero actualiza Apps Script a v5.0 («Nueva versión») para moverla a su hoja de promoción.');
             } else if (sheetRes && !sheetRes.ok) {
               notify(`Restaurada en la web, pero falló Excel: ${sheetRes.error || 'revisa Apps Script'}`);
             }
@@ -3731,7 +3731,7 @@ function renderAdmin(subTab) {
           trackBgOp(cloudKeepClientHistory(sol, sol.archiveReason || 'Archivada'));
           enqueueSheetOp('delete', sol.id, { sheetName: ARCHIVE_SHEET_NAME }, sheetRes => {
             if (sheetRes?.outdatedScript) {
-              notify('Eliminada de la web, pero actualiza Apps Script a v4.6 («Nueva versión») para borrarla del Excel.');
+              notify('Eliminada de la web, pero actualiza Apps Script a v5.0 («Nueva versión») para borrarla del Excel.');
             } else if (sheetRes && !sheetRes.ok) {
               notify(`Eliminada de la web, pero falló Excel: ${sheetRes.error || 'revisa Apps Script'}`);
             }
@@ -4064,7 +4064,7 @@ function renderAdmin(subTab) {
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
           <div>
             <h3>Lista prioritaria de suscriptores</h3>
-            <p class="m" style="margin-top:4px;font-size:.82rem">Personas apuntadas al apartado <b>«Entérate antes que nadie de las nuevas viviendas»</b>. Se guardan en Firestore y en la pestaña <b>Suscriptores</b> de Google Sheets (v4.7).</p>
+            <p class="m" style="margin-top:4px;font-size:.82rem">Personas apuntadas al apartado <b>«Entérate antes que nadie de las nuevas viviendas»</b>. Se guardan en Firestore y en la pestaña <b>Suscriptores</b> de Google Sheets.</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
             <button type="button" class="btn sm" id="subBroadcastBtn">${ICO('mail')} Avisar por email</button>
@@ -4224,7 +4224,7 @@ function renderAdmin(subTab) {
           <h3>Avisar a ${recipients.length} suscriptor${recipients.length === 1 ? '' : 'es'}</h3>
           <button type="button" class="icon-btn" data-close-dlg aria-label="Cerrar">✕</button>
         </div>
-        <p class="m" style="font-size:.82rem;margin-bottom:12px">Se enviará un correo HTML corporativo desde tu Apps Script v4.7 (sin consumir Web3Forms) a cada destinatario activo del filtro actual.</p>
+        <p class="m" style="font-size:.82rem;margin-bottom:12px">Se enviará un correo HTML corporativo desde tu Apps Script v5.0 (sin consumir Web3Forms) a cada destinatario activo del filtro actual.</p>
         <form id="subBroadcastForm">
           <label>Asunto del correo *
             <input id="sbSubject" required maxlength="150" value="Nuevas viviendas disponibles · Deltacor Properties">
@@ -4244,7 +4244,7 @@ function renderAdmin(subTab) {
       safeShowModal(dlg);
       $('subBroadcastForm').onsubmit = async ev => {
         ev.preventDefault();
-        if (!cfg.appsScriptUrl) { notify('Configura primero la URL de Apps Script v4.7 en Integraciones'); return; }
+        if (!cfg.appsScriptUrl) { notify('Configura primero la URL de Apps Script v5.0 en Integraciones'); return; }
         const subject = $('sbSubject').value.trim();
         const message = $('sbMessage').value.trim();
         const ctaUrl = $('sbUrl').value.trim();
@@ -4276,7 +4276,7 @@ function renderAdmin(subTab) {
         }
         dlg.close();
         notify(failed
-          ? `Enviados ${sent} aviso(s); ${failed} pendiente(s) (verifica Apps Script v4.7 y cuota diaria).`
+          ? `Enviados ${sent} aviso(s); ${failed} pendiente(s) (verifica Apps Script v5.0 y cuota diaria).`
           : `¡Enviados ${sent} aviso(s) prioritarios correctamente!`);
       };
     };
@@ -5004,7 +5004,7 @@ function renderAdmin(subTab) {
           <input id="cfgUrl" type="url" value="${esc(c.baseUrl)}" required>
         </label>
         <details open style="margin:12px 0 16px;padding:10px 14px;box-shadow:none;background:var(--card2)">
-          <summary style="font-size:.82rem;color:var(--mut)">Sincronización segura con Google Apps Script v4.7 (Firebase Token + emails automáticos + pestaña Suscriptores + Archivo)</summary>
+          <summary style="font-size:.82rem;color:var(--mut)">Sincronización segura con Google Apps Script v5.0 (Firebase Token + emails automáticos + pestaña Suscriptores + Archivo)</summary>
           <div style="margin-top:12px">
             <label>URL de Apps Script (debe acabar en /exec)
               <input id="cfgSheets" type="url" value="${esc(c.appsScriptUrl)}" placeholder="https://script.google.com/macros/s/XXXXX/exec">
