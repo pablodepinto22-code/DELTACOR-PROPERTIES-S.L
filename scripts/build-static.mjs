@@ -142,6 +142,26 @@ function shortContentHash(text) {
 }
 
 /**
+ * Añade ?v=<hash del contenido> a cada import de ../../src/*.js (estático o dinámico) en app.js y
+ * admin.js. Solo módulos que existen en dist/src/ (lista blanca de PUBLIC_FILES).
+ */
+export function versionSrcImports({ appJs, adminJs, distDir }) {
+  const hashes = new Map();
+  const versionOf = file => {
+    if (!hashes.has(file)) {
+      const abs = path.join(distDir, 'src', file);
+      hashes.set(file, fs.existsSync(abs) ? shortContentHash(fs.readFileSync(abs, 'utf8')) : '');
+    }
+    return hashes.get(file);
+  };
+  const rewrite = text => text.replace(/(["'])\.\.\/\.\.\/src\/([a-z0-9-]+\.js)\1/gi, (m, q, file) => {
+    const v = versionOf(file);
+    return v ? `${q}../../src/${file}?v=${v}${q}` : m;
+  });
+  return { appJs: rewrite(appJs), adminJs: rewrite(adminJs), versions: Object.fromEntries(hashes) };
+}
+
+/**
  * Construye dist/ (o outDir) para hosting estático.
  * @param {object} [opts]
  * @param {string} [opts.siteUrl] Dominio definitivo (p. ej. https://www.deltacor.es). Vacío = URL actual de GitHub Pages.
@@ -185,12 +205,29 @@ export function buildStatic({ siteUrl = '', outDir = DEFAULT_DIST, catalog = nul
 
   // 1b) Versionado automático por hash de contenido (?v=xxxxxxxx) en dist/ para invalidación
   //     inmediata de caché (compatible con GitHub Pages, Cloudflare Pages y OVH Apache).
+  //     Primero los módulos de src/ que importan app.js y admin.js: si no, tras publicar, un
+  //     app.js nuevo podría enlazarse con un src/*.js antiguo en caché (1 h) y, si le falta una
+  //     exportación nueva, la web entera dejaría de cargar. Ambos archivos usan la MISMA URL
+  //     versionada, así que comparten una única instancia de cada módulo.
+  const adminJsPath = path.join(DIST, 'assets/js/admin.js');
+  let adminJsText = fs.readFileSync(adminJsPath, 'utf8');
+  const srcVersioned = versionSrcImports({ appJs: appJsText, adminJs: adminJsText, distDir: DIST });
+  appJsText = srcVersioned.appJs;
+  adminJsText = srcVersioned.adminJs;
+  fs.writeFileSync(adminJsPath, adminJsText, 'utf8');
   const stylesHash = shortContentHash(fs.readFileSync(path.join(DIST, 'assets/css/styles.css'), 'utf8'));
-  const adminHash = shortContentHash(fs.readFileSync(path.join(DIST, 'assets/js/admin.js'), 'utf8'));
+  const adminHash = shortContentHash(adminJsText);
+  // Si cambia la forma de cargar estos archivos, el build falla en vez de publicar sin versión
+  const requireOnce = (text, needle, where) => {
+    if (!text.includes(needle)) throw new Error(`Versionado de caché: no se encontró ${needle} en ${where}`);
+  };
+  requireOnce(appJsText, "import('./admin.js')", 'assets/js/app.js');
   appJsText = appJsText.replace("import('./admin.js')", `import('./admin.js?v=${adminHash}')`);
   fs.writeFileSync(appJsPath, appJsText, 'utf8');
   const appHash = shortContentHash(appJsText);
 
+  requireOnce(indexHtml, 'href="assets/css/styles.css"', 'index.html');
+  requireOnce(indexHtml, 'src="assets/js/app.js"', 'index.html');
   indexHtml = indexHtml
     .replace('href="assets/css/styles.css"', `href="assets/css/styles.css?v=${stylesHash}"`)
     .replace('src="assets/js/app.js"', `src="assets/js/app.js?v=${appHash}"`);
