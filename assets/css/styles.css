@@ -110,7 +110,10 @@ header{position:sticky;top:0;z-index:91;background:var(--hd);backdrop-filter:blu
 }
 
 /* Main & Views */
-main{position:relative;z-index:1;max-width:1240px;width:100%;margin:auto;padding:0 24px 80px;flex:1;overflow-x:clip}
+main{position:relative;z-index:1;max-width:1240px;width:100%;margin:auto;padding:0 24px 80px;flex:1;overflow-x:clip;
+  /* Fondo también en <main> y a todo el ancho: algunos navegadores (Xiaomi) con modo noche fuerzan un fondo
+     oscuro en html/body con !important y el texto quedaba ilegible */
+  background:var(--bg);border-image:conic-gradient(var(--bg) 0 0) fill 0//0 100vmax}
 .view{display:none}.view.on{display:block;animation:fadeUp .26s ease}.view.on.no-anim{animation:none}
 .app-boot{min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:48px 16px}
 /* Portada pre-generada en el build (index.html): visible sin JavaScript; si se entra por un enlace

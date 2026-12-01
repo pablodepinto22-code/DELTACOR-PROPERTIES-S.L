@@ -178,10 +178,11 @@ function pageShell({ siteUrl, url, title, description, image, jsonLdBlocks = [],
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet">
 ${[...jsonLdBlocks, breadcrumbLd].map(b => `<script type="application/ld+json">${jsonLd(b)}</script>`).join('\n')}
 <style>
-:root{--bg:#f7f9f5;--card:#fff;--card2:#eff4ec;--tx:#2b3844;--mut:#586875;--line:#dce4d8;--b1:#4f7d17;--b3:#3c4d5b}
+:root{--bg:#f7f9f5;--card:#fff;--card2:#eff4ec;--tx:#2b3844;--mut:#586875;--line:#dce4d8;--b1:#4f7d17;--b3:#3c4d5b;--on-b1:#fff}
 :root{color-scheme:only light}
-@media (prefers-color-scheme:dark){:root{color-scheme:only dark;--bg:#0e151b;--card:#151f28;--card2:#1b2732;--tx:#edf3ee;--mut:#93a4b0;--line:#283743;--b1:#88c23b;--b3:#56891a}}
+@media (prefers-color-scheme:dark){:root{color-scheme:only dark;--on-b1:#0e151b;--bg:#0e151b;--card:#151f28;--card2:#1b2732;--tx:#edf3ee;--mut:#93a4b0;--line:#283743;--b1:#88c23b;--b3:#56891a}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.6 "Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+.page{background:var(--bg);min-height:100vh;overflow-x:clip}
 a{color:var(--b1)}header,main,footer{max-width:1040px;margin:0 auto;padding:0 16px}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:14px;padding-bottom:14px;border-bottom:1px solid var(--line)}
 header img{height:46px;width:auto;background:#fff;border-radius:6px;padding:2px 6px}header nav{display:flex;gap:14px;flex-wrap:wrap;font-weight:600;font-size:.92rem}
@@ -192,7 +193,7 @@ h2{font-family:"Playfair Display",Georgia,serif;font-size:1.35rem;margin:28px 0 
 .hero{width:100%;max-height:440px;object-fit:cover;border-radius:10px;border:1px solid var(--line);margin:14px 0;background:var(--card2)}
 .facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:16px 0;padding:0;list-style:none}
 .facts li{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px}.facts b{display:block;font-size:1.1rem}.facts span{color:var(--mut);font-size:.8rem}
-.cta{display:flex;gap:10px;flex-wrap:wrap;margin:20px 0}.btn{display:inline-block;background:var(--b1);color:#fff;text-decoration:none;font-weight:700;padding:11px 18px;border-radius:6px}
+.cta{display:flex;gap:10px;flex-wrap:wrap;margin:20px 0}.btn{display:inline-block;background:var(--b1);color:var(--on-b1);text-decoration:none;font-weight:700;padding:11px 18px;border-radius:6px}
 .btn.g{background:transparent;color:var(--tx);border:1px solid var(--line)}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;margin:12px 0;padding:0;list-style:none;align-items:start}
 .cards li{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}.cards a{display:block;color:var(--tx);text-decoration:none;padding:14px}
@@ -205,6 +206,7 @@ footer{border-top:1px solid var(--line);margin-top:40px;padding-top:18px;padding
 </style>
 </head>
 <body>
+<div class="page">
 <header>
   <a href="${siteUrl}" aria-label="${BRAND} · Inicio"><img src="${siteUrl}logo-deltacor.png?v=3" alt="${BRAND}" width="120" height="46"></a>
   <nav aria-label="Principal">
@@ -222,6 +224,7 @@ ${body}
   © ${new Date().getFullYear()} <b>Deltacor Properties S.L.</b> · Alquiler directo de pisos, casas y naves · Comunidad de Madrid ·
   <a href="${siteUrl}#privacidad">Aviso legal y privacidad</a> · <a href="${INSTAGRAM}" rel="noopener">Instagram</a>
 </footer>
+</div>
 </body>
 </html>
 `;

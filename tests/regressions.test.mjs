@@ -379,3 +379,22 @@ test('modo oscuro forzado del navegador (Xiaomi, Samsung…): la web declara su 
     assert.match(page, /@media \(prefers-color-scheme:dark\)\{:root\{color-scheme:only dark;/, name);
   }
 });
+
+test('navegadores que imponen fondo oscuro a html/body (Xiaomi): el contenido pinta su propio fondo', async () => {
+  // Web: <main> con fondo propio a todo el ancho (border-image con outset; no altera la maqueta)
+  assert.match(css, /main\{[^}]*background:var\(--bg\);border-image:conic-gradient\(var\(--bg\) 0 0\) fill 0\/\/0 100vmax\}/);
+  // 404: contenido dentro de .wrap con fondo; botón con texto legible en oscuro
+  const notFound = fs.readFileSync(path.join(ROOT, '404.html'), 'utf8');
+  assert.match(notFound, /\.wrap\{min-height:100vh;[^}]*background:var\(--bg\)\}/);
+  assert.match(notFound, /<body>\n<div class="wrap">\n<main>[\s\S]*<\/main>\n<\/div>\n<\/body>/);
+  assert.match(notFound, /a\{display:inline-block;background:var\(--b1\);color:var\(--on-b1\);/);
+  // Páginas SEO: todo dentro de .page con fondo
+  const { writeSeoPages } = await import('../scripts/seo-pages.mjs');
+  const os = await import('node:os');
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'bg-'));
+  writeSeoPages({ outDir: out, siteUrl: 'https://deltacor.es/', catalog: { promos: [], units: [] } });
+  const hub = fs.readFileSync(path.join(out, 'promociones/index.html'), 'utf8');
+  assert.match(hub, /\.page\{background:var\(--bg\);min-height:100vh;overflow-x:clip\}/);
+  assert.match(hub, /<body>\n<div class="page">\n<header>[\s\S]*<\/footer>\n<\/div>\n<\/body>/);
+  assert.match(hub, /\.btn\{display:inline-block;background:var\(--b1\);color:var\(--on-b1\);/);
+});
