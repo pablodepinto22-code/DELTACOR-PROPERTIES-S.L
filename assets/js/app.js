@@ -33,6 +33,7 @@ import {
   sha256Hex,
   esc,
   isSafeHttpUrl,
+  cleanInstagramUrl,
   isSafeMapUrl,
   isSafeImageSrc,
   sanitizeSheetCell,
@@ -1840,7 +1841,7 @@ const DEFAULT_SITE_CONTENT = {
   officeEmail: 'deltacor.properties@gmail.com',
   officePhone: '',
   whatsappPhone: '',
-  instagramUrl: 'https://www.instagram.com/deltacor.properties?knvt=a2lycWp6Y2NqbWt0',
+  instagramUrl: 'https://www.instagram.com/deltacor.properties',
   mapUrl: 'https://www.openstreetmap.org/export/embed.html?bbox=-3.8820%2C40.3120%2C-3.8500%2C40.3320&layer=mapnik&marker=40.3223%2C-3.8649',
   legalTitular: 'En cumplimiento de la Ley 34/2002 (LSSI-CE), se informa que el presente sitio web es titularidad de Deltacor Properties S.L., con domicilio en Móstoles (Madrid).',
   legalRgpd: 'Responsable: Deltacor Properties S.L. · Finalidad: Gestionar las solicitudes de arrendamiento, evaluar preliminarmente la solvencia económica y habilitar el acceso al área privada y plataforma documental Rentger. · Legitimación: Consentimiento expreso del interesado y aplicación de medidas precontractuales (art. 6.1.a y 6.1.b RGPD). · Destinatarios: Herramientas de gestión interna (Google Workspace/Sheets) y plataforma de validación documental Rentger únicamente en caso de pre-aprobación. · Derechos: Acceso, rectificación, supresión y oposición mediante solicitud escrita a deltacor.properties@gmail.com.',
@@ -5519,7 +5520,7 @@ function renderApp() {
       ? `https://wa.me/${waDigits}?text=${encodeURIComponent('Hola, me gustaría recibir información sobre las nuevas viviendas en alquiler de Deltacor Properties.')}`
       : '';
     const rawIg = String(sc.instagramUrl !== undefined ? sc.instagramUrl : DEFAULT_SITE_CONTENT.instagramUrl).trim();
-    const igHref = rawIg && isSafeHttpUrl(rawIg) ? rawIg : '';
+    const igHref = cleanInstagramUrl(rawIg);
     if ($('igNavBtn')) {
       if (igHref) {
         $('igNavBtn').href = igHref;
@@ -5552,6 +5553,14 @@ function renderApp() {
         $('igFab').hidden = true;
       }
       $('igFab').classList.toggle('has-wa', Boolean(waHref));
+    }
+    if ($('fabMenuIg')) {
+      if (igHref) {
+        $('fabMenuIg').href = igHref;
+        $('fabMenuIg').hidden = false;
+      } else {
+        $('fabMenuIg').hidden = true;
+      }
     }
     syncCookieOffset();
     if ($('oficinaWaWrap')) {
@@ -5614,7 +5623,7 @@ function renderApp() {
       ? `https://wa.me/${waNum}?text=${encodeURIComponent('Hola, quiero apuntarme a los avisos de nuevas viviendas de Deltacor Properties.')}`
       : '';
     const rawIg = String(SITE_CONTENT.instagramUrl !== undefined ? SITE_CONTENT.instagramUrl : DEFAULT_SITE_CONTENT.instagramUrl).trim();
-    const igHref = rawIg && isSafeHttpUrl(rawIg) ? rawIg : '';
+    const igHref = cleanInstagramUrl(rawIg);
 
     const drawForm = () => {
       const card = $(`${p}Card`);

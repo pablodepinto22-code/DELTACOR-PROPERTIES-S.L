@@ -22,6 +22,7 @@ import {
 import {
   esc,
   isSafeHttpUrl,
+  cleanInstagramUrl,
   isSafeMapUrl,
   isSafeImageSrc,
   sanitizeSheetCell,
@@ -4790,7 +4791,7 @@ function renderAdmin(subTab) {
           </label>
         </div>
         <label>Instagram oficial (URL https:// — activa botón de IG en cabecera, pie y contacto)
-          <input id="scInstagramUrl" type="url" value="${esc(sc.instagramUrl !== undefined ? sc.instagramUrl : DEFAULT_SITE_CONTENT.instagramUrl)}" placeholder="https://www.instagram.com/deltacor.properties">
+          <input id="scInstagramUrl" type="url" value="${esc(cleanInstagramUrl(sc.instagramUrl !== undefined ? sc.instagramUrl : DEFAULT_SITE_CONTENT.instagramUrl))}" placeholder="https://www.instagram.com/deltacor.properties">
         </label>
         <label>URL de mapa embebido (OpenStreetMap o Google Maps iframe https://)
           <input id="scMapUrl" type="url" value="${esc(sc.mapUrl)}" placeholder="https://www.openstreetmap.org/export/embed.html?...">
@@ -4971,10 +4972,7 @@ function renderAdmin(subTab) {
         officeEmail: $('scOffEmail').value.trim(),
         officePhone: $('scOffPhone').value.trim(),
         whatsappPhone: $('scOffWhatsApp').value.trim(),
-        instagramUrl: (() => {
-          const u = $('scInstagramUrl').value.trim();
-          return u && isSafeHttpUrl(u) ? u : '';
-        })(),
+        instagramUrl: cleanInstagramUrl($('scInstagramUrl').value.trim()),
         mapUrl: mapUrl || DEFAULT_SITE_CONTENT.mapUrl,
         legalTitular: $('scLegTit').value.trim(),
         legalRgpd: $('scLegRgpd').value.trim(),
