@@ -10,7 +10,8 @@ import {
   buildSitemapXml,
   buildRobotsTxt
 } from '../src/server-security.js';
-import { writeSeoPages, buildFullSitemapXml, fetchPublicCatalog } from './seo-pages.mjs';
+import { writeSeoPages, buildFullSitemapXml, fetchPublicCatalog, fetchSiteContent } from './seo-pages.mjs';
+import { renderHomeSnapshot, injectHomeSnapshot } from './prerender-home.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -244,6 +245,14 @@ export function buildStatic({ siteUrl = '', outDir = DEFAULT_DIST, catalog = nul
     .replace('href="assets/css/styles.css"', `href="assets/css/styles.css?v=${stylesHash}"`)
     .replace('src="assets/js/app.js"', `src="assets/js/app.js?v=${appHash}"`), srcVersioned.versions);
 
+  // 1c) Páginas SEO reales (una por promoción y vivienda) y portada pre-generada dentro de index.html:
+  //     quien lee el HTML sin ejecutar JavaScript (IA, buscadores, vistas previas) ve el contenido real
+  //     en vez de «Cargando…». Sin datos de Firestore se deja la pantalla de carga de siempre.
+  const publicBase = normalizeSiteUrl(site || LEGACY_PUBLIC_ORIGIN);
+  const seo = writeSeoPages({ outDir: DIST, siteUrl: publicBase, catalog });
+  const homeSnapshot = renderHomeSnapshot({ catalog, covers: seo.covers, siteUrl: publicBase });
+  indexHtml = injectHomeSnapshot(indexHtml, homeSnapshot);
+
   // 2) Hashes SHA-256 exactos de los <script> inline (elimina 'unsafe-inline' de script-src)
   const scriptHashes = extractInlineScriptHashes(indexHtml);
   const strictCsp = scriptHashes.length > 0 ? buildCspHeader({ isHttps: true, scriptHashes }) : '';
@@ -275,9 +284,7 @@ export function buildStatic({ siteUrl = '', outDir = DEFAULT_DIST, catalog = nul
   if (strictCsp) {
     fs.writeFileSync(path.join(DIST, '.htaccess'), buildHtaccess({ csp: strictCsp, siteUrl: site }), 'utf8');
   }
-  // 4) Páginas SEO reales (una por promoción y vivienda) + sitemap con todas ellas
-  const publicBase = normalizeSiteUrl(site || LEGACY_PUBLIC_ORIGIN);
-  const seo = writeSeoPages({ outDir: DIST, siteUrl: publicBase, catalog });
+  // 4) Sitemap con la portada y todas las páginas SEO
   fs.writeFileSync(path.join(DIST, 'sitemap.xml'), seo.urls.length ? buildFullSitemapXml(publicBase, seo.urls) : buildSitemapXml(site), 'utf8');
   fs.writeFileSync(path.join(DIST, 'robots.txt'), buildRobotsTxt(site), 'utf8');
 
@@ -288,7 +295,8 @@ export function buildStatic({ siteUrl = '', outDir = DEFAULT_DIST, catalog = nul
     assetVersions: { styles: stylesHash, app: appHash, admin: adminHash },
     siteUrl: site || LEGACY_PUBLIC_ORIGIN,
     csp: strictCsp,
-    seo
+    seo,
+    homePrerendered: Boolean(homeSnapshot)
   };
 }
 
@@ -306,6 +314,11 @@ async function loadCatalogIfRequested(argv) {
   try {
     const { FIREBASE_CONFIG } = await import('../src/config.js');
     const catalog = await fetchPublicCatalog({ projectId: FIREBASE_CONFIG.projectId, apiKey: FIREBASE_CONFIG.apiKey });
+    try {
+      catalog.siteContent = await fetchSiteContent({ projectId: FIREBASE_CONFIG.projectId, apiKey: FIREBASE_CONFIG.apiKey });
+    } catch (err) {
+      console.warn(`SEO: textos de la web no disponibles (${err.message}); la portada usa los textos por defecto`);
+    }
     console.log(`SEO: ${catalog.promos.length} promociones y ${catalog.units.length} viviendas leídas de Firestore`);
     return catalog;
   } catch (err) {
@@ -321,6 +334,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     const res = buildStatic({ siteUrl: readSiteUrlFromCli(argv), catalog });
     console.log(`Built clean static dist/ with ${res.copied} public files (${res.scriptHashes.length} SHA-256 CSP script hashes) for ${res.siteUrl}`);
     console.log(`SEO: ${res.seo.urls.length} páginas indexables (${res.seo.promoCount} promociones, ${res.seo.unitCount} viviendas) en sitemap.xml`);
+    console.log(`Portada pre-generada en index.html: ${res.homePrerendered ? 'sí' : 'no (sin datos de Firestore)'}`);
   } catch (err) {
     console.error(`Build failed: ${err.message}`);
     process.exit(1);

@@ -108,6 +108,13 @@ header{position:sticky;top:0;z-index:91;background:var(--hd);backdrop-filter:blu
 main{position:relative;z-index:1;max-width:1240px;width:100%;margin:auto;padding:0 24px 80px;flex:1;overflow-x:clip}
 .view{display:none}.view.on{display:block;animation:fadeUp .26s ease}.view.on.no-anim{animation:none}
 .app-boot{min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:48px 16px}
+/* Portada pre-generada en el build (index.html): visible sin JavaScript; si se entra por un enlace
+   profundo se oculta y se muestra «Cargando…» hasta que la web pinta esa sección */
+.deep-link [data-prerender]{display:none}
+.deep-link .app-boot-pre[hidden]{display:grid!important}
+.prerender-extra{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));margin:28px 0}
+.prerender-extra ul{margin:10px 0 0;padding-left:18px;color:var(--mut)}
+.prerender-extra p{color:var(--mut)}
 .app-boot-inner{display:inline-flex;align-items:center;gap:10px;color:var(--mut);font-weight:600;font-size:.9rem;opacity:0;animation:bootShow .22s ease .22s forwards}
 .app-boot-spin{width:18px;height:18px;border:2px solid var(--line);border-top-color:var(--b1);border-radius:50%;animation:bootSpin .75s linear infinite}
 .split>*,.ficha-hero>*,.alz-layout>*,.hero>*,.row>*,.row3>*,.edit-grid>*,.edit-grid-2>*,.filter-inputs>*,.promos-grid>*,.grid>*{min-width:0}

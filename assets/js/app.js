@@ -139,6 +139,14 @@ let CLOUD_ADMINS = [];
 let AUTH_BUSY = false;
 let AUTH_INITIALIZED = false;
 let PUBLIC_SYNC_DONE = false;
+// Portada pre-generada (index.html): no se repinta con datos provisionales (los de serie o los guardados
+// en el navegador) hasta tener los reales de Firestore; así la foto y los textos no cambian un instante.
+let HOME_AWAITING_CLOUD = false;
+function releasePrerenderedHome() {
+  if (!HOME_AWAITING_CLOUD) return false;
+  HOME_AWAITING_CLOUD = false;
+  return true;
+}
 let LOCAL_WRITE_EPOCH = 0;
 let AUTO_REPAIR_RAN = false;
 const FIRESTORE_PROMO_IDS = new Set();
@@ -1758,7 +1766,32 @@ function getPromoStatusMeta(p) {
   if (st === 'nueva' || p?.isNew) return { label: 'NUEVA · Obra nueva', cls: 'NEW' };
   return { label: 'En comercialización', cls: 'D' };
 }
+// Portadas que index.html ya trae como archivo (portada pre-generada en el build): si la foto de Firestore
+// es la misma (misma firma), se sigue usando el archivo ya pintado en vez del data:URI equivalente.
+const PRERENDER_COVERS = new Map();
+const _coverSigCache = new Map();
+function coverSig(src) {
+  const t = String(src || '');
+  let h = 0x811c9dc5;
+  for (let i = 0; i < t.length; i++) {
+    h ^= t.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return `${h.toString(16)}:${t.length}`;
+}
+function prerenderedCoverFor(p) {
+  const pre = PRERENDER_COVERS.get(String(p?.id || ''));
+  if (!pre || !p?.coverUrl) return '';
+  let cached = _coverSigCache.get(p.id);
+  if (!cached || cached.src !== p.coverUrl) {
+    cached = { src: p.coverUrl, sig: coverSig(p.coverUrl) };
+    _coverSigCache.set(p.id, cached);
+  }
+  return cached.sig === pre.sig ? pre.url : '';
+}
 function getPromoCover(p) {
+  const preCover = prerenderedCoverFor(p);
+  if (preCover) return preCover;
   if (p?.coverUrl && isSafeImageSrc(p.coverUrl)) return p.coverUrl;
   const pubPhotos = getPromoPhotos();
   if (p?.id === 'cadmia' && pubPhotos[0]?.src) return pubPhotos[0].src;
@@ -2506,6 +2539,7 @@ async function syncPublicData() {
     PUBLIC_SYNC_DONE = true;
     // Si el administrador guardó cambios locales mientras descargábamos, no pisamos sus cambios
     if (LOCAL_WRITE_EPOCH !== startEpoch) {
+      releasePrerenderedHome();
       refreshAllPropertyViews();
       return;
     }
@@ -2553,7 +2587,7 @@ async function syncPublicData() {
     await ensureCadmiaUnitsAndPromos({ persistToCloud: canPersist });
     const nextPublicSig = buildPublicRenderSig();
     const publicChanged = nextPublicSig !== prevPublicSig;
-    if (publicChanged) {
+    if (releasePrerenderedHome() || publicChanged) {
       refreshAllPropertyViews();
     }
     syncFavUi();
@@ -2574,6 +2608,7 @@ async function syncPublicData() {
     FB_DB_ONLINE = false;
     PUBLIC_SYNC_DONE = true;
     await ensureCadmiaUnitsAndPromos({ persistToCloud: false });
+    if (releasePrerenderedHome()) refreshAllPropertyViews();
   }
 }
 
@@ -4333,23 +4368,57 @@ function syncHeroUnitsBtn(n) {
   btn.onclick = n > 0 ? null : e => { if (scrollToAlertBox()) e.preventDefault(); };
 }
 
+// La portada llega pre-generada en index.html (build: scripts/prerender-home.mjs) para quien lee la web sin
+// JavaScript. Al arrancar se reutilizan sus textos, la foto principal y las tarjetas de promociones, así la
+// portada no parpadea ni salta mientras llegan los datos (después se actualizan como siempre).
+function readPrerenderedHome() {
+  const root = document.querySelector('#app [data-prerender]');
+  if (!root) return null;
+  const text = id => String(root.querySelector(`#${id}`)?.textContent || '').trim();
+  const visual = root.querySelector('#homeHeroVisual');
+  const promos = root.querySelector('#homePromosGrid');
+  root.querySelectorAll('img[data-cover-of][data-cover-sig]').forEach(img => {
+    const src = img.getAttribute('src') || '';
+    if (/^(?:\.\/)?promociones\/[a-z0-9-]+\/portada\.(?:webp|jpg|png)$/i.test(src)) {
+      PRERENDER_COVERS.set(img.dataset.coverOf, { url: src, sig: img.dataset.coverSig });
+    }
+  });
+  return {
+    tag: text('heroTag'),
+    title: text('heroTitle'),
+    desc: text('heroDesc'),
+    // HTML generado y escapado en el build, servido por la propia web (no procede de datos del usuario)
+    visualHtml: visual && visual.querySelector('#heroFacadeClick img') ? visual.innerHTML : '',
+    promosHtml: promos ? promos.innerHTML : ''
+  };
+}
+function heroTitleHtml(title) {
+  const t = String(title || '');
+  const m = t.match(/Deltacor Properties/i);
+  return m ? `${esc(t.slice(0, m.index))}<em>${esc(m[0])}</em>${esc(t.slice(m.index + m[0].length))}` : esc(t);
+}
+
 function renderApp() {
+  const pre = readPrerenderedHome();
+  HOME_AWAITING_CLOUD = Boolean(pre) && !PUBLIC_SYNC_DONE;
+  // Red lenta o caída: como mucho 8 s con la portada pre-generada (sus datos son reales, del último build)
+  if (HOME_AWAITING_CLOUD) setTimeout(() => { if (releasePrerenderedHome()) refreshAllPropertyViews(); }, 8000);
 
   $('app').innerHTML = `
   <!-- 1. INICIO -->
   <section class="view" id="v-inicio">
     <div class="hero">
       <div class="hero-copy">
-        <span class="tag new-launch" id="heroTag">NUEVA PROMOCIÓN · OBRA NUEVA · RESIDENCIAL CADMIA</span>
-        <h1 id="heroTitle">Tu nuevo hogar de obra nueva con <em>Deltacor Properties</em></h1>
-        <p id="heroDesc">Estrena vivienda en Residencial Cadmia (Móstoles) y descubre todas las promociones de alquiler directo de Deltacor Properties. Consulta el alzado interactivo en tiempo real, compara viviendas y postúlate sin intermediarios.</p>
+        <span class="tag new-launch" id="heroTag">${pre?.tag ? esc(pre.tag) : 'NUEVA PROMOCIÓN · OBRA NUEVA · RESIDENCIAL CADMIA'}</span>
+        <h1 id="heroTitle">${pre?.title ? heroTitleHtml(pre.title) : 'Tu nuevo hogar de obra nueva con <em>Deltacor Properties</em>'}</h1>
+        <p id="heroDesc">${pre?.desc ? esc(pre.desc) : 'Estrena vivienda en Residencial Cadmia (Móstoles) y descubre todas las promociones de alquiler directo de Deltacor Properties. Consulta el alzado interactivo en tiempo real, compara viviendas y postúlate sin intermediarios.'}</p>
         <div class="cta">
           <a class="btn" id="heroBtnUnits" href="#viviendas">${heroUnitsBtnLabel(getPublicUnits().length)}</a>
           <a class="btn g" href="#promociones">${ICO('building')} Ver promociones</a>
           <a class="btn g" href="#alzado">Alzado interactivo</a>
         </div>
       </div>
-      <div class="hero-visual" id="homeHeroVisual"></div>
+      <div class="hero-visual" id="homeHeroVisual">${pre?.visualHtml || ''}</div>
     </div>
 
     <div class="tick">
@@ -4370,7 +4439,7 @@ function renderApp() {
         <a class="btn g sm" href="#promociones">Ver todas las promociones →</a>
       </div>
     </div>
-    <div class="promos-grid" id="homePromosGrid"></div>
+    <div class="promos-grid" id="homePromosGrid">${pre?.promosHtml || ''}</div>
     <div id="homeAlertTopSlot"></div>
 
     <div class="head">
@@ -4795,7 +4864,7 @@ function renderApp() {
       }
       if (window.mountNewHomesAlert) window.mountNewHomesAlert('promosAlertBox', 'Promociones');
     }
-    if ($('homePromosActs')) {
+    if ($('homePromosActs') && !HOME_AWAITING_CLOUD) {
       $('homePromosActs').innerHTML = `
         ${isAdmin ? `<button type="button" class="btn sm" id="homeAddPromoBtn">${ICO('plus')} Añadir promoción</button>` : ''}
         <a class="btn g sm" href="#promociones">Ver todas (${list.length}) →</a>`;
@@ -4803,7 +4872,7 @@ function renderApp() {
         $('homeAddPromoBtn').onclick = () => openPromoEditorModal(null);
       }
     }
-    if ($('homePromosGrid')) {
+    if ($('homePromosGrid') && !HOME_AWAITING_CLOUD) {
       $('homePromosGrid').innerHTML = list.length
         ? list.map(p => renderPromoCardHtml(p, isAdmin)).join('')
         : `<div class="panel"><p class="m">Próximamente anunciaremos nuevas promociones.</p></div>`;
@@ -5427,12 +5496,12 @@ function renderApp() {
     const sc = SITE_CONTENT;
     const pubUnits = getPublicUnits();
     const featuredPromo = getFeaturedPromo();
-    if ($('heroTag')) {
+    if ($('heroTag') && !HOME_AWAITING_CLOUD) {
       $('heroTag').textContent = featuredPromo
         ? `${featuredPromo.isNew ? 'NUEVA PROMOCIÓN · OBRA NUEVA' : getPromoStatusMeta(featuredPromo).label.toUpperCase()} · ${featuredPromo.location.toUpperCase()}`
         : sc.heroTag;
     }
-    if ($('heroTitle')) {
+    if ($('heroTitle') && !HOME_AWAITING_CLOUD) {
       const ht = $('heroTitle');
       const titleStr = String(sc.heroTitle || '');
       const brandMatch = titleStr.match(/Deltacor Properties/i);
@@ -5448,8 +5517,8 @@ function renderApp() {
         ht.textContent = titleStr;
       }
     }
-    if ($('heroDesc')) $('heroDesc').textContent = sc.heroSubtitle;
-    syncHeroUnitsBtn(pubUnits.length);
+    if ($('heroDesc') && !HOME_AWAITING_CLOUD) $('heroDesc').textContent = sc.heroSubtitle;
+    if (!HOME_AWAITING_CLOUD) syncHeroUnitsBtn(pubUnits.length);
     if ($('promoTitle')) {
       const pname = featuredPromo?.name || sc.promoName;
       $('promoTitle').textContent = `${pname} · Nueva obra, galería y calidades`;
@@ -5802,6 +5871,7 @@ function renderApp() {
   window.mountNewHomesAlert = mountNewHomesAlert;
 
   window.refreshInicio = (opts = {}) => {
+    if (HOME_AWAITING_CLOUD) return;
     const sc = SITE_CONTENT;
     const isAdmin = isVerifiedAdmin();
     const promoPhotos = getPromoPhotos();
@@ -5931,7 +6001,15 @@ function renderApp() {
             if (topBadge) topBadge.textContent = badgeTxt;
             if (capB) capB.textContent = featuredPromo.name;
             if (capSm) capSm.textContent = capSmall;
-            if (metaPortal) metaPortal.innerHTML = `${ICO('building')} ${esc(featPortalsTxt)}`;
+            const metaRow = $('homeHeroVisual').querySelector('.hero-visual-meta');
+            if (metaRow) {
+              metaRow.innerHTML = `
+                  <span>${ICO('building')} ${esc(featPortalsTxt)}</span>
+                  <span>${ICO('sun')} Terrazas y Áticos</span>
+                  <span>${ICO('car')} Garaje + Trastero</span>`;
+            } else if (metaPortal) {
+              metaPortal.innerHTML = `${ICO('building')} ${esc(featPortalsTxt)}`;
+            }
           } else {
             $('homeHeroVisual').innerHTML = `
               <div class="hero-visual-media" id="heroFacadeClick">
