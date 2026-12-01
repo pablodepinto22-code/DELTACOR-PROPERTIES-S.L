@@ -395,3 +395,99 @@ export function planBulkUnitEdit({ units = [], edits = [], promoIds = new Set() 
   const deleteRefs = [...renames.keys()].filter(oldRef => !finalRefs.has(oldRef));
   return { errors, updatedUnits, renames, deleteRefs };
 }
+
+/* --------------------------------------------------------------------------
+   Descripciones de viviendas: de un bloque de texto a resumen + apartados
+   -------------------------------------------------------------------------- */
+
+// Abreviaturas tras las que un punto NO termina la frase («Avda. Abogados», «n.º 14», «aprox. 20 m²»)
+const ABBREVIATIONS = new Set(['avda', 'av', 'avd', 'c', 'cl', 'pza', 'pl', 'ctra', 'urb', 'sr', 'sra', 'dr', 'dra', 'n', 'nº', 'núm', 'num', 'aprox', 'etc', 'ej', 'p', 'pág', 'tel', 'tlf', 'admón', 'dcha', 'izq', 'izda', 'ud', 'uds', 'sta', 'sto', 'st']);
+
+/** Divide un texto en frases sin cortar en abreviaturas, decimales ni «n.º». */
+export function splitSentences(text) {
+  const s = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!s) return [];
+  const out = [];
+  let start = 0;
+  const re = /([.!?…])\s+(?=[«"(¿¡]?[A-ZÁÉÍÓÚÑÜ0-9])/g;
+  let m;
+  while ((m = re.exec(s)) !== null) {
+    if (m[1] === '.') {
+      const before = s.slice(start, m.index);
+      const lastWord = (before.match(/([\p{L}º]+)$/u) || [])[1] || '';
+      // Una sola letra solo es abreviatura en minúscula («c. Mayor»); «Clase A. Incluye…» sí termina frase
+      const isAbbr = lastWord.length === 1 ? /\p{Ll}/u.test(lastWord) : ABBREVIATIONS.has(lastWord.toLowerCase());
+      if (lastWord && isAbbr) continue;
+    }
+    out.push(s.slice(start, m.index + 1).trim());
+    start = m.index + m[0].length;
+  }
+  if (start < s.length) out.push(s.slice(start).trim());
+  return out.filter(Boolean);
+}
+
+const LOCATION_SENTENCE_RE = /^(Ubicad[ao]|Situad[ao]|Localizad[ao]|Se encuentra|Se sitúa|Se ubica|Muy bien comunicad|Bien comunicad|A \d+\s?(min|minutos|m|metros)\b|Próxim[ao] a|Cerca de)/i;
+
+/**
+ * Convierte la descripción libre de una vivienda en { lead, sections }:
+ * - lead: 1–2 frases de resumen (lo que se ve sin desplegar).
+ * - sections: [{ title, subtitle, items }] a partir de rótulos «Título: texto» (p. ej. «Baños:»,
+ *   «Zona de día (Orientación Oeste):», «Calidades y extras incluidos:») y de las frases de ubicación.
+ * Un rótulo sin texto propio («Distribución y estancias:») queda como encabezado de grupo (group: true).
+ * Respeta los saltos de línea que escriba el admin. Sin rótulos, el texto largo se reparte igual.
+ */
+export function structureDescription(text, { leadMaxChars = 320 } = {}) {
+  const raw = String(text || '').replace(/\r/g, '').trim();
+  if (!raw) return { lead: '', sections: [], isLong: false };
+  // Un salto de línea equivale a separador de frase (para que el rótulo de la línea siguiente se detecte)
+  const flat = raw.split(/\n+/).map(l => l.trim()).filter(Boolean).map(l => (/[.:;!?]$/.test(l) ? l : `${l}.`)).join(' ');
+
+  // Rótulos «Título (detalle opcional):» al inicio o tras «. », «: » o «; »
+  // (el «:» se mira por delante y no se consume, así «Distribución: Zona de día (…):» da dos rótulos)
+  const labelRe = /(^|[.:;!?]\s+)([A-ZÁÉÍÓÚÑ][^.:;!?()\n]{1,48}?(?:\s*\([^()\n]{1,80}\))?)(?=\s*:\s)/g;
+  const marks = [];
+  let m;
+  while ((m = labelRe.exec(flat)) !== null) {
+    const label = m[2].trim();
+    const words = label.replace(/\([^)]*\)/g, '').trim().split(/\s+/);
+    if (words.length > 6 || /\d$/.test(label)) continue;
+    const labelEnd = m.index + m[0].length;
+    const colon = flat.slice(labelEnd).match(/^\s*:\s+/);
+    marks.push({ labelStart: m.index + m[1].length, bodyStart: labelEnd + (colon ? colon[0].length : 0), label });
+  }
+
+  const leadText = (marks.length ? flat.slice(0, marks[0].labelStart) : flat).trim();
+  const sections = [];
+  marks.forEach((mk, i) => {
+    const body = flat.slice(mk.bodyStart, i + 1 < marks.length ? marks[i + 1].labelStart : flat.length).trim();
+    const sub = mk.label.match(/^(.*?)\s*\(([^)]*)\)$/);
+    const title = (sub ? sub[1] : mk.label).trim();
+    const subtitle = sub ? sub[2].trim() : '';
+    const items = splitSentences(body).map(x => x.replace(/^[,;:\s]+/, '')).filter(x => x.length > 1);
+    sections.push({ title, subtitle, items, group: !items.length });
+  });
+
+  // Resumen: 1–2 frases; el resto del texto inicial pasa a «Más detalles»
+  const leadSentences = splitSentences(leadText);
+  let leadCount = 0;
+  let leadLen = 0;
+  while (leadCount < leadSentences.length && leadCount < 2 && (leadCount === 0 || leadLen + leadSentences[leadCount].length <= leadMaxChars)) {
+    leadLen += leadSentences[leadCount].length + 1;
+    leadCount++;
+  }
+  const lead = leadSentences.slice(0, leadCount).join(' ');
+  const extraLead = leadSentences.slice(leadCount);
+  if (extraLead.length) sections.unshift({ title: 'Más detalles', subtitle: '', items: extraLead, group: false });
+
+  // Frases de ubicación al final del último apartado → apartado «Ubicación»
+  const last = sections[sections.length - 1];
+  if (last && last.title.toLowerCase() !== 'ubicación' && last.items.length > 1) {
+    const idx = last.items.findIndex((x, i) => i > 0 && LOCATION_SENTENCE_RE.test(x));
+    if (idx > 0) sections.push({ title: 'Ubicación', subtitle: '', items: last.items.splice(idx), group: false });
+  }
+  // Un rótulo de grupo al final, sin nada debajo, no aporta
+  while (sections.length && sections[sections.length - 1].group) sections.pop();
+
+  const isLong = sections.length > 0 || lead.length > leadMaxChars + 60;
+  return { lead, sections, isLong };
+}

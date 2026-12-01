@@ -207,3 +207,10 @@ test('SEO: títulos orientados a búsquedas, enlace estático al listado y datos
   assert.match(wf, /SEO_PAGES: '1'/, 'La publicación genera las páginas SEO');
   assert.match(wf, /schedule:\s*\n\s*- cron:/, 'Y se republica a diario');
 });
+
+test('ficha: la descripción se muestra como resumen + apartados plegables (no un bloque de texto)', () => {
+  assert.match(html, /\$\{renderUnitDescriptionHtml\(v\.desc, 'fichaDesc'\)\}/);
+  assert.doesNotMatch(html, /<p class="m" style="margin-top:10px">\$\{esc\(v\.desc\)\}<\/p>/);
+  assert.match(html, /const descBtn = e\.target\.closest\('\[data-desc-toggle\]'\);/, 'Botón plegar/desplegar sin manejadores inline (CSP)');
+  assert.match(html, /aria-expanded="false" aria-controls="\$\{idBase\}More"/, 'Accesible');
+});
