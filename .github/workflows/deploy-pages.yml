@@ -1,13 +1,17 @@
-# Publica la web en GitHub Pages desde dist/ (CSP estricta con hashes SHA-256).
-# Requisito único: Settings → Pages → Build and deployment → Source: "GitHub Actions".
-name: Publicar web (GitHub Pages)
+# La web se publica en Cloudflare Pages (https://deltacor.es), que construye cada push a main por su cuenta.
+# Este flujo:
+#   1) comprueba sintaxis, tests y build en cada push;
+#   2) publica en GitHub Pages SOLO una redirección: cualquier enlace o QR antiguo de github.io lleva a la
+#      misma página en el dominio (ya no hay una segunda copia de la web);
+#   3) cada día pide a Cloudflare que reconstruya la web, para que las páginas SEO y el sitemap recojan
+#      viviendas nuevas, alquiladas o cambios sin tocar el código (requiere el secreto CF_PAGES_DEPLOY_HOOK).
+# Requisito: Settings → Pages → Build and deployment → Source: "GitHub Actions".
+name: Tests y redirección github.io → deltacor.es
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
-  # Republica cada día para que las páginas SEO (una por promoción y vivienda) y el sitemap
-  # recojan las viviendas nuevas, los cambios de precio y las alquiladas sin tocar el código.
   schedule:
     - cron: '37 4 * * *'
 
@@ -16,14 +20,13 @@ permissions:
   pages: write
   id-token: write
 
-# Una sola publicación a la vez; no se cancela una en curso para no dejar la web a medias
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
   build:
-    name: Lint, tests y build de dist/
+    name: Lint, tests y build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -36,31 +39,24 @@ jobs:
       - name: Comprobar sintaxis
         run: npm run lint
 
-      # pretest ejecuta scripts/build-static.mjs, que genera dist/ con los hashes CSP.
-      # SITE_URL (Settings → Secrets and variables → Actions → Variables) es opcional: cuando la web
-      # esté en OVH, ponla con el dominio definitivo y esta copia de GitHub Pages declarará ese
-      # dominio como canónico (evita contenido duplicado en Google). Vacía = URL de GitHub Pages.
       - name: Tests (incluye build de dist/)
         run: npm test
         env:
-          SITE_URL: ${{ vars.SITE_URL }}
+          SITE_URL: ${{ vars.SITE_URL || 'https://deltacor.es' }}
 
-      # Build final con las páginas SEO generadas a partir de los datos PÚBLICOS de Firestore
-      # (promociones y viviendas). Si Firestore no respondiera, publica igualmente sin ellas.
-      - name: Build con páginas SEO
-        run: node scripts/build-static.mjs
+      - name: Generar la redirección de github.io
+        run: node scripts/build-redirect.mjs --out=dist-redirect
         env:
-          SITE_URL: ${{ vars.SITE_URL }}
-          SEO_PAGES: '1'
+          SITE_URL: ${{ vars.SITE_URL || 'https://deltacor.es' }}
 
       - uses: actions/configure-pages@v5
 
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: dist-redirect
 
   deploy:
-    name: Publicar en GitHub Pages
+    name: Publicar redirección en GitHub Pages
     needs: build
     runs-on: ubuntu-latest
     environment:
@@ -69,3 +65,19 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  refresh-cloudflare:
+    name: Reconstruir la web en Cloudflare (páginas SEO del día)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Lanzar deploy hook de Cloudflare Pages
+        env:
+          HOOK: ${{ secrets.CF_PAGES_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "::notice::Falta el secreto CF_PAGES_DEPLOY_HOOK: las páginas SEO solo se regeneran al publicar cambios."
+            exit 0
+          fi
+          curl -fsS -X POST "$HOOK" > /dev/null && echo "Reconstrucción de Cloudflare Pages solicitada."
