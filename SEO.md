@@ -20,6 +20,10 @@ Cada página lleva título y descripción propios, `canonical`, datos estructura
 - **Publicación diaria automática** (GitHub Actions, 04:37 UTC), además de cada cambio de código. También
   se puede lanzar a mano: GitHub → Actions → «Publicar web (GitHub Pages)» → *Run workflow*.
 - Si Firestore no respondiera durante la publicación, la web se publica igualmente sin esas páginas.
+- **Portada pre-generada** (`scripts/prerender-home.mjs`): con los mismos datos, `index.html` lleva ya el contenido real
+  de la portada (titular, foto de la promoción destacada, promociones con enlace a su página, quiénes somos y contacto).
+  Quien lee la web sin ejecutar JavaScript (resúmenes de IA, ChatGPT, Bing, vistas previas) ve eso en vez de «Cargando…».
+  Al arrancar, la web reutiliza ese contenido (sin parpadeos) y lo actualiza al llegar los datos de Firestore.
 - Las fotos guardadas dentro de Firestore se convierten en archivos de imagen reales (Google Imágenes las indexa).
 
 Código: `scripts/seo-pages.mjs` · pruebas: `tests/seo-pages.test.mjs` · local: `SEO_PAGES=1 node scripts/build-static.mjs`.

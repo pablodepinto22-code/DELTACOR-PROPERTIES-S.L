@@ -62,6 +62,15 @@ export async function fetchPublicCatalog({ projectId, apiKey, fetchImpl = global
   return { promos, units };
 }
 
+/** Textos públicos de la web (config/siteContent): titular, quiénes somos, contacto. null si no hay. */
+export async function fetchSiteContent({ projectId, apiKey, fetchImpl = globalThis.fetch } = {}) {
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents/config/siteContent?key=${encodeURIComponent(apiKey)}`;
+  const res = await fetchImpl(url);
+  if (!res.ok) throw new Error(`Firestore config/siteContent: HTTP ${res.status}`);
+  const json = await res.json();
+  return json && json.fields ? decodeFirestoreFields(json.fields) : null;
+}
+
 // ---------------------------------------------------------------------------
 // Reglas de publicación (las mismas que la web: isPromoPublic / isUnitPublic)
 // ---------------------------------------------------------------------------
@@ -435,7 +444,7 @@ export function writeSeoPages({ outDir, siteUrl, catalog = null }) {
     urls.push({ loc: url, priority: '0.7' });
   });
 
-  return { urls, promoCount: promos.length, unitCount: units.length };
+  return { urls, promoCount: promos.length, unitCount: units.length, covers: promoCovers };
 }
 
 /** sitemap.xml con la portada y todas las páginas SEO. */
