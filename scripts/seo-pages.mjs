@@ -160,6 +160,7 @@ function pageShell({ siteUrl, url, title, description, image, jsonLdBlocks = [],
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="only light">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
 <link rel="canonical" href="${esc(url)}">
@@ -178,7 +179,8 @@ function pageShell({ siteUrl, url, title, description, image, jsonLdBlocks = [],
 ${[...jsonLdBlocks, breadcrumbLd].map(b => `<script type="application/ld+json">${jsonLd(b)}</script>`).join('\n')}
 <style>
 :root{--bg:#f7f9f5;--card:#fff;--card2:#eff4ec;--tx:#2b3844;--mut:#586875;--line:#dce4d8;--b1:#4f7d17;--b3:#3c4d5b}
-@media (prefers-color-scheme:dark){:root{--bg:#0e151b;--card:#151f28;--card2:#1b2732;--tx:#edf3ee;--mut:#93a4b0;--line:#283743;--b1:#88c23b;--b3:#56891a}}
+:root{color-scheme:only light}
+@media (prefers-color-scheme:dark){:root{color-scheme:only dark;--bg:#0e151b;--card:#151f28;--card2:#1b2732;--tx:#edf3ee;--mut:#93a4b0;--line:#283743;--b1:#88c23b;--b3:#56891a}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.6 "Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
 a{color:var(--b1)}header,main,footer{max-width:1040px;margin:0 auto;padding:0 16px}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:14px;padding-bottom:14px;border-bottom:1px solid var(--line)}

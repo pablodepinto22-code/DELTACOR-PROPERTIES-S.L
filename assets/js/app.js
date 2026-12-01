@@ -1192,6 +1192,8 @@ const DEMO_PHOTOS = [
 const applyTheme = t => {
   const safeT = t === 'dark' ? 'dark' : 'light';
   document.documentElement.setAttribute('data-theme', safeT);
+  // El navegador no debe repintar la web con su modo oscuro forzado (Xiaomi, Samsung…)
+  document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', `only ${safeT}`);
   safeSetItem(localStorage, 'inv-theme', safeT);
 };
 let savedTheme = null;

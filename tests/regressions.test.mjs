@@ -359,3 +359,23 @@ test('accesibilidad: contraste WCAG AA (≥ 4,5:1) del verde de marca en modo cl
   assert.ok(ratio('#ffffff', '#4a7f15') >= 4.5 && ratio('#ffffff', '#b91c1c') >= 4.5);
   assert.doesNotMatch(css + html, /#6da625/i, 'Sin restos del verde anterior');
 });
+
+test('modo oscuro forzado del navegador (Xiaomi, Samsung…): la web declara su propio esquema de color', async () => {
+  // Web principal: solo claro / solo oscuro según el tema elegido (CSS + meta sincronizada)
+  assert.match(css, /:root\{color-scheme:only light\}\n:root\[data-theme="dark"\]\{color-scheme:only dark\}/);
+  assert.match(html, /<meta name="color-scheme" content="only light">/);
+  assert.match(html, /document\.documentElement\.setAttribute\('data-theme',t\);var csm=document\.querySelector\('meta\[name="color-scheme"\]'\);if\(csm\)csm\.setAttribute\('content','only '\+t\);/);
+  assert.match(appJs, /document\.querySelector\('meta\[name="color-scheme"\]'\)\?\.setAttribute\('content', `only \$\{safeT\}`\);/, 'Al cambiar de tema con el botón');
+  // Página 404 y páginas SEO (siguen el tema del sistema)
+  const notFound = fs.readFileSync(path.join(ROOT, '404.html'), 'utf8');
+  const { writeSeoPages } = await import('../scripts/seo-pages.mjs');
+  const os = await import('node:os');
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'cs-'));
+  writeSeoPages({ outDir: out, siteUrl: 'https://deltacor.es/', catalog: { promos: [], units: [] } });
+  const hub = fs.readFileSync(path.join(out, 'promociones/index.html'), 'utf8');
+  for (const [name, page] of [['404', notFound], ['SEO', hub]]) {
+    assert.match(page, /<meta name="color-scheme" content="only light">/, name);
+    assert.match(page, /:root\{color-scheme:only light\}/, name);
+    assert.match(page, /@media \(prefers-color-scheme:dark\)\{:root\{color-scheme:only dark;/, name);
+  }
+});
