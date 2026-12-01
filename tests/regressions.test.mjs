@@ -214,3 +214,15 @@ test('ficha: la descripción se muestra como resumen + apartados plegables (no u
   assert.match(html, /const descBtn = e\.target\.closest\('\[data-desc-toggle\]'\);/, 'Botón plegar/desplegar sin manejadores inline (CSP)');
   assert.match(html, /aria-expanded="false" aria-controls="\$\{idBase\}More"/, 'Accesible');
 });
+
+test('ascensor y certificados: sin datos inventados y conectados de extremo a extremo', () => {
+  assert.doesNotMatch(html, /Consumo &lt; 28 kWh/, 'Ya no se muestra un consumo inventado');
+  assert.doesNotMatch(html, /\$\{floorFullLabel\(v\.pl\)\} · Sí`/, 'El ascensor ya no es un «Sí» fijo');
+  assert.doesNotMatch(html, /esc\(v\.cee \|\| 'A'\)/, 'La letra CEE ya no se da por hecha («A» por defecto)');
+  assert.match(html, /\.\.\.\(normalizeEnergyCert\(p\.energyCert, 'promo'\) \? \{ energyCert:/, 'normalizePromo conserva el certificado global al recargar');
+  assert.match(html, /if \(ascChoice === undefined\) delete updatedUnit\.asc; else updatedUnit\.asc = ascChoice;/);
+  assert.match(html, /UNIT_OPTIONAL_KEYS\.forEach\(k => \{ if \(!\(k in updatedUnit\)\) delete V\[existingIdx\]\[k\]; \}\);/, 'Quitar un dato lo borra también en memoria');
+  assert.match(html, /promoCertEd\.commit\(\);/);
+  assert.match(html, /unitCertEd\.commit\(\{ keepPdf: ceeMode === 'own' \}\);/);
+  assert.match(html, /dlg\.addEventListener\('close', \(\) => \{ if \(!unitCertCommitted\) unitCertEd\.rollback\(\); \}, \{ once: true \}\);/, 'Cerrar sin guardar no deja PDF huérfanos');
+});
