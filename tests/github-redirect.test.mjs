@@ -57,3 +57,32 @@ test('el destino debe ser https', () => {
   assert.throws(() => normalizeTarget('http://deltacor.es'));
   assert.equal(normalizeTarget('https://deltacor.es/algo'), 'https://deltacor.es/');
 });
+
+test('pages.dev: la producción redirige a deltacor.es; vistas previas y el dominio no; nada de pages.dev en Google', () => {
+  const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const inline = html.match(/<script>(try\{if\(\/\^#\(\?!inicio\$\)[\s\S]*?)<\/script>/)[1];
+  const run = (href, canonical) => {
+    const u = new URL(href);
+    let dest = null;
+    const location = { hostname: u.hostname, pathname: u.pathname, search: u.search, hash: u.hash, replace: to => { dest = to; } };
+    const document = {
+      documentElement: { classList: { add() {} }, setAttribute() {} },
+      getElementById: () => null,
+      querySelector: sel => (sel === 'link[rel="canonical"]' && canonical ? { href: canonical } : null)
+    };
+    vm.runInNewContext(inline, { location, document, localStorage: { getItem: () => null }, matchMedia: () => ({ matches: false }), URL });
+    return dest;
+  };
+  assert.equal(run('https://deltacor-properties-sl.pages.dev/promociones/cadmia/?a=1#ficha/INV-09', 'https://deltacor.es/'), 'https://deltacor.es/promociones/cadmia/?a=1#ficha/INV-09');
+  assert.equal(run('https://deltacor-properties-sl.pages.dev/', 'https://deltacor.es/'), 'https://deltacor.es/');
+  assert.equal(run('https://ccr-04bceff7-9cnbv9.deltacor-properties-sl.pages.dev/', 'https://deltacor.es/'), null, 'Las vistas previas de los PR siguen funcionando');
+  assert.equal(run('https://deltacor.es/#viviendas', 'https://deltacor.es/'), null);
+  assert.equal(run('https://www.deltacor.es/', 'https://deltacor.es/'), null);
+  assert.equal(run('https://deltacor-properties-sl.pages.dev/', 'https://deltacor-properties-sl.pages.dev/'), null, 'Sin bucles si el canónico fuera pages.dev');
+  assert.equal(run('https://deltacor-properties-sl.pages.dev/', ''), null);
+  // Ninguna dirección *.pages.dev se indexa (cabecera de Cloudflare Pages por dominio)
+  const headers = fs.readFileSync(path.join(ROOT, '_headers'), 'utf8');
+  assert.match(headers, /^https:\/\/:project\.pages\.dev\/\*\n  X-Robots-Tag: noindex$/m);
+  assert.match(headers, /^https:\/\/:version\.:project\.pages\.dev\/\*\n  X-Robots-Tag: noindex$/m);
+});
