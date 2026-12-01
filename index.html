@@ -440,6 +440,27 @@ input.invalid{border-color:#dc2626}
 .thumb-btn.plan-tb{display:grid;place-items:center;font-size:.72rem;font-weight:700;color:var(--tx);background:var(--card2)}
 .thumb-btn.on{border-color:var(--b1);box-shadow:0 0 0 2px var(--b1-soft)}
 .specs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;margin:14px 0}
+/* Descripción de la vivienda: resumen + apartados plegables */
+.desc-block{margin-top:12px}
+.desc-lead{font-size:1rem;line-height:1.65;color:var(--tx);margin:0}
+.desc-more{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-top:14px}
+.desc-more[hidden]{display:none}
+.desc-group{grid-column:1/-1;margin:6px 0 -2px;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;color:var(--b1);font-weight:800}
+.desc-sec{background:var(--card2);border:1px solid var(--line);border-left:3px solid var(--b1);border-radius:8px;padding:12px 14px}
+.desc-sec h5{margin:0 0 6px;font-size:.92rem;font-weight:800;color:var(--tx);display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
+.desc-sec h5 small{font-weight:600;font-size:.76rem;color:var(--mut)}
+.desc-sec p,.desc-sec li{font-size:.88rem;line-height:1.55;color:var(--mut);margin:0}
+.desc-sec ul{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+.desc-sec li{position:relative;padding-left:16px}
+.desc-sec li::before{content:"";position:absolute;left:2px;top:.55em;width:6px;height:6px;border-radius:50%;background:var(--b1)}
+.desc-toggle{margin-top:12px;width:100%;background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:10px 14px;color:var(--tx);font:inherit;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left}
+.desc-toggle:hover{border-color:var(--b1)}
+.desc-toggle-txt{display:flex;flex-direction:column;gap:2px;min-width:0}
+.desc-toggle-txt b{color:var(--b1);font-size:.92rem}
+.desc-toggle-txt small{color:var(--mut);font-size:.78rem;font-weight:600}
+.desc-toggle svg{flex:0 0 18px;width:18px;height:18px;color:var(--b1);transition:transform .2s;fill:none;stroke:currentColor;stroke-width:2.4}
+.desc-toggle[aria-expanded="true"] svg{transform:rotate(180deg)}
+.desc-toggle:focus-visible{outline:2px solid var(--b1);outline-offset:3px;border-radius:4px}
 .spec-box{background:var(--card2);border:1px solid var(--line);border-radius:4px;padding:10px 12px}
 .spec-box small{display:block;color:var(--mut);font-size:.72rem;font-weight:600}
 .spec-box b{font-size:.9rem}
@@ -1568,6 +1589,7 @@ import {
   planPromoDeletion,
   planBulkUnitEdit,
   buildSequentialRefs,
+  structureDescription,
   UNIT_ORIENTATIONS
 } from "./src/units.js";
 
@@ -6732,7 +6754,7 @@ function renderApp() {
           <div><small>Orientación</small><b>${esc(cur.ori)} · CEE ${esc(cur.cee || 'A')}</b></div>
           <div><small>Equipamiento</small><b>${curExtras || 'Sin extras'}</b></div>
         </div>
-        <p class="m" style="font-size:.82rem;line-height:1.55">${esc(cur.desc)}</p>`;
+        <p class="m" style="font-size:.82rem;line-height:1.55">${esc(structureDescription(cur.desc).lead)}${structureDescription(cur.desc).sections.length ? ` <a href="#ficha/${encodeURIComponent(cur.ref)}" style="font-weight:700;color:var(--b1)">Ver descripción completa →</a>` : ''}</p>`;
     };
 
     root.innerHTML = `
@@ -8725,6 +8747,27 @@ function renderMiSolicitud(subTab = 'solicitudes') {
 /* ==========================================================================
    FICHA INDIVIDUAL (#ficha/REF-XX)
    ========================================================================== */
+/** Descripción de vivienda: resumen visible + apartados ordenados tras «Ver descripción completa». */
+function renderUnitDescriptionHtml(text, idBase = 'unitDesc') {
+  const d = structureDescription(text);
+  if (!d.lead && !d.sections.length) return '';
+  const secHtml = d.sections.map(sec => sec.group
+    ? `<h4 class="desc-group">${esc(sec.title)}</h4>`
+    : `<section class="desc-sec">
+        <h5>${esc(sec.title)}${sec.subtitle ? ` <small>${esc(sec.subtitle)}</small>` : ''}</h5>
+        ${sec.items.length > 1 ? `<ul>${sec.items.map(it => `<li>${esc(it)}</li>`).join('')}</ul>` : `<p>${esc(sec.items[0] || '')}</p>`}
+      </section>`).join('');
+  const titles = d.sections.filter(sec => !sec.group && sec.title !== 'Más detalles').map(sec => sec.title.toLowerCase());
+  const hint = titles.length ? `<small>${esc(titles.slice(0, 4).join(' · '))}${titles.length > 4 ? ' · …' : ''}</small>` : '';
+  return `
+      <div class="desc-block">
+        <p class="desc-lead">${esc(d.lead)}</p>
+        ${d.sections.length ? `
+        <div class="desc-more" id="${idBase}More" hidden>${secHtml}</div>
+        <button type="button" class="desc-toggle" data-desc-toggle="${idBase}More" aria-expanded="false" aria-controls="${idBase}More"><span class="desc-toggle-txt"><b>Ver descripción completa</b>${hint}</span><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></button>` : ''}
+      </div>`;
+}
+
 function renderFicha(ref) {
   const decodedRef = safeDecodeParam(ref).trim().toUpperCase();
   const isAdmin = isVerifiedAdmin();
@@ -8861,7 +8904,7 @@ function renderFicha(ref) {
         </div>
       </div>
 
-      <p class="m" style="margin-top:10px">${esc(v.desc)}</p>
+      ${renderUnitDescriptionHtml(v.desc, 'fichaDesc')}
 
       <div class="specs-grid">
         <div class="spec-box"><small>Promoción</small><b>${esc(promo.name)}</b></div>
@@ -9950,7 +9993,8 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
       </div>
 
       <label><span id="ueDescLbl">Descripción completa de la vivienda *</span>
-        <textarea id="ueDesc" rows="3" required placeholder="Describe distribución, calidades, luminosidad, equipamiento y extras...">${esc(existingUnit?.desc || '')}</textarea>
+        <textarea id="ueDesc" rows="5" required placeholder="Describe distribución, calidades, luminosidad, equipamiento y extras...">${esc(existingUnit?.desc || '')}</textarea>
+        <small class="m" style="display:block;margin-top:4px;font-size:.76rem;line-height:1.45">Consejo: las 1–2 primeras frases se muestran como resumen. Para crear apartados en la ficha, empieza con un título y dos puntos, p. ej. <b>«Baños: …»</b>, <b>«Zona de día (Orientación Oeste): …»</b> o <b>«Calidades: …»</b>.</small>
       </label>
 
       <div class="photo-mgr" id="uePhotoBox">
@@ -13572,6 +13616,19 @@ function route(opts = {}) {
 }
 
 document.addEventListener('click', e => {
+  const descBtn = e.target.closest('[data-desc-toggle]');
+  if (descBtn) {
+    const box = document.getElementById(descBtn.dataset.descToggle);
+    if (!box) return;
+    const open = box.hidden;
+    box.hidden = !open;
+    descBtn.setAttribute('aria-expanded', String(open));
+    descBtn.querySelector('.desc-toggle-txt b').textContent = open ? 'Ocultar descripción' : 'Ver descripción completa';
+    const hintEl = descBtn.querySelector('.desc-toggle-txt small');
+    if (hintEl) hintEl.hidden = open;
+    if (!open) descBtn.closest('.desc-block')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    return;
+  }
   const applyBtn = e.target.closest('[data-quick-apply]');
   if (applyBtn) {
     const ref = applyBtn.dataset.quickApply;

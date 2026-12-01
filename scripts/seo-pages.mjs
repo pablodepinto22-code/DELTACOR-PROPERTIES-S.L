@@ -10,6 +10,7 @@
 // ============================================================================
 import fs from 'fs';
 import path from 'path';
+import { structureDescription } from '../src/units.js';
 
 export const BRAND = 'Deltacor Properties';
 const REGION = 'Comunidad de Madrid';
@@ -181,6 +182,9 @@ h2{font-family:"Playfair Display",Georgia,serif;font-size:1.35rem;margin:28px 0 
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;margin:12px 0;padding:0;list-style:none;align-items:start}
 .cards li{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}.cards a{display:block;color:var(--tx);text-decoration:none;padding:14px}
 .cards img{width:100%;height:160px;object-fit:cover;display:block;background:var(--card2)}.cards b{display:block;font-size:1.02rem;margin-bottom:4px}.cards span{color:var(--mut);font-size:.86rem}
+.desc{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}.desc .grp{grid-column:1/-1;margin:6px 0 0;font:800 .74rem/1.4 "Plus Jakarta Sans",system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--b1)}
+.desc section{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--b1);border-radius:8px;padding:12px 14px}.desc h3{margin:0 0 6px;font:800 .95rem/1.4 "Plus Jakarta Sans",system-ui,sans-serif}.desc h3 small{color:var(--mut);font-weight:600;font-size:.78rem}
+.desc p,.desc li{margin:0;color:var(--mut);font-size:.9rem}.desc ul{margin:0;padding-left:18px;display:grid;gap:5px}
 .gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}.gallery img{width:100%;height:150px;object-fit:cover;border-radius:8px}
 footer{border-top:1px solid var(--line);margin-top:40px;padding-top:18px;padding-bottom:40px;color:var(--mut);font-size:.85rem}
 </style>
@@ -359,6 +363,12 @@ export function writeSeoPages({ outDir, siteUrl, catalog = null }) {
     const rent = Number(u.r) > 0 ? Number(u.r) : 0;
     const title = seoTitle(`${kind}${housing && u.h ? ` de ${u.h} habitaci${Number(u.h) === 1 ? 'ón' : 'ones'}` : ''} en alquiler en ${city}${rent ? ` · ${eur(rent)}/mes` : ''} · ${u.ref}`);
     const extras = [u.t ? 'terraza' : '', u.g ? 'plaza de garaje' : '', u.tr ? 'trastero' : ''].filter(Boolean);
+    const descParts = structureDescription(u.desc || '');
+    const descSectionsHtml = descParts.sections.length ? `
+  <h2>Descripción</h2>
+  <div class="desc">${descParts.sections.map(sec => sec.group
+      ? `<h3 class="grp">${esc(sec.title)}</h3>`
+      : `<section><h3>${esc(sec.title)}${sec.subtitle ? ` <small>${esc(sec.subtitle)}</small>` : ''}</h3>${sec.items.length > 1 ? `<ul>${sec.items.map(it => `<li>${esc(it)}</li>`).join('')}</ul>` : `<p>${esc(sec.items[0] || '')}</p>`}</section>`).join('')}</div>` : '';
     const description = clip(`${kind} de obra nueva en alquiler en ${p?.location || city}${p ? ` (${p.name})` : ''}: ${[u.h ? `${u.h} hab.` : '', u.b ? `${u.b} baño${Number(u.b) === 1 ? '' : 's'}` : '', u.m2 ? `${u.m2} m²` : ''].filter(Boolean).join(', ')}${extras.length ? `, ${extras.join(', ')}` : ''}${rent ? `. ${eur(rent)}/mes` : ''}. Alquiler directo, sin intermediarios.`, 158);
     const facts = [
       rent ? [`${eur(rent)}/mes`, 'Alquiler'] : null,
@@ -375,10 +385,11 @@ export function writeSeoPages({ outDir, siteUrl, catalog = null }) {
     const body = `
   <span class="tag">${esc(p?.name || 'Obra nueva')}</span>
   <h1>${esc(u.nombre || kind)} · ${esc(u.ref)}</h1>
-  <p class="lead">${esc(`${kind} de obra nueva en alquiler en ${p?.location || city}.`)} ${esc(u.desc || '')}</p>
+  <p class="lead">${esc(`${kind} de obra nueva en alquiler en ${p?.location || city}.`)} ${esc(descParts.lead)}</p>
   ${img ? `<img class="hero" src="${esc(img)}" alt="${esc(`${kind} ${u.ref} en ${p?.name || city}`)}">` : ''}
   <ul class="facts">${facts.map(([v, k]) => `<li><b>${esc(v)}</b><span>${esc(k)}</span></li>`).join('')}</ul>
   <div class="cta"><a class="btn" href="${siteUrl}#ficha/${encodeURIComponent(u.ref)}">Ver ficha, planos y solicitar</a><a class="btn g" href="${siteUrl}#condiciones">Requisitos y condiciones</a></div>
+  ${descSectionsHtml}
   ${photos.length > 1 ? `<h2>Fotos</h2><div class="gallery">${photos.slice(1).map((src, i) => `<img src="${esc(src)}" alt="${esc(`${u.ref} · foto ${i + 2}`)}" loading="lazy">`).join('')}</div>` : ''}
   ${p ? `<p style="margin-top:24px"><a href="${siteUrl}${promoPath(p)}">← Más viviendas en ${esc(p.name)}</a></p>` : ''}`;
     const residence = {
