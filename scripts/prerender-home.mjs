@@ -13,12 +13,13 @@
 // Las reglas (promoción destacada, etiqueta, botón, estados) replican las de assets/js/app.js;
 // tests/prerender-home.test.mjs comprueba que siguen alineadas.
 import { isPromoPublic, isUnitPublic, promoPath } from './seo-pages.mjs';
+import { DEFAULT_HERO_TEXTS, modernizeHeroTexts } from '../src/config.js';
 
-/** Mismos valores por defecto que renderApp() / DEFAULT_SITE_CONTENT de app.js. */
+/** Mismos valores por defecto que app.js (los textos de portada vienen de src/config.js, compartido). */
 export const DEFAULT_HERO = {
-  tag: 'NUEVA PROMOCIÓN · OBRA NUEVA · MÓSTOLES (MADRID)',
-  title: 'Tu nuevo hogar de obra nueva con Deltacor Properties',
-  desc: 'Estrena vivienda en Residencial Cadmia (Móstoles) y descubre todas las promociones de alquiler directo de Deltacor Properties. Consulta el alzado interactivo en tiempo real, compara viviendas y postúlate sin intermediarios.',
+  tag: DEFAULT_HERO_TEXTS.heroTag,
+  title: DEFAULT_HERO_TEXTS.heroTitle,
+  desc: DEFAULT_HERO_TEXTS.heroSubtitle,
   cardCaption: 'Obra nueva'
 };
 export const DEMO_COVER = './assets/demo/fachada_residencial_cadmia.webp';
@@ -64,11 +65,9 @@ export function featuredPromoOf(publicPromos) {
   if (!publicPromos.length) return null;
   return publicPromos.find(p => p.isFeatured) || publicPromos.find(p => p.isNew) || publicPromos[0];
 }
-export function heroTagFor(sc, featured) {
-  if (!featured) return str(sc.heroTag) || DEFAULT_HERO.tag;
-  const custom = str(sc.heroTag) && str(sc.heroTag) !== DEFAULT_HERO.tag;
-  if (custom && featured.id === 'cadmia') return str(sc.heroTag);
-  return `${featured.isNew ? 'NUEVA PROMOCIÓN · OBRA NUEVA' : promoStatusMeta(featured).label.toUpperCase()} · ${str(featured.location).toUpperCase()}`;
+/** Etiqueta general de portada (Admin → Web); la promoción destacada se presenta en su tarjeta. */
+export function heroTagFor(sc) {
+  return str(sc.heroTag) || DEFAULT_HERO.tag;
 }
 /** Titular con la marca resaltada en <em>, igual que applySiteContent(). */
 export function heroTitleHtml(title) {
@@ -98,7 +97,8 @@ const waLink = phone => {
  */
 export function renderHomeSnapshot({ catalog, covers = new Map(), promoBase = '', siteUrl = '' } = {}) {
   if (!catalog || !Array.isArray(catalog.promos)) return '';
-  const sc = catalog.siteContent || {};
+  // Igual que mergeSiteContent() de app.js: textos antiguos sin personalizar → textos actuales
+  const sc = modernizeHeroTexts(catalog.siteContent || {});
   // Rutas relativas: la misma portada sirve en el dominio y en github.io (la cabecera CORP same-origin
   // bloquearía una imagen pedida a otro dominio)
   const coverOf = p => {
@@ -119,7 +119,7 @@ export function renderHomeSnapshot({ catalog, covers = new Map(), promoBase = ''
   // ---- Titular
   const heroCopy = `
       <div class="hero-copy">
-        <span class="tag new-launch" id="heroTag">${esc(heroTagFor(sc, featured))}</span>
+        <span class="tag new-launch" id="heroTag">${esc(heroTagFor(sc))}</span>
         <h1 id="heroTitle">${heroTitleHtml(sc.heroTitle)}</h1>
         <p id="heroDesc">${esc(str(sc.heroSubtitle) || DEFAULT_HERO.desc)}</p>
         <div class="cta">
@@ -226,8 +226,8 @@ export function renderHomeSnapshot({ catalog, covers = new Map(), promoBase = ''
     </div>
 
     <div class="tick">
-      <span>Nueva obra a estrenar</span>
-      <span>Calificación Energética A</span>
+      <span>Pisos, casas y naves</span>
+      <span>Certificado energético en cada ficha</span>
       <span>Acceso directo por QR</span>
       <span>Gestión directa sin intermediarios</span>
     </div>

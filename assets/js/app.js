@@ -27,7 +27,9 @@ import {
   SOLVENCY_MAX_RENT_PCT,
   maxRentForIncome,
   minIncomeForRent,
-  meetsSolvency
+  meetsSolvency,
+  DEFAULT_HERO_TEXTS,
+  modernizeHeroTexts
 } from "../../src/config.js";
 import {
   sha256Hex,
@@ -1835,9 +1837,9 @@ function refreshAllPropertyViews() {
 }
 
 const DEFAULT_SITE_CONTENT = {
-  heroTag: 'NUEVA PROMOCIÓN · OBRA NUEVA · MÓSTOLES (MADRID)',
-  heroTitle: 'Tu nuevo hogar de obra nueva con Deltacor Properties',
-  heroSubtitle: 'Estrenamos Residencial Cadmia en Móstoles: viviendas en alquiler directo de 2, 3 y 4 dormitorios con terraza, garaje, trastero y aerotermia. Consulta todas nuestras promociones activas, explora el alzado interactivo en tiempo real y postúlate con un único formulario.',
+  heroTag: DEFAULT_HERO_TEXTS.heroTag,
+  heroTitle: DEFAULT_HERO_TEXTS.heroTitle,
+  heroSubtitle: DEFAULT_HERO_TEXTS.heroSubtitle,
   promoName: 'Residencial Cadmia',
   promoSubtitle: 'Imágenes arquitectónicas y especificaciones comunes de nuestra nueva promoción Residencial Cadmia.',
   heroBadge: 'NUEVA OBRA · PAU-4 MÓSTOLES',
@@ -1860,13 +1862,13 @@ const DEFAULT_SITE_CONTENT = {
     { title: '4. Fases hasta la firma y entrega de llaves', text: '① Envío de solicitud única → ② Estudio preliminar → ③ Pre-aprobación y subida documental en Rentger → ④ Visita presencial a la vivienda → ⑤ Firma de contrato y entrega.' }
   ],
   aboutTitle: 'Deltacor Properties S.L.',
-  aboutP1: 'Somos una sociedad patrimonialista especializada en el desarrollo, gestión y arrendamiento directo de promociones residenciales de obra nueva.',
-  aboutP2: 'Gestionamos desde un único portal todas nuestras promociones presentes y futuras —comenzando por la nueva obra Residencial Cadmia— bajo un modelo digital ágil, sin comisiones de agencia para el inquilino y con seguimiento online de cada candidatura.',
+  aboutP1: 'Somos una sociedad patrimonialista especializada en la gestión y el arrendamiento directo de pisos, casas y naves, principalmente en la Comunidad de Madrid, y en el desarrollo de promociones residenciales de obra nueva.',
+  aboutP2: 'Gestionamos desde un único portal todos nuestros inmuebles y promociones, presentes y futuros, bajo un modelo digital ágil, sin comisiones de agencia para el inquilino y con seguimiento online de cada candidatura.',
   aboutBullets: [
     { lead: 'Trato directo con la propiedad:', text: 'Sin honorarios de intermediación.' },
-    { lead: 'Viviendas a estrenar:', text: 'Entrega revisada con garantías de obra nueva.' },
+    { lead: 'Inmuebles revisados:', text: 'Pisos, casas y naves listos para entrar, y obra nueva a estrenar.' },
     { lead: 'Transparencia total:', text: 'Conoces desde el inicio la renta, condiciones y estado real de disponibilidad.' },
-    { lead: 'Portal multipromoción:', text: 'Todas las promociones presentes y futuras de Deltacor Properties en un solo lugar.' }
+    { lead: 'Portal único:', text: 'Todos los inmuebles y promociones de Deltacor Properties en un solo lugar.' }
   ],
   officeTitle: 'Oficina de atención · Deltacor Properties',
   officeAddress: 'Residencial Cadmia · Deltacor Properties, Móstoles (28931, Madrid)',
@@ -1926,7 +1928,8 @@ const LEGACY_SOLVENCY_TEXTS = new Map([
 const migrateLegacySolvencyText = txt => LEGACY_SOLVENCY_TEXTS.get(String(txt).trim()) || txt;
 
 function mergeSiteContent(raw) {
-  const src = raw && typeof raw === 'object' ? raw : {};
+  // Los textos de portada antiguos sin personalizar (solo obra nueva en Móstoles) pasan a los actuales
+  const src = raw && typeof raw === 'object' ? modernizeHeroTexts(raw) : {};
   const d = DEFAULT_SITE_CONTENT;
   return {
     ...d,
@@ -4409,9 +4412,9 @@ function renderApp() {
   <section class="view" id="v-inicio">
     <div class="hero">
       <div class="hero-copy">
-        <span class="tag new-launch" id="heroTag">${pre?.tag ? esc(pre.tag) : 'NUEVA PROMOCIÓN · OBRA NUEVA · RESIDENCIAL CADMIA'}</span>
-        <h1 id="heroTitle">${pre?.title ? heroTitleHtml(pre.title) : 'Tu nuevo hogar de obra nueva con <em>Deltacor Properties</em>'}</h1>
-        <p id="heroDesc">${pre?.desc ? esc(pre.desc) : 'Estrena vivienda en Residencial Cadmia (Móstoles) y descubre todas las promociones de alquiler directo de Deltacor Properties. Consulta el alzado interactivo en tiempo real, compara viviendas y postúlate sin intermediarios.'}</p>
+        <span class="tag new-launch" id="heroTag">${esc(pre?.tag || DEFAULT_HERO_TEXTS.heroTag)}</span>
+        <h1 id="heroTitle">${heroTitleHtml(pre?.title || DEFAULT_HERO_TEXTS.heroTitle)}</h1>
+        <p id="heroDesc">${esc(pre?.desc || DEFAULT_HERO_TEXTS.heroSubtitle)}</p>
         <div class="cta">
           <a class="btn" id="heroBtnUnits" href="#viviendas">${heroUnitsBtnLabel(getPublicUnits().length)}</a>
           <a class="btn g" href="#promociones">${ICO('building')} Ver promociones</a>
@@ -4422,8 +4425,8 @@ function renderApp() {
     </div>
 
     <div class="tick">
-      <span>${ICO('building')} Nueva obra a estrenar</span>
-      <span>${ICO('bolt')} Calificación Energética A</span>
+      <span>${ICO('building')} Pisos, casas y naves</span>
+      <span>${ICO('bolt')} Certificado energético en cada ficha</span>
       <span>${ICO('qr')} Acceso directo por QR</span>
       <span>${ICO('search')} Gestión directa sin intermediarios</span>
     </div>
@@ -4445,7 +4448,7 @@ function renderApp() {
     <div class="head">
       <div>
         <h2 id="promoTitle">Residencial Cadmia · Galería y calidades</h2>
-        <p id="promoSub">Imágenes arquitectónicas y especificaciones de nuestra nueva obra en alquiler.</p>
+        <p id="promoSub">Imágenes arquitectónicas y especificaciones de nuestra promoción de obra nueva en alquiler.</p>
       </div>
     </div>
     <div class="promo-box">
@@ -4472,7 +4475,7 @@ function renderApp() {
     <div class="head">
       <div>
         <h2>Promociones · Deltacor Properties</h2>
-        <p>Explora nuestras promociones de obra nueva en comercialización y próximos proyectos residenciales.</p>
+        <p>Explora nuestras promociones y los inmuebles en alquiler: obra nueva, pisos, casas y naves.</p>
       </div>
       <div id="promosPageActs" style="display:flex;gap:8px;flex-wrap:wrap"></div>
     </div>
@@ -4614,7 +4617,7 @@ function renderApp() {
 
   <!-- 6. CONSEJOS DE ALQUILER (CMS) -->
   <section class="view" id="v-consejos">
-    <div class="head"><div><h2>Consejos y guías de alquiler</h2><p>Recomendaciones prácticas para candidatos e inquilinos de obra nueva.</p></div></div>
+    <div class="head"><div><h2>Consejos y guías de alquiler</h2><p>Recomendaciones prácticas para candidatos e inquilinos.</p></div></div>
     <div id="blogList"></div>
   </section>
 
@@ -4630,7 +4633,7 @@ function renderApp() {
       <div class="panel" id="mainFormContainer"></div>
       <div style="display:flex;flex-direction:column;gap:16px">
         <div class="panel">
-          <h3 id="oficinaTitle">Oficina de atención · Móstoles</h3>
+          <h3 id="oficinaTitle">Oficina de atención</h3>
           <p class="m" id="oficinaDir" style="margin-top:8px"></p>
           <p class="m" id="oficinaHor" style="margin-top:6px"></p>
           <p class="m" id="oficinaEmail" style="margin-top:6px"></p>
@@ -5496,11 +5499,8 @@ function renderApp() {
     const sc = SITE_CONTENT;
     const pubUnits = getPublicUnits();
     const featuredPromo = getFeaturedPromo();
-    if ($('heroTag') && !HOME_AWAITING_CLOUD) {
-      $('heroTag').textContent = featuredPromo
-        ? `${featuredPromo.isNew ? 'NUEVA PROMOCIÓN · OBRA NUEVA' : getPromoStatusMeta(featuredPromo).label.toUpperCase()} · ${featuredPromo.location.toUpperCase()}`
-        : sc.heroTag;
-    }
+    // Etiqueta general (editable en Admin → Web); la promoción destacada ya se presenta en su tarjeta
+    if ($('heroTag') && !HOME_AWAITING_CLOUD) $('heroTag').textContent = sc.heroTag;
     if ($('heroTitle') && !HOME_AWAITING_CLOUD) {
       const ht = $('heroTitle');
       const titleStr = String(sc.heroTitle || '');
@@ -5853,7 +5853,7 @@ function renderApp() {
           <div class="alert-copy">
             <div class="alert-kicker">${ICO('bell')} Lista prioritaria · Próximas viviendas</div>
             <h2>Entérate antes que nadie de las nuevas viviendas</h2>
-            <p>Suscríbete y recibe un aviso directo en cuanto lancemos nuevas promociones de obra nueva o queden viviendas disponibles que encajen con tus criterios, antes de publicarlas en portales.</p>
+            <p>Suscríbete y recibe un aviso directo en cuanto tengamos pisos, casas, naves o nuevas promociones disponibles que encajen con tus criterios, antes de publicarlos en portales.</p>
             <ul class="alert-perks">
               <li>${ICO('check')} <span><b>Acceso anticipado</b> a nuevos lanzamientos y bajas de viviendas en alquiler directo.</span></li>
               <li>${ICO('check')} <span><b>Solo lo que buscas:</b> filtramos por dormitorios y presupuesto orientativo.</span></li>
@@ -5885,12 +5885,7 @@ function renderApp() {
     const featRoomCounts = [...new Set(featUnits.map(v => Number(v.h)).filter(n => n > 0))].sort((a, b) => a - b);
     const portals = [...new Set(featUnits.map(v => String(v.portal || 'Portal A').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
 
-    if ($('heroTag') && featuredPromo) {
-      const hasCustomHeroTag = sc.heroTag && sc.heroTag.trim() !== DEFAULT_SITE_CONTENT.heroTag.trim();
-      $('heroTag').textContent = (hasCustomHeroTag && featuredPromo.id === 'cadmia')
-        ? sc.heroTag
-        : `${featuredPromo.isNew ? 'NUEVA PROMOCIÓN · OBRA NUEVA' : getPromoStatusMeta(featuredPromo).label.toUpperCase()} · ${featuredPromo.location.toUpperCase()}`;
-    }
+    if ($('heroTag')) $('heroTag').textContent = sc.heroTag;
     syncHeroUnitsBtn(pubUnits.length);
     if ($('homeStats')) {
       // Solo se muestran cifras con valor: un "0" en portada transmite abandono
@@ -5931,7 +5926,7 @@ function renderApp() {
     } else if ($('homeQrShowcase')) {
       $('homeQrShowcase').hidden = false;
       const qrUrl = getCfg().baseUrl + '?qr=1#viviendas';
-      const qrSub = featuredPromo ? `${featuredPromo.name.toUpperCase()} · OBRA NUEVA` : 'DELTACOR PROPERTIES · OBRA NUEVA';
+      const qrSub = featuredPromo ? `${featuredPromo.name.toUpperCase()} · ALQUILER DIRECTO` : 'DELTACOR PROPERTIES · ALQUILER DIRECTO';
       const qrSig = `${qrUrl}|${pubUnits.length}|${qrSub}`;
       if ($('homeQrShowcase').dataset.sig !== qrSig) {
         $('homeQrShowcase').dataset.sig = qrSig;
@@ -8082,7 +8077,7 @@ function initFloatingChat() {
     titleEl.textContent = isCalc ? 'Calculadora · Deltacor' : 'Consultas · Deltacor';
     subEl.textContent = isCalc
       ? 'Solvencia (renta ≤ 40 %), pagas, fianza y cuotas al instante'
-      : 'Respuesta directa por correo · Obra nueva';
+      : 'Respuesta directa por correo · Alquiler directo';
     syncClearButton();
     if (isOpen) {
       setTimeout(() => {

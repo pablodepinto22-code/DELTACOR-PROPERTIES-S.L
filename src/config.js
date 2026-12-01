@@ -99,8 +99,8 @@ export const ALLOWED_ROUTES = new Set([
 ]);
 
 export const ROUTE_TITLES = Object.freeze({
-  inicio: 'Pisos de obra nueva en alquiler en Móstoles (Madrid) · Deltacor Properties',
-  promociones: 'Promociones de obra nueva en alquiler en Móstoles | Deltacor Properties',
+  inicio: 'Pisos, casas y naves en alquiler en Madrid · Deltacor Properties',
+  promociones: 'Promociones y viviendas en alquiler | Deltacor Properties',
   viviendas: 'Catálogo de viviendas en alquiler | Deltacor Properties',
   alzado: 'Alzado interactivo del edificio | Deltacor Properties',
   condiciones: 'Condiciones de arrendamiento y solvencia | Deltacor Properties',
@@ -117,3 +117,34 @@ export const SOCIAL_LINKS = Object.freeze({
   instagramUrl: 'https://www.instagram.com/deltacor.properties',
   ...(RUNTIME_OVERRIDE.social || {})
 });
+
+// ---------------------------------------------------------------------------
+// Textos de portada por defecto (editables en Admin → Web). La web alquila pisos, casas y naves,
+// sobre todo en la Comunidad de Madrid; la obra nueva (Móstoles) se presenta en su propia promoción.
+// Los usan app.js y el build (portada pre-generada), así que siempre coinciden.
+// ---------------------------------------------------------------------------
+export const DEFAULT_HERO_TEXTS = Object.freeze({
+  heroTag: 'ALQUILER DIRECTO · SIN INTERMEDIARIOS',
+  heroTitle: 'Tu nuevo hogar en alquiler con Deltacor Properties',
+  heroSubtitle: 'Pisos, casas y naves en alquiler directo con la propiedad, principalmente en la Comunidad de Madrid. Descubre nuestra obra nueva en Móstoles, consulta todos los inmuebles disponibles y envía tu solicitud con un único formulario.'
+});
+
+// Textos por defecto ANTERIORES (orientados solo a obra nueva en Móstoles). Si el panel aún guarda uno
+// de estos sin personalizar, se muestra el texto por defecto actual; un texto propio se respeta siempre.
+export const LEGACY_HERO_TEXTS = Object.freeze({
+  heroTag: Object.freeze(['NUEVA PROMOCIÓN · OBRA NUEVA · MÓSTOLES (MADRID)']),
+  heroTitle: Object.freeze(['Tu nuevo hogar de obra nueva con Deltacor Properties']),
+  heroSubtitle: Object.freeze([
+    'Estrenamos Residencial Cadmia en Móstoles: viviendas en alquiler directo de 2, 3 y 4 dormitorios con terraza, garaje, trastero y aerotermia. Consulta todas nuestras promociones activas, explora el alzado interactivo en tiempo real y postúlate con un único formulario.'
+  ])
+});
+
+/** Sustituye los textos de portada antiguos sin personalizar por los actuales (no toca nada más). */
+export function modernizeHeroTexts(sc) {
+  const out = { ...(sc && typeof sc === 'object' ? sc : {}) };
+  for (const key of Object.keys(LEGACY_HERO_TEXTS)) {
+    const v = typeof out[key] === 'string' ? out[key].trim() : out[key];
+    if (v === undefined || v === null || v === '' || LEGACY_HERO_TEXTS[key].includes(v)) out[key] = DEFAULT_HERO_TEXTS[key];
+  }
+  return out;
+}

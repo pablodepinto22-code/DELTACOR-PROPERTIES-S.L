@@ -105,7 +105,10 @@ const eur = n => `${Math.round(Number(n) || 0).toLocaleString('de-DE')} €`;
 const jsonLd = obj => JSON.stringify(obj).replace(/</g, '\\u003c');
 
 /** «Móstoles - El soto» → «Móstoles» */
-export const cityOf = loc => String(loc || '').split(/\s[-–·]\s|,/)[0].trim() || 'Móstoles';
+export const cityOf = loc => String(loc || '').split(/\s[-–·]\s|,/)[0].trim() || 'Madrid';
+
+/** Promoción de obra nueva (todas salvo las de inmuebles usados / segunda mano). */
+export const isNewBuildPromo = p => Boolean(p) && String(p.status || '') !== 'usada';
 
 const STATUS_LABEL = { construccion: 'En construcción', activa: 'En comercialización', proxima: 'Próximamente', usada: 'Segunda mano' };
 const UNIT_TYPE = { piso: 'Piso', atico: 'Ático', duplex: 'Dúplex', bajo: 'Bajo', estudio: 'Estudio', casa: 'Casa', chalet: 'Chalet', nave: 'Nave', local: 'Local' };
@@ -214,7 +217,7 @@ footer{border-top:1px solid var(--line);margin-top:40px;padding-top:18px;padding
 ${body}
 </main>
 <footer>
-  © ${new Date().getFullYear()} <b>Deltacor Properties S.L.</b> · Promociones de obra nueva en alquiler directo en Móstoles (Madrid) ·
+  © ${new Date().getFullYear()} <b>Deltacor Properties S.L.</b> · Alquiler directo de pisos, casas y naves · Comunidad de Madrid ·
   <a href="${siteUrl}#privacidad">Aviso legal y privacidad</a> · <a href="${INSTAGRAM}" rel="noopener">Instagram</a>
 </footer>
 </body>
@@ -231,8 +234,8 @@ export function organizationJsonLd(siteUrl) {
     url: siteUrl,
     logo: `${siteUrl}logo-deltacor.png`,
     image: `${siteUrl}og-deltacor.jpg`,
-    description: 'Promociones residenciales de obra nueva en alquiler directo en Móstoles (Madrid).',
-    areaServed: { '@type': 'City', name: 'Móstoles' },
+    description: 'Alquiler directo, sin intermediarios, de pisos, casas y naves industriales, principalmente en la Comunidad de Madrid, y promociones de obra nueva en Móstoles.',
+    areaServed: { '@type': 'AdministrativeArea', name: REGION },
     address: { '@type': 'PostalAddress', addressLocality: 'Móstoles', addressRegion: REGION, addressCountry: 'ES' },
     sameAs: [INSTAGRAM]
   };
@@ -241,7 +244,7 @@ export function organizationJsonLd(siteUrl) {
 const promoDescription = (p, nUnits) => {
   const city = cityOf(p.location);
   const parts = [
-    `${p.name}: promoción de obra nueva en alquiler en ${p.location || city}.`,
+    `${p.name}: ${isNewBuildPromo(p) ? 'promoción de obra nueva' : 'inmuebles'} en alquiler en ${p.location || city}.`,
     p.summary && !/^promoci[oó]n residencial/i.test(p.summary) ? `${p.summary}.` : '',
     p.delivery ? `${p.delivery}.` : '',
     nUnits ? `${nUnits} vivienda${nUnits === 1 ? '' : 's'} disponible${nUnits === 1 ? '' : 's'}.` : 'Apúntate para recibir aviso de nuevas viviendas.'
@@ -254,7 +257,7 @@ function promoFacts(p, units) {
   const rooms = units.map(u => Number(u.h)).filter(n => n > 0);
   return [
     [p.location || cityOf(p.location), 'Ubicación'],
-    [STATUS_LABEL[p.status] || p.badge || 'Obra nueva', 'Estado'],
+    [STATUS_LABEL[p.status] || p.badge || (isNewBuildPromo(p) ? 'Obra nueva' : 'Alquiler'), 'Estado'],
     p.delivery ? [p.delivery, 'Entrega'] : null,
     p.portalsLabel ? [p.portalsLabel, 'Edificio'] : null,
     units.length ? [`${units.length}`, 'Viviendas publicadas'] : null,
@@ -301,12 +304,12 @@ export function writeSeoPages({ outDir, siteUrl, catalog = null }) {
 
   // 1) Listado de promociones
   {
-    const title = `Promociones de obra nueva en alquiler en Móstoles (Madrid) | ${BRAND}`;
-    const description = clip(`Pisos de obra nueva en alquiler directo en Móstoles (Madrid): ${promos.map(p => p.name).join(', ') || 'nuevas promociones'}. Consulta precios, planos y solicita tu vivienda online.`, 158);
+    const title = `Promociones y viviendas en alquiler en Madrid | ${BRAND}`;
+    const description = clip(`Alquiler directo de pisos, casas y naves, principalmente en la Comunidad de Madrid: ${promos.map(p => p.name).join(', ') || 'nuevas promociones'}. Consulta precios, planos y solicita tu vivienda online.`, 158);
     const body = `
-  <span class="tag">Obra nueva · Alquiler directo</span>
-  <h1>Promociones de obra nueva en alquiler en Móstoles</h1>
-  <p class="lead">Alquila directamente al propietario una vivienda a estrenar, sin intermediarios. Elige la promoción, consulta las viviendas disponibles y envía tu solicitud online.</p>
+  <span class="tag">Alquiler directo · Sin intermediarios</span>
+  <h1>Promociones y viviendas en alquiler</h1>
+  <p class="lead">Alquila directamente al propietario pisos, casas y naves, principalmente en la Comunidad de Madrid, y viviendas de obra nueva a estrenar en Móstoles. Elige la promoción o el inmueble, consulta lo disponible y envía tu solicitud online.</p>
   ${promos.length ? `<ul class="cards">${promos.map(p => {
       const img = promoCovers.get(p.id);
       const n = (unitsByPromo.get(p.id) || []).length;
@@ -319,7 +322,7 @@ export function writeSeoPages({ outDir, siteUrl, catalog = null }) {
   <ul class="cards">${(unitsByPromo.get(SIN_PROMO_ID) || []).map(u => unitCardHtml(u, { name: u.ubicacion || STANDALONE_GROUP_NAME }, siteUrl, '')).join('')}</ul>` : ''}
   <div class="cta"><a class="btn" href="${siteUrl}#viviendas">Ver viviendas disponibles</a><a class="btn g" href="${siteUrl}#contacto">Solicitar vivienda</a></div>`;
     const ld = [organizationJsonLd(siteUrl), {
-      '@context': 'https://schema.org', '@type': 'ItemList', name: 'Promociones de obra nueva en alquiler en Móstoles',
+      '@context': 'https://schema.org', '@type': 'ItemList', name: 'Promociones y viviendas en alquiler',
       itemListElement: promos.map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: `${siteUrl}${promoPath(p)}`, name: p.name }))
     }];
     write('promociones/', pageShell({ siteUrl, url: hubUrl, title, description, jsonLdBlocks: ld, body, breadcrumbs: [{ name: 'Promociones', url: hubUrl }] }));
@@ -332,14 +335,16 @@ export function writeSeoPages({ outDir, siteUrl, catalog = null }) {
     const pUnits = (unitsByPromo.get(p.id) || []).sort((a, b) => String(a.ref).localeCompare(String(b.ref), 'es', { numeric: true }));
     const city = cityOf(p.location);
     const img = promoCovers.get(p.id);
-    const longCore = `${p.name} · Obra nueva en alquiler en ${city}`;
+    const newBuild = isNewBuildPromo(p);
+    const kindTxt = newBuild ? 'Obra nueva en alquiler' : 'Inmuebles en alquiler';
+    const longCore = `${p.name} · ${kindTxt} en ${city}`;
     const title = seoTitle(longCore.length <= 70 ? longCore : `${p.name} · Alquiler en ${city}`);
     const description = promoDescription(p, pUnits.length);
     const body = `
-  <span class="tag">${esc(p.badge || STATUS_LABEL[p.status] || 'Obra nueva')}</span>
-  <h1>${esc(p.name)} · Obra nueva en alquiler en ${esc(city)}</h1>
-  <p class="lead">${esc(p.description || p.summary || `Promoción residencial de obra nueva en ${p.location || city}, en alquiler directo y sin intermediarios.`)}</p>
-  ${img ? `<img class="hero" src="${esc(img)}" alt="${esc(`${p.name}, promoción de obra nueva en ${p.location || city}`)}">` : ''}
+  <span class="tag">${esc(p.badge || STATUS_LABEL[p.status] || (newBuild ? 'Obra nueva' : 'Alquiler'))}</span>
+  <h1>${esc(p.name)} · ${esc(kindTxt)} en ${esc(city)}</h1>
+  <p class="lead">${esc(p.description || p.summary || `${newBuild ? 'Promoción residencial de obra nueva' : 'Inmuebles'} en ${p.location || city}, en alquiler directo y sin intermediarios.`)}</p>
+  ${img ? `<img class="hero" src="${esc(img)}" alt="${esc(`${p.name}, ${newBuild ? 'promoción de obra nueva' : 'inmuebles en alquiler'} en ${p.location || city}`)}">` : ''}
   <ul class="facts">${promoFacts(p, pUnits).map(([v, k]) => `<li><b>${esc(v)}</b><span>${esc(k)}</span></li>`).join('')}</ul>
   <div class="cta"><a class="btn" href="${siteUrl}#viviendas">Ver viviendas y planos</a><a class="btn g" href="${siteUrl}#contacto">Solicitar vivienda</a><a class="btn g" href="${siteUrl}#condiciones">Condiciones de alquiler</a></div>
   <h2>Viviendas disponibles</h2>
@@ -368,7 +373,7 @@ export function writeSeoPages({ outDir, siteUrl, catalog = null }) {
     const url = `${siteUrl}${unitPath(u)}`;
     const placeText = (standalone ? String(u.ubicacion || '') : p?.location) || '';
     const city = cityOf(placeText);
-    const newBuild = standalone ? '' : 'de obra nueva ';
+    const newBuild = !standalone && isNewBuildPromo(p) ? 'de obra nueva ' : '';
     const kind = unitKind(u);
     const housing = isHousing(u);
     const photos = unitPhotoSources(u)
@@ -399,7 +404,7 @@ export function writeSeoPages({ outDir, siteUrl, catalog = null }) {
       String(u.st || 'D') === 'R' ? ['Reservada', 'Estado'] : ['Disponible', 'Estado']
     ].filter(Boolean);
     const body = `
-  <span class="tag">${esc(standalone ? 'Vivienda independiente' : (p?.name || 'Obra nueva'))}</span>
+  <span class="tag">${esc(standalone ? 'Vivienda independiente' : (p?.name || 'Alquiler directo'))}</span>
   <h1>${esc(u.nombre || kind)} · ${esc(u.ref)}</h1>
   <p class="lead">${esc(`${kind} ${newBuild}en alquiler en ${placeText || city}.`)} ${esc(descParts.lead)}</p>
   ${img ? `<img class="hero" src="${esc(img)}" alt="${esc(`${kind} ${u.ref} en ${p?.name || city}`)}">` : ''}

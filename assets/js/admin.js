@@ -4322,8 +4322,8 @@ function renderAdmin(subTab) {
       }).join('')}
     </div>`;
 
-    $('dlGenQr').onclick = () => downloadQrPng(generalUrl, 'QR_General_Deltacor_Properties', 'DELTACOR PROPERTIES', `${S.SITE_CONTENT.promoName.toUpperCase()} · OBRA NUEVA`);
-    $('dlGenQrSvg').onclick = () => downloadQrSvg(generalUrl, 'QR_General_Deltacor_Properties', 'DELTACOR PROPERTIES', `${S.SITE_CONTENT.promoName.toUpperCase()} · OBRA NUEVA`);
+    $('dlGenQr').onclick = () => downloadQrPng(generalUrl, 'QR_General_Deltacor_Properties', 'DELTACOR PROPERTIES', 'ALQUILER DIRECTO · SIN INTERMEDIARIOS');
+    $('dlGenQrSvg').onclick = () => downloadQrSvg(generalUrl, 'QR_General_Deltacor_Properties', 'DELTACOR PROPERTIES', 'ALQUILER DIRECTO · SIN INTERMEDIARIOS');
     body.onclick = e => {
       const pngBtn = e.target.closest('[data-dl-qr]');
       if (pngBtn) {
