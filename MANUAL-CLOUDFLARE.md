@@ -187,7 +187,8 @@ Detalles:
 
 ## Paso 10 · Después de migrar
 
-- **GitHub Pages:** cuando todo funcione en el dominio nuevo, crea en GitHub **Settings → Secrets and variables → Actions → Variables** la variable `SITE_URL` = `https://www.tudominio.es` (la copia de GitHub Pages declarará el dominio nuevo como principal y Google no la tratará como duplicada) o desactiva GitHub Pages en **Settings → Pages**.
+- **GitHub Pages:** ya no publica la web, solo una redirección de cualquier dirección antigua de `github.io` al dominio (variable opcional `SITE_URL`; por defecto `https://deltacor.es`). No la desactives: así siguen funcionando los enlaces y QR antiguos.
+- **Solo el dominio propio:** redirige `deltacor-properties-sl.pages.dev` al dominio con una *Bulk Redirect* (Cloudflare → *Rules* → *Bulk Redirects*: origen `deltacor-properties-sl.pages.dev`, destino `https://deltacor.es`, 301, conservando ruta y parámetros, **sin** incluir subdominios) y limita las vistas previas de los PR con *Settings → General → Preview deployments → Enable access policy*.
 - **SEO:** da de alta el dominio en **Google Search Console** y envía `https://www.tudominio.es/sitemap.xml`; para la publicación diaria de las páginas SEO en Cloudflare, crea un *Deploy hook* (ver [SEO.md](./SEO.md)).
 - **Fotos antiguas:** las fotos ya subidas siguen funcionando tal cual (dentro de Firestore). Las nuevas van a R2.
 - **Fotos borradas:** al quitar una foto de una vivienda, el archivo permanece en R2 (no se borra automáticamente). Ocupa poco; si algún día quieres limpiar, se hace desde el bucket en Cloudflare.

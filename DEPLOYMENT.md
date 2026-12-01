@@ -39,9 +39,15 @@ La carpeta `dist/` generada contiene **únicamente** activos públicos seguros:
    - **OVH Web Hosting (Apache):** añade las cabeceras y reglas de caché/HTTPS en un archivo `.htaccess` (ver plantilla exacta en [MANUAL-OVH.md](./MANUAL-OVH.md)).
    - **GitHub Pages:** no procesa `_headers`, pero `npm run build` endurece también el `<meta http-equiv="Content-Security-Policy">` de `dist/index.html` (hashes SHA-256, sin `'unsafe-inline'`). La publicación es automática con el workflow `.github/workflows/deploy-pages.yml` (ver abajo). Se recomienda activar *Enforce HTTPS*.
 
-### GitHub Pages automático (`.github/workflows/deploy-pages.yml`)
+### GitHub Pages: solo redirección a deltacor.es (`.github/workflows/deploy-pages.yml`)
 
-Cada `push` a `main` (o una ejecución manual desde la pestaña *Actions*) ejecuta `npm run lint` y `npm test` (que genera `dist/` con los hashes CSP) y publica **solo `dist/`** en GitHub Pages. Si el lint o algún test falla, no se publica nada y la web sigue con la versión anterior.
+La web real se publica en **Cloudflare Pages** (`https://deltacor.es`). Cada `push` a `main` ejecuta `npm run lint` y `npm test`
+y publica en GitHub Pages **únicamente una redirección** (`scripts/build-redirect.mjs` → `dist-redirect/`): cualquier enlace o QR
+antiguo de `github.io` (incluidas rutas como `/promociones/x/` y anclas como `#ficha/INV-09`) lleva a la misma página del dominio.
+No queda ninguna segunda copia de la web. El destino es la variable `SITE_URL` (por defecto `https://deltacor.es`).
+
+Cada día (04:37 UTC) el mismo flujo llama al *deploy hook* de Cloudflare Pages (secreto `CF_PAGES_DEPLOY_HOOK`) para regenerar
+las páginas SEO y el sitemap con los datos del día.
 
 Configuración única: **Settings → Pages → Build and deployment → Source: «GitHub Actions»**. Con el origen antiguo («Deploy from a branch») GitHub publicaría el `index.html` de la raíz, que conserva `'unsafe-inline'` para desarrollo local.
 
