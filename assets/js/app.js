@@ -4328,8 +4328,9 @@ function bindUniqueForm(hostRoot = document) {
     notify(cloudOk && mailRes.ok
       ? `¡Candidatura ${payload.id} registrada y enviada! Redirigiendo…`
       : cloudOk
-        ? `Candidatura ${payload.id} guardada correctamente (aviso email: ${mailRes.message || 'pendiente'})`
-        : `Candidatura ${payload.id} enviada por email (aviso: sin sincronización en nube en este momento)`);
+        // Guardada en la base de datos aunque falle el aviso por correo: el equipo la ve en el panel
+        ? `Candidatura ${payload.id} registrada correctamente. Puedes seguirla en tu área de clientes.`
+        : `Candidatura ${payload.id} enviada a Deltacor Properties. Guarda este número de referencia.`);
     const savedEmail = payload.email;
     const savedId = payload.id;
     SEL = [];

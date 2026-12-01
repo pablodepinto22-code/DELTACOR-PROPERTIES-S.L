@@ -324,3 +324,9 @@ test('GitHub Pages declara deltacor.es como dirección oficial (sin contenido du
   assert.ok(uses.length >= 2);
   for (const u of uses) assert.equal(u, "SITE_URL: ${{ vars.SITE_URL || 'https://deltacor.es' }}");
 });
+
+test('solicitud enviada: el aviso al usuario no muestra errores técnicos (p. ej. «Failed to fetch»)', () => {
+  assert.doesNotMatch(appJs, /aviso email: \$\{mailRes\.message/);
+  assert.doesNotMatch(appJs, /sin sincronización en nube/);
+  assert.match(appJs, /`Candidatura \$\{payload\.id\} registrada correctamente\. Puedes seguirla en tu área de clientes\.`/);
+});
