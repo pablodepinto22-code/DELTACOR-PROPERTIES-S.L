@@ -3183,8 +3183,8 @@ function makeQrSvg(text, label = '', sublabel = '') {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total + extraH}" shape-rendering="crispEdges" role="img" aria-label="Código QR ${esc(label || text)}">
     <rect width="100%" height="100%" fill="#ffffff"/>
     <path fill="#2b3844" d="${parts.join('')}"/>
-    ${label ? `<rect x="${q}" y="${total + 0.2}" width="${n}" height="0.32" fill="#6da625"/><text x="${total / 2}" y="${total + 3.0}" text-anchor="middle" font-family="Plus Jakarta Sans,Helvetica,Arial,sans-serif" font-size="2.0" font-weight="700" fill="#2b3844">${esc(label)}</text>` : ''}
-    ${sublabel ? `<text x="${total / 2}" y="${total + 5.4}" text-anchor="middle" font-family="Plus Jakarta Sans,Helvetica,Arial,sans-serif" font-size="1.25" font-weight="600" fill="#6da625">${esc(sublabel)}</text>` : ''}
+    ${label ? `<rect x="${q}" y="${total + 0.2}" width="${n}" height="0.32" fill="#4f7d17"/><text x="${total / 2}" y="${total + 3.0}" text-anchor="middle" font-family="Plus Jakarta Sans,Helvetica,Arial,sans-serif" font-size="2.0" font-weight="700" fill="#2b3844">${esc(label)}</text>` : ''}
+    ${sublabel ? `<text x="${total / 2}" y="${total + 5.4}" text-anchor="middle" font-family="Plus Jakarta Sans,Helvetica,Arial,sans-serif" font-size="1.25" font-weight="600" fill="#4f7d17">${esc(sublabel)}</text>` : ''}
   </svg>`;
   if (QR_SVG_CACHE.size >= 120) QR_SVG_CACHE.clear();
   QR_SVG_CACHE.set(cacheKey, svg);
@@ -3844,7 +3844,7 @@ function buildPlanSvg(v) {
       <svg viewBox="0 0 420 220" style="width:100%;max-width:410px;background:#ffffff;border:1px solid #cbd5e1;border-radius:4px;padding:10px">
         <rect x="14" y="14" width="392" height="192" fill="#f7f9f5" stroke="#2b3844" stroke-width="3"/>
         <line x1="14" y1="152" x2="406" y2="152" stroke="#2b3844" stroke-width="1.5" stroke-dasharray="5 4"/>
-        <text x="210" y="76" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="800" fill="#6da625">${esc(naveLabel)}</text>
+        <text x="210" y="76" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="800" fill="#4f7d17">${esc(naveLabel)}</text>
         <text x="210" y="96" text-anchor="middle" font-family="sans-serif" font-size="9.5" fill="#5e6b75">${esc(auxLine)} · Orientación ${esc(v.ori || 'Sur')}</text>
         <text x="210" y="114" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#5e6b75">Superficie construida: ${esc(m2)} m² · ${esc(v.ref || '')}</text>
         <text x="210" y="182" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="700" fill="#2b3844">${esc(zoneLabel)}${v.g ? ' · PARKING / CARGA' : ''}</text>
@@ -3867,7 +3867,7 @@ function buildPlanSvg(v) {
       <line x1="175" y1="14" x2="175" y2="206" stroke="#2b3844" stroke-width="2"/>
       <line x1="175" y1="110" x2="406" y2="110" stroke="#2b3844" stroke-width="2"/>
       <line x1="14" y1="145" x2="175" y2="145" stroke="#2b3844" stroke-width="1.5" stroke-dasharray="4 3"/>
-      <text x="94" y="82" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="700" fill="#6da625">SALÓN - COMEDOR</text>
+      <text x="94" y="82" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="700" fill="#4f7d17">SALÓN - COMEDOR</text>
       <text x="94" y="98" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#5e6b75">${esc(salonM2)} m² · Orientación ${esc(v.ori || 'Sur')}</text>
       <text x="94" y="179" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="700" fill="#2b3844">${esc(leftLabel)}</text>
       <text x="290" y="62" text-anchor="middle" font-family="sans-serif" font-size="10.5" font-weight="700" fill="#2b3844">${esc(suiteLabel)}</text>

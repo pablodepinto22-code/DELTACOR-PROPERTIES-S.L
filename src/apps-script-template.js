@@ -828,7 +828,7 @@ function sendStatusEmail_(data, adminEmail) {
   var ctaUrl = '';
 
   if (st === 'Aprobado') {
-    badgeBg = '#dcfce7'; badgeTx = '#166534'; accent = '#6da625';
+    badgeBg = '#dcfce7'; badgeTx = '#166534'; accent = '#4f7d17';
     subject = '¡Enhorabuena! Solicitud pre-aprobada · ' + (unitRef || promoName) + ' (Deltacor Properties)';
     headline = '¡Tu candidatura ha sido pre-aprobada!';
     intro = rentgerUrl
@@ -839,26 +839,26 @@ function sendStatusEmail_(data, adminEmail) {
       ctaUrl = rentgerUrl;
     }
   } else if (st === 'Vendido') {
-    badgeBg = '#dcfce7'; badgeTx = '#166534'; accent = '#6da625';
+    badgeBg = '#dcfce7'; badgeTx = '#166534'; accent = '#4f7d17';
     subject = 'Operación cerrada · ' + (unitRef || promoName) + ' (Deltacor Properties)';
     headline = 'Operación formalizada';
     intro = 'Te confirmamos que tu solicitud' + (unitRef ? ' para ' + unitRef : '') + ' figura ya como cerrada en nuestro sistema. ¡Gracias por confiar en Deltacor Properties!';
   } else if (st === 'Programar visita') {
-    badgeBg = '#e0e7ff'; badgeTx = '#3730a3'; accent = '#6da625';
+    badgeBg = '#e0e7ff'; badgeTx = '#3730a3'; accent = '#4f7d17';
     subject = '¡Programa tu visita! · ' + (unitRef || promoName) + ' (Deltacor Properties)';
     headline = '¡Ya puedes programar tu visita!';
     intro = 'Tu candidatura' + (unitRef ? ' para ' + unitRef : '') + ' avanza a la fase de visita. Entra en tu Área de clientes con este mismo correo y elige el día y la hora que mejor te vengan.';
     ctaLabel = 'Elegir día y hora →';
     ctaUrl = portalUrl;
   } else if (st === 'Visita programada') {
-    badgeBg = '#ccfbf1'; badgeTx = '#115e59'; accent = '#6da625';
+    badgeBg = '#ccfbf1'; badgeTx = '#115e59'; accent = '#4f7d17';
     subject = 'Visita confirmada' + (visitSlot ? ' · ' + visitSlot : '') + ' (Deltacor Properties)';
     headline = 'Tu visita está confirmada';
     intro = 'Te esperamos ' + (visitSlot ? 'el ' + visitSlot : 'en la fecha acordada') + (visitAddress ? ' en ' + visitAddress : '') + '. Si necesitas cambiarla, puedes hacerlo desde tu Área de clientes hasta 24 horas antes.';
     ctaLabel = 'Ver o cambiar mi visita →';
     ctaUrl = portalUrl;
   } else if (st === 'Visita realizada') {
-    badgeBg = '#dcfce7'; badgeTx = '#166534'; accent = '#6da625';
+    badgeBg = '#dcfce7'; badgeTx = '#166534'; accent = '#4f7d17';
     subject = 'Gracias por tu visita · ' + (unitRef || promoName) + ' (Deltacor Properties)';
     headline = 'Gracias por visitarnos';
     intro = 'Ha sido un placer enseñarte ' + (unitRef || 'la vivienda') + '. Nuestro equipo te comunicará los siguientes pasos por correo; puedes seguir el estado de tu solicitud en tu Área de clientes.';
@@ -894,7 +894,7 @@ function sendStatusEmail_(data, adminEmail) {
 
   var btnsHtml = '';
   if (ctaUrl && ctaLabel) {
-    btnsHtml += '<a href="' + escHtml_(ctaUrl) + '" style="display:inline-block;background:#6da625;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 20px;border-radius:6px;margin:0 8px 10px 0">' + escHtml_(ctaLabel) + '</a>';
+    btnsHtml += '<a href="' + escHtml_(ctaUrl) + '" style="display:inline-block;background:#4f7d17;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 20px;border-radius:6px;margin:0 8px 10px 0">' + escHtml_(ctaLabel) + '</a>';
   }
   if (portalUrl && portalUrl !== ctaUrl) {
     btnsHtml += '<a href="' + escHtml_(portalUrl) + '" style="display:inline-block;background:#2b3844;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 20px;border-radius:6px;margin:0 0 10px 0">Ver estado en Área de clientes</a>';
@@ -1072,7 +1072,7 @@ function sendAlertEmail_(data, adminEmail) {
         '<p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Hola <b>' + escHtml_(nombre) + '</b>,</p>' +
         '<div style="margin:0 0 18px;font-size:14px;line-height:1.65;color:#3c4d5b;">' + safeMsgHtml + '</div>' +
         (ctaUrl
-          ? '<div style="margin:22px 0;text-align:center;"><a href="' + escHtml_(ctaUrl) + '" style="display:inline-block;background:#6da625;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:13px 26px;border-radius:6px;">' + escHtml_(ctaLabel) + '</a></div>'
+          ? '<div style="margin:22px 0;text-align:center;"><a href="' + escHtml_(ctaUrl) + '" style="display:inline-block;background:#4f7d17;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:13px 26px;border-radius:6px;">' + escHtml_(ctaLabel) + '</a></div>'
           : '') +
       '</div>' +
       '<div style="padding:16px 26px;background:#f7f9f5;border-top:1px solid #dce4d8;font-size:12px;color:#64748b;line-height:1.5;">' +
@@ -1183,11 +1183,11 @@ function visitNotify_(data) {
     ? 'Hemos cancelado tu visita a ' + unitLabel + '. Puedes elegir otro día cuando quieras desde tu Área de clientes.'
     : 'Te esperamos el ' + slotLabel + ' para visitar ' + unitLabel + '. Si necesitas cambiarla, puedes hacerlo desde tu Área de clientes hasta 24 horas antes.';
   var htmlBody = '<div style="font-family:Arial,sans-serif;max-width:580px;margin:auto;border:1px solid #dce4d8;border-radius:8px;overflow:hidden">'
-    + '<div style="background:#2b3844;color:#fff;padding:16px 20px;border-bottom:4px solid #6da625"><b>DELTACOR</b> <span style="color:#8cd136;font-weight:700">PROPERTIES</span></div>'
+    + '<div style="background:#2b3844;color:#fff;padding:16px 20px;border-bottom:4px solid #4f7d17"><b>DELTACOR</b> <span style="color:#8cd136;font-weight:700">PROPERTIES</span></div>'
     + '<div style="padding:20px"><h2 style="margin:0 0 10px;font-size:19px;color:#1e293b">' + escHtml_(title) + '</h2>'
     + '<p style="margin:0 0 6px;font-size:14px;color:#334155">Hola ' + escHtml_(nombre) + ',</p>'
     + '<p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#475569">' + escHtml_(intro) + '</p>'
-    + (portalUrl ? '<a href="' + escHtml_(portalUrl) + '" style="display:inline-block;background:#6da625;color:#fff;text-decoration:none;font-weight:700;font-size:14px;padding:11px 18px;border-radius:6px">' + (isCancel ? 'Elegir otro día →' : 'Ver mi visita →') + '</a>' : '')
+    + (portalUrl ? '<a href="' + escHtml_(portalUrl) + '" style="display:inline-block;background:#4f7d17;color:#fff;text-decoration:none;font-weight:700;font-size:14px;padding:11px 18px;border-radius:6px">' + (isCancel ? 'Elegir otro día →' : 'Ver mi visita →') + '</a>' : '')
     + '</div><div style="padding:12px 20px;background:#f7f9f5;font-size:12px;color:#64748b">Deltacor Properties S.L. · Mensaje automático de tu Área de clientes.</div></div>';
   var textBody = 'Hola ' + nombre + ',\\n\\n' + title + '\\n' + intro + (portalUrl ? '\\n\\n' + portalUrl : '') + '\\n\\nDeltacor Properties S.L.';
   var sent = false;

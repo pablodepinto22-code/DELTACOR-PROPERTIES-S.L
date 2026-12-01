@@ -177,7 +177,7 @@ function pageShell({ siteUrl, url, title, description, image, jsonLdBlocks = [],
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet">
 ${[...jsonLdBlocks, breadcrumbLd].map(b => `<script type="application/ld+json">${jsonLd(b)}</script>`).join('\n')}
 <style>
-:root{--bg:#f7f9f5;--card:#fff;--card2:#eff4ec;--tx:#2b3844;--mut:#586875;--line:#dce4d8;--b1:#6da625;--b3:#3c4d5b}
+:root{--bg:#f7f9f5;--card:#fff;--card2:#eff4ec;--tx:#2b3844;--mut:#586875;--line:#dce4d8;--b1:#4f7d17;--b3:#3c4d5b}
 @media (prefers-color-scheme:dark){:root{--bg:#0e151b;--card:#151f28;--card2:#1b2732;--tx:#edf3ee;--mut:#93a4b0;--line:#283743;--b1:#88c23b;--b3:#56891a}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.6 "Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
 a{color:var(--b1)}header,main,footer{max-width:1040px;margin:0 auto;padding:0 16px}
