@@ -239,3 +239,18 @@ test('textos del administrador: se guardan y muestran tal cual (sin sustituir «
   assert.match(html, /portalsLabel: p\.portalsLabel !== undefined && p\.portalsLabel !== null \? String\(p\.portalsLabel\)\.trim\(\)/);
   assert.match(html, /id="ueOpenPromoCert"/, 'Desde la vivienda se llega al certificado global y su PDF');
 });
+
+test('panel de admin: navegación agrupada y accesible sin perder secciones ni identificadores', () => {
+  for (const key of ['promociones', 'inventario', 'candidatos', 'visitas', 'archivo', 'suscriptores', 'qrs', 'blog', 'web', 'usuarios', 'config']) {
+    assert.match(html, new RegExp(`\\{ key: '${key}', id: 'admTab`), `Sección ${key} presente`);
+  }
+  for (const id of ['admTabPromos', 'admTabInv', 'admTabCand', 'admTabVisits', 'admTabArch', 'admTabSubs', 'admStatPromos', 'admStatInv', 'admStatActive', 'admStatArch']) {
+    assert.ok(html.includes(id), `Se conserva #${id}`);
+  }
+  assert.match(html, /<nav class="tabs adm-nav" id="admTabs" aria-label="Secciones del panel de administración">/);
+  assert.match(html, /aria-current="page"/);
+  assert.match(html, /<h2 class="adm-title" id="admTitle" tabindex="-1">\$\{esc\(curSection\.title\)\}<\/h2>/, 'El título cambia según la sección');
+  assert.match(html, /<section id="admBody" aria-labelledby="admTitle" tabindex="-1"><\/section>/);
+  assert.match(html, /data-adm-skip>Saltar al contenido/);
+  assert.doesNotMatch(html, /<h2>Gestión de Promociones · Deltacor Properties<\/h2>/);
+});

@@ -246,6 +246,28 @@ h1 em{color:var(--b1);font-style:normal}
 .stats div{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px 16px;text-align:left;box-shadow:var(--shadow)}
 .stats b{display:block;font:700 1.85rem 'Playfair Display',serif;color:var(--tx);line-height:1.15;margin-bottom:3px}
 .stats span{font-size:.78rem;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+/* Panel de administración: navegación agrupada y accesible */
+.sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.adm-skip{position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden}
+.adm-skip:focus{position:fixed;left:16px;top:84px;width:auto;height:auto;z-index:400;background:var(--card);color:var(--tx);border:2px solid var(--b1);border-radius:6px;padding:8px 14px;font-weight:700;box-shadow:var(--shadow)}
+.adm-head-meta{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.adm-title:focus{outline:none}
+.adm-title:focus-visible{outline:3px solid var(--b1);outline-offset:4px;border-radius:4px}
+.stats .adm-stat{display:block;color:inherit;text-decoration:none;margin:-18px -16px;padding:18px 16px;border-radius:inherit}
+.stats div:has(.adm-stat){transition:border-color .15s,transform .15s}
+.stats div:has(.adm-stat:hover){border-color:var(--b1);transform:translateY(-1px)}
+.stats .adm-stat small{display:block;margin-top:6px;font-size:.74rem;font-weight:700;color:var(--b1)}
+.adm-stat:focus-visible{outline:3px solid var(--b1);outline-offset:2px}
+.adm-nav{gap:12px 22px;align-items:flex-start}
+.adm-nav-group{display:flex;flex-direction:column;gap:6px;min-width:0}
+.adm-nav-label{font-size:.68rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--mut);padding-left:2px}
+.adm-nav-items{display:flex;gap:6px;flex-wrap:wrap}
+.adm-nav .chip{min-height:36px;text-decoration:none}
+.adm-nav .chip:focus-visible{outline:3px solid var(--b1);outline-offset:2px}
+.adm-count{display:inline-block;min-width:1.7em;padding:1px 6px;border-radius:10px;background:var(--line);color:var(--tx);font-size:.72rem;font-weight:800;text-align:center;line-height:1.4}
+.chip.on .adm-count{background:rgba(255,255,255,.22);color:inherit}
+:root[data-theme="dark"] .chip.on .adm-count{background:rgba(0,0,0,.18)}
+.adm-section-desc{margin-top:4px;max-width:760px}
 
 /* Headings */
 .head{margin:40px 0 20px;display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px}
@@ -1223,6 +1245,8 @@ footer a{color:var(--b1);text-decoration:none;font-weight:600}
   /* Admin, Tables, QR grid & Candidaturas */
   .tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:10px;margin-bottom:14px;gap:6px;max-width:100%}
   .tabs > *{flex-shrink:0}
+  .adm-nav-items{flex-wrap:nowrap}
+  .adm-nav{gap:10px 16px}
   .tbl-wrap{-webkit-overflow-scrolling:touch;max-width:100%}
   th,td{padding:8px 9px;font-size:.79rem}
   #admInvPromoSel,#admInvVisSel,#admSearch{max-width:none!important;width:100%!important}
@@ -2920,9 +2944,9 @@ function triggerBackgroundSync() {
         const activeSubsCount = SUBS.filter(s => s && s.estado !== 'Baja').length;
         if ($('admStatActive')) $('admStatActive').textContent = String(activeSolsCount);
         if ($('admStatArch')) $('admStatArch').textContent = String(archivedSolsCount);
-        if ($('admTabCand')) $('admTabCand').innerHTML = `${ICO('users')} Candidaturas (${activeSolsCount})`;
-        if ($('admTabArch')) $('admTabArch').innerHTML = `${ICO('file')} Archivo (${archivedSolsCount})`;
-        if ($('admTabSubs')) $('admTabSubs').innerHTML = `${ICO('bell')} Suscriptores (${activeSubsCount})`;
+        if ($('admTabCand')) $('admTabCand').innerHTML = admTabLabelHtml('admTabCand', activeSolsCount);
+        if ($('admTabArch')) $('admTabArch').innerHTML = admTabLabelHtml('admTabArch', archivedSolsCount);
+        if ($('admTabSubs')) $('admTabSubs').innerHTML = admTabLabelHtml('admTabSubs', activeSubsCount);
       }
     }
   });
@@ -11019,6 +11043,39 @@ const ALLOWED_ADMIN_TABS = new Set([
   'promociones', 'inventario', 'candidatos', 'visitas', 'archivo', 'suscriptores', 'qrs', 'blog', 'web', 'usuarios', 'config'
 ]);
 
+/* Panel de administración: secciones agrupadas (solo presentación; rutas e IDs no cambian) */
+const ADMIN_SECTIONS = [
+  { group: 'Catálogo', items: [
+    { key: 'promociones', id: 'admTabPromos', icon: 'building', label: 'Promociones', title: 'Promociones', desc: 'Crea y edita promociones, elige cuál aparece en la portada de Inicio y controla su visibilidad y su certificado energético.' },
+    { key: 'inventario', id: 'admTabInv', icon: 'building', label: 'Inventario', title: 'Inventario de viviendas', desc: 'Añade, edita, activa o desactiva viviendas y naves. Usa «Editar varias» para cambios en bloque.' }
+  ] },
+  { group: 'Clientes', items: [
+    { key: 'candidatos', id: 'admTabCand', icon: 'users', label: 'Candidaturas', title: 'Candidaturas y solvencia', desc: 'Revisa las solicitudes, cambia el estado de cada vivienda y avisa a los candidatos por correo.' },
+    { key: 'visitas', id: 'admTabVisits', icon: 'clock', label: 'Visitas', title: 'Visitas', desc: 'Abre huecos de visita por promoción y gestiona las reservas de los candidatos.' },
+    { key: 'archivo', id: 'admTabArch', icon: 'file', label: 'Archivo', title: 'Archivo', desc: 'Operaciones alquiladas y candidaturas rechazadas que decidiste conservar.' },
+    { key: 'suscriptores', id: 'admTabSubs', icon: 'bell', label: 'Suscriptores', title: 'Suscriptores (lista prioritaria)', desc: 'Personas apuntadas para enterarse antes que nadie de las nuevas viviendas.' }
+  ] },
+  { group: 'Contenido', items: [
+    { key: 'web', id: 'admTabWeb', icon: 'file', label: 'Web / Textos', title: 'Contenido de la web', desc: 'Textos, fotos y datos de contacto que se muestran en la web pública.' },
+    { key: 'blog', id: 'admTabBlog', icon: 'edit', label: 'Consejos / Blog', title: 'Consejos / Blog', desc: 'Publica y edita los artículos de la sección Consejos.' },
+    { key: 'qrs', id: 'admTabQr', icon: 'qr', label: 'Códigos QR', title: 'Códigos QR', desc: 'Genera códigos QR para carteles, folletos y fichas de vivienda.' }
+  ] },
+  { group: 'Ajustes', items: [
+    { key: 'usuarios', id: 'admTabUsers', icon: 'lock', label: 'Usuarios y Roles', title: 'Usuarios y roles', desc: 'Gestiona quién tiene acceso de administrador al panel.' },
+    { key: 'config', id: 'admTabCfg', icon: 'sliders', label: 'Integraciones', title: 'Integraciones', desc: 'Google Sheets, Apps Script, correos automáticos y dominio de los códigos QR.' }
+  ] }
+];
+const ADMIN_SECTION_BY_KEY = new Map(ADMIN_SECTIONS.flatMap(g => g.items).map(it => [it.key, it]));
+const ADMIN_SECTION_BY_ID = new Map(ADMIN_SECTIONS.flatMap(g => g.items).map(it => [it.id, it]));
+/** Contenido de una pestaña del panel (icono, nombre y contador accesible). */
+function admTabLabelHtml(idOrKey, count = null) {
+  const it = ADMIN_SECTION_BY_ID.get(idOrKey) || ADMIN_SECTION_BY_KEY.get(idOrKey);
+  if (!it) return '';
+  const n = count === null || count === undefined ? '' : Number(count);
+  return `${ICO(it.icon)} <span>${esc(it.label)}</span>${n === '' ? '' : ` <span class="adm-count">${n}</span>`}`;
+}
+let ADMIN_FOCUS_TITLE = false; // tras elegir una sección con el teclado o el ratón, el foco va a su título
+
 function renderAdmin(subTab) {
   if (!isVerifiedAdmin()) {
     if (!AUTH_INITIALIZED) {
@@ -11045,39 +11102,57 @@ function renderAdmin(subTab) {
   const archivedSols = getArchivedSols();
   const activeSubsCount = SUBS.filter(s => s && s.estado !== 'Baja').length;
 
+  const curSection = ADMIN_SECTION_BY_KEY.get(adminTab) || ADMIN_SECTION_BY_KEY.get('promociones');
+  const upcomingVisits = VISITS_LOADED ? VISIT_INVITES.filter(i => i.status === INVITE_STATES.BOOKED && slotStartMs({ startsAt: i.slotStartsAt }) > Date.now()).length : null;
+  const tabCounts = {
+    promociones: PROMOS.length, inventario: V.length, candidatos: activeSols.length, visitas: upcomingVisits,
+    archivo: archivedSols.length, suscriptores: activeSubsCount
+  };
   sec.innerHTML = `
+  <a class="adm-skip" href="#admBody" data-adm-skip>Saltar al contenido de «${esc(curSection.title)}»</a>
   <div class="head">
     <div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+      <div class="adm-head-meta">
         <span class="tag" style="margin:0">MODO ADMINISTRADOR · ${esc(CURRENT_USER.email)}</span>
-        <span class="st ${FB_DB_ONLINE ? 'D' : 'R'}">${FB_DB_ONLINE ? 'Firestore conectado' : 'Modo local (Firestore pendiente)'}</span>
+        <span class="st ${FB_DB_ONLINE ? 'D' : 'R'}" role="status">${FB_DB_ONLINE ? 'Firestore conectado' : 'Modo local (Firestore pendiente)'}</span>
       </div>
-      <h2>Gestión de Promociones · Deltacor Properties</h2>
-      <p>Registra promociones actuales y futuras, edita viviendas y activa o desactiva publicaciones según ocupación o estado de obra.</p>
+      <h2 class="adm-title" id="admTitle" tabindex="-1">${esc(curSection.title)}</h2>
+      <p class="adm-section-desc">${esc(curSection.desc)}</p>
     </div>
   </div>
 
-  <div class="stats" style="margin-bottom:20px">
-    <div><b id="admStatPromos">${getPublicPromos().length} / ${PROMOS.length}</b><span>Promociones activas / total</span></div>
-    <div><b id="admStatInv">${activeWebUnits} / ${hiddenWebUnits}</b><span>Viviendas activas / ocultas</span></div>
-    <div><b id="admStatActive">${activeSols.length}</b><span>Candidaturas activas</span></div>
-    <div><b id="admStatArch">${archivedSols.length}</b><span>En Archivo</span></div>
+  <div class="stats" style="margin-bottom:20px" role="list" aria-label="Resumen del panel">
+    <div role="listitem"><a class="adm-stat" href="#admin/promociones"><b id="admStatPromos">${getPublicPromos().length} / ${PROMOS.length}</b><span>Promociones activas / total</span><small aria-hidden="true">Ver promociones →</small></a></div>
+    <div role="listitem"><a class="adm-stat" href="#admin/inventario"><b id="admStatInv">${activeWebUnits} / ${hiddenWebUnits}</b><span>Viviendas activas / ocultas</span><small aria-hidden="true">Ver inventario →</small></a></div>
+    <div role="listitem"><a class="adm-stat" href="#admin/candidatos"><b id="admStatActive">${activeSols.length}</b><span>Candidaturas activas</span><small aria-hidden="true">Ver candidaturas →</small></a></div>
+    <div role="listitem"><a class="adm-stat" href="#admin/archivo"><b id="admStatArch">${archivedSols.length}</b><span>En Archivo</span><small aria-hidden="true">Ver archivo →</small></a></div>
   </div>
 
-  <div class="tabs" id="admTabs">
-    <a class="chip ${adminTab === 'promociones' ? 'on' : ''}" id="admTabPromos" href="#admin/promociones" style="text-decoration:none">${ICO('building')} Promociones (${PROMOS.length})</a>
-    <a class="chip ${adminTab === 'inventario' ? 'on' : ''}" id="admTabInv" href="#admin/inventario" style="text-decoration:none">${ICO('building')} Inventario (${V.length})</a>
-    <a class="chip ${adminTab === 'candidatos' ? 'on' : ''}" id="admTabCand" href="#admin/candidatos" style="text-decoration:none">${ICO('users')} Candidaturas (${activeSols.length})</a>
-    <a class="chip ${adminTab === 'visitas' ? 'on' : ''}" id="admTabVisits" href="#admin/visitas" style="text-decoration:none">${ICO('clock')} Visitas${VISITS_LOADED ? ` (${VISIT_INVITES.filter(i => i.status === INVITE_STATES.BOOKED && slotStartMs({ startsAt: i.slotStartsAt }) > Date.now()).length})` : ''}</a>
-    <a class="chip ${adminTab === 'archivo' ? 'on' : ''}" id="admTabArch" href="#admin/archivo" style="text-decoration:none">${ICO('file')} Archivo (${archivedSols.length})</a>
-    <a class="chip ${adminTab === 'suscriptores' ? 'on' : ''}" id="admTabSubs" href="#admin/suscriptores" style="text-decoration:none">${ICO('bell')} Suscriptores (${activeSubsCount})</a>
-    <a class="chip ${adminTab === 'qrs' ? 'on' : ''}" href="#admin/qrs" style="text-decoration:none">${ICO('qr')} Códigos QR</a>
-    <a class="chip ${adminTab === 'blog' ? 'on' : ''}" href="#admin/blog" style="text-decoration:none">${ICO('edit')} Consejos / Blog</a>
-    <a class="chip ${adminTab === 'web' ? 'on' : ''}" href="#admin/web" style="text-decoration:none">${ICO('file')} Web / Textos</a>
-    <a class="chip ${adminTab === 'usuarios' ? 'on' : ''}" href="#admin/usuarios" style="text-decoration:none">${ICO('lock')} Usuarios y Roles</a>
-    <a class="chip ${adminTab === 'config' ? 'on' : ''}" href="#admin/config" style="text-decoration:none">${ICO('sliders')} Integraciones</a>
-  </div>
-  <div id="admBody"></div>`;
+  <nav class="tabs adm-nav" id="admTabs" aria-label="Secciones del panel de administración">
+    ${ADMIN_SECTIONS.map((g, gi) => `
+    <div class="adm-nav-group" role="group" aria-labelledby="admNavG${gi}">
+      <span class="adm-nav-label" id="admNavG${gi}">${esc(g.group)}</span>
+      <div class="adm-nav-items">
+        ${g.items.map(it => `<a class="chip ${adminTab === it.key ? 'on' : ''}" id="${it.id}" href="#admin/${it.key}" data-adm-nav ${adminTab === it.key ? 'aria-current="page"' : ''}>${admTabLabelHtml(it.id, tabCounts[it.key] ?? null)}</a>`).join('')}
+      </div>
+    </div>`).join('')}
+  </nav>
+  <section id="admBody" aria-labelledby="admTitle" tabindex="-1"></section>`;
+  document.title = `${curSection.title} · Panel de administración | Deltacor Properties`;
+  // Navegación: al elegir sección, el foco pasa a su título (lectores de pantalla y teclado)
+  $('admTabs').addEventListener('click', e => { if (e.target.closest('[data-adm-nav]')) ADMIN_FOCUS_TITLE = true; });
+  sec.querySelector('[data-adm-skip]').addEventListener('click', e => { e.preventDefault(); $('admBody').focus(); });
+  // Móvil (navegación con desplazamiento lateral): la sección actual siempre a la vista
+  const navEl = $('admTabs');
+  const curChip = navEl.querySelector('[aria-current="page"]');
+  if (curChip && navEl.scrollWidth > navEl.clientWidth) {
+    navEl.scrollLeft = Math.max(0, curChip.offsetLeft - navEl.offsetLeft - (navEl.clientWidth - curChip.offsetWidth) / 2);
+  }
+  if (ADMIN_FOCUS_TITLE) {
+    ADMIN_FOCUS_TITLE = false;
+    $('admTitle').focus({ preventScroll: true });
+    $('admTitle').scrollIntoView({ block: 'nearest' });
+  }
 
   const refreshAdminHeaderCounts = () => {
     const actWeb = V.filter(v => v.active !== false).length;
@@ -11089,11 +11164,11 @@ function renderAdmin(subTab) {
     if ($('admStatInv')) $('admStatInv').textContent = `${actWeb} / ${hidWeb}`;
     if ($('admStatActive')) $('admStatActive').textContent = String(actNow);
     if ($('admStatArch')) $('admStatArch').textContent = String(archNow);
-    if ($('admTabPromos')) $('admTabPromos').innerHTML = `${ICO('building')} Promociones (${PROMOS.length})`;
-    if ($('admTabInv')) $('admTabInv').innerHTML = `${ICO('building')} Inventario (${V.length})`;
-    if ($('admTabCand')) $('admTabCand').innerHTML = `${ICO('users')} Candidaturas (${actNow})`;
-    if ($('admTabArch')) $('admTabArch').innerHTML = `${ICO('file')} Archivo (${archNow})`;
-    if ($('admTabSubs')) $('admTabSubs').innerHTML = `${ICO('bell')} Suscriptores (${subsNow})`;
+    if ($('admTabPromos')) $('admTabPromos').innerHTML = admTabLabelHtml('admTabPromos', PROMOS.length);
+    if ($('admTabInv')) $('admTabInv').innerHTML = admTabLabelHtml('admTabInv', V.length);
+    if ($('admTabCand')) $('admTabCand').innerHTML = admTabLabelHtml('admTabCand', actNow);
+    if ($('admTabArch')) $('admTabArch').innerHTML = admTabLabelHtml('admTabArch', archNow);
+    if ($('admTabSubs')) $('admTabSubs').innerHTML = admTabLabelHtml('admTabSubs', subsNow);
     updateSheetSyncBadge();
   };
 
