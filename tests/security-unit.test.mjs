@@ -11,6 +11,7 @@ import {
   sha256Hex,
   esc,
   isSafeHttpUrl,
+  cleanInstagramUrl,
   isSafeMapUrl,
   isSafeImageSrc,
   sanitizeSheetCell,
@@ -62,6 +63,23 @@ test('isSafeHttpUrl blocks dangerous protocols and enforces host allowlists', ()
   assert.equal(isSafeHttpUrl('data:text/html,<script>alert(1)</script>'), false);
   assert.equal(isSafeHttpUrl('vbscript:msgbox(1)'), false);
   assert.equal(isSafeHttpUrl('https://example.com/" onclick="alert(1)'), false);
+});
+
+test('cleanInstagramUrl strips personal share/tracking params from Instagram links', () => {
+  assert.equal(
+    cleanInstagramUrl('https://www.instagram.com/deltacor.properties?knvt=a2lycWp6Y2NqbWt0'),
+    'https://www.instagram.com/deltacor.properties'
+  );
+  assert.equal(
+    cleanInstagramUrl('https://www.instagram.com/deltacor.properties/?igsh=MTIzNDU2&utm_source=ig_web_copy_link'),
+    'https://www.instagram.com/deltacor.properties/'
+  );
+  assert.equal(
+    cleanInstagramUrl('https://instagram.com/deltacor.properties?igshid=abc#top'),
+    'https://instagram.com/deltacor.properties'
+  );
+  assert.equal(cleanInstagramUrl('javascript:alert(1)'), '');
+  assert.equal(cleanInstagramUrl(''), '');
 });
 
 test('isSafeMapUrl allows only HTTPS OpenStreetMap and Google Maps', () => {

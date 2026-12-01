@@ -69,6 +69,25 @@ export function isSafeHttpUrl(raw, allowedHosts = null) {
   }
 }
 
+// Elimina parámetros de rastreo/compartición de Instagram (?knvt=, ?igsh=, ?igshid=, etc.)
+// para evitar que al abrir el enlace aparezca «Compartido por @cuenta_personal».
+export function cleanInstagramUrl(raw) {
+  const s = String(raw || '').trim();
+  if (!isSafeHttpUrl(s)) return '';
+  try {
+    const u = new URL(s);
+    const host = u.hostname.toLowerCase();
+    if (host === 'instagram.com' || host.endsWith('.instagram.com') || host === 'instagr.am') {
+      u.search = '';
+      u.hash = '';
+      return u.toString();
+    }
+    return s;
+  } catch {
+    return '';
+  }
+}
+
 export function isSafeMapUrl(raw) {
   const s = String(raw || '').trim();
   if (!s) return false;

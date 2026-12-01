@@ -114,6 +114,6 @@ export const ROUTE_TITLES = Object.freeze({
 });
 
 export const SOCIAL_LINKS = Object.freeze({
-  instagramUrl: 'https://www.instagram.com/deltacor.properties?knvt=a2lycWp6Y2NqbWt0',
+  instagramUrl: 'https://www.instagram.com/deltacor.properties',
   ...(RUNTIME_OVERRIDE.social || {})
 });

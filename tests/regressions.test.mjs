@@ -284,3 +284,12 @@ test('viviendas independientes (sin promoción): editor, filtros, visitas y repa
   assert.match(appJs, /promoId: prop \? visitGroupIdFor\(prop\) : 'cadmia',/, 'Cada independiente tiene su propio calendario de visitas');
   assert.match(appJs, /data-cat-promo="\$\{SIN_PROMO_ID\}"/, 'Filtro en el catálogo público');
 });
+
+test('Instagram: sin parámetros de compartición personal (?knvt=, ?igsh=, ?igshid=) en el código ni al guardar', () => {
+  const configJs = fs.readFileSync(path.join(ROOT, 'src/config.js'), 'utf8');
+  for (const [name, txt] of [['index.html', html], ['src/config.js', configJs], ['assets/js/app.js', appJs], ['assets/js/admin.js', adminJs]]) {
+    assert.equal(/instagram\.com\/[^"'\s]*[?&](?:knvt|igsh|igshid)=/i.test(txt), false, `Parámetro personal de Instagram encontrado en ${name}`);
+  }
+  assert.match(appJs, /const igHref = cleanInstagramUrl\(rawIg\);/, 'Limpia incluso enlaces antiguos guardados en Firestore o localStorage');
+  assert.match(adminJs, /instagramUrl: cleanInstagramUrl\(\$\('scInstagramUrl'\)\.value\.trim\(\)\)/, 'Limpia al guardar desde el panel admin');
+});
