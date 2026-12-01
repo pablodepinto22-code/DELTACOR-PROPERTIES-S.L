@@ -3593,8 +3593,9 @@ function normalizePromo(p) {
     isFeatured: feat,
     visible: p.visible !== false && st !== 'oculta',
     badge: String(p.badge || (st === 'nueva' || isNewVal ? 'NUEVA · OBRA NUEVA' : st === 'usada' ? 'USADAS' : st === 'construccion' ? 'EN CONSTRUCCIÓN' : 'EN COMERCIALIZACIÓN')).trim(),
-    delivery: String(p.delivery || (st === 'construccion' ? 'Próximamente · En construcción' : st === 'usada' ? 'Usadas · Alquiler directo' : 'Obra nueva · Alquiler directo')).trim(),
-    portalsLabel: String(p.portalsLabel || (st === 'usada' ? 'Inmuebles usados' : 'Obra nueva · CEE A')).trim(),
+    // Si el admin deja el texto vacío se respeta (la web muestra un texto genérico al pintarlo)
+    delivery: p.delivery !== undefined && p.delivery !== null ? String(p.delivery).trim() : (st === 'construccion' ? 'Próximamente · En construcción' : st === 'usada' ? 'Usadas · Alquiler directo' : 'Obra nueva · Alquiler directo'),
+    portalsLabel: p.portalsLabel !== undefined && p.portalsLabel !== null ? String(p.portalsLabel).trim() : (st === 'usada' ? 'Inmuebles usados' : 'Obra nueva'),
     summary: String(p.summary || '').trim(),
     description: String(p.description || '').trim(),
     coverUrl: p.coverUrl && isSafeImageSrc(p.coverUrl) ? String(p.coverUrl).trim() : '',
@@ -3765,20 +3766,9 @@ const DEFAULT_SITE_CONTENT = {
   legalCookies: 'Este sitio emplea almacenamiento técnico local necesario para conservar la sesión del candidato y analítica básica agregada de accesos desde cartelería QR.'
 };
 
-function migrateLegacyPromoText(val) {
-  if (typeof val !== 'string' || !val) return val;
-  return val
-    .replace(/RESIDENCIAL\s+LOS\s+[ÁA]LAMOS/g, 'RESIDENCIAL CADMIA')
-    .replace(/Residencial\s+Los\s+[ÁA]lamos/gi, 'Residencial Cadmia')
-    .replace(/Ático\s+Mirador\s+Los\s+[ÁA]lamos/gi, 'Ático Mirador Cadmia')
-    .replace(/Ático\s+Los\s+[ÁA]lamos/gi, 'Ático Cadmia')
-    .replace(/Tipología\s+[ÁA]lamos/gi, 'Tipología Cadmia')
-    .replace(/Av\.\s+de\s+los\s+[ÁA]lamos\s+14[–-]18/gi, 'Residencial Cadmia')
-    .replace(/INVERCOR\s+PATRIMONIO\s+S\.L\./gi, 'Deltacor Properties S.L.')
-    .replace(/INVERCOR\s+PATRIMONIO/gi, 'Deltacor Properties')
-    .replace(/\bINVERCOR\b/g, 'Deltacor Properties')
-    .replace(/alquileres@invercorpatrimonio\.es/gi, 'deltacor.properties@gmail.com');
-}
+// Los textos que escribe el administrador se guardan y muestran TAL CUAL. (Antes una migración de
+// la marca antigua sustituía «Invercor Patrimonio»/«INVERCOR» por «Deltacor Properties» en cualquier
+// texto, incluso en el que se acababa de escribir. Firestore ya no contiene textos de la marca antigua.)
 
 function migrateLegacyUnit(u) {
   if (!u || typeof u !== 'object') return u;
@@ -3790,8 +3780,8 @@ function migrateLegacyUnit(u) {
     st: normalizeUnitSt(u.st),
     needsDetails,
     active: needsDetails ? false : (u.active !== false),
-    nombre: migrateLegacyPromoText(u.nombre || ''),
-    desc: migrateLegacyPromoText(u.desc || '')
+    nombre: u.nombre || '',
+    desc: u.desc || ''
   };
 }
 
@@ -3826,24 +3816,24 @@ function mergeSiteContent(raw) {
   return {
     ...d,
     ...src,
-    heroTag: migrateLegacyPromoText(src.heroTag !== undefined ? String(src.heroTag) : d.heroTag),
-    heroTitle: migrateLegacyPromoText(src.heroTitle !== undefined ? String(src.heroTitle) : d.heroTitle),
-    heroSubtitle: migrateLegacyPromoText(src.heroSubtitle !== undefined ? String(src.heroSubtitle) : d.heroSubtitle),
-    promoName: migrateLegacyPromoText(src.promoName !== undefined ? String(src.promoName) : d.promoName),
-    promoSubtitle: migrateLegacyPromoText(src.promoSubtitle !== undefined ? String(src.promoSubtitle) : d.promoSubtitle),
-    aboutTitle: migrateLegacyPromoText(src.aboutTitle !== undefined ? String(src.aboutTitle) : d.aboutTitle),
-    aboutP1: migrateLegacyPromoText(src.aboutP1 !== undefined ? String(src.aboutP1) : d.aboutP1),
-    aboutP2: migrateLegacyPromoText(src.aboutP2 !== undefined ? String(src.aboutP2) : d.aboutP2),
-    officeTitle: migrateLegacyPromoText(src.officeTitle !== undefined ? String(src.officeTitle) : d.officeTitle),
-    officeAddress: migrateLegacyPromoText(src.officeAddress !== undefined ? String(src.officeAddress) : d.officeAddress),
-    officeEmail: migrateLegacyPromoText(src.officeEmail !== undefined ? String(src.officeEmail) : d.officeEmail),
-    legalTitular: migrateLegacyPromoText(src.legalTitular !== undefined ? String(src.legalTitular) : d.legalTitular),
-    legalRgpd: migrateLegacyPromoText(src.legalRgpd !== undefined ? String(src.legalRgpd) : d.legalRgpd),
+    heroTag: src.heroTag !== undefined ? String(src.heroTag) : d.heroTag,
+    heroTitle: src.heroTitle !== undefined ? String(src.heroTitle) : d.heroTitle,
+    heroSubtitle: src.heroSubtitle !== undefined ? String(src.heroSubtitle) : d.heroSubtitle,
+    promoName: src.promoName !== undefined ? String(src.promoName) : d.promoName,
+    promoSubtitle: src.promoSubtitle !== undefined ? String(src.promoSubtitle) : d.promoSubtitle,
+    aboutTitle: src.aboutTitle !== undefined ? String(src.aboutTitle) : d.aboutTitle,
+    aboutP1: src.aboutP1 !== undefined ? String(src.aboutP1) : d.aboutP1,
+    aboutP2: src.aboutP2 !== undefined ? String(src.aboutP2) : d.aboutP2,
+    officeTitle: src.officeTitle !== undefined ? String(src.officeTitle) : d.officeTitle,
+    officeAddress: src.officeAddress !== undefined ? String(src.officeAddress) : d.officeAddress,
+    officeEmail: src.officeEmail !== undefined ? String(src.officeEmail) : d.officeEmail,
+    legalTitular: src.legalTitular !== undefined ? String(src.legalTitular) : d.legalTitular,
+    legalRgpd: src.legalRgpd !== undefined ? String(src.legalRgpd) : d.legalRgpd,
     promoPhotos: d.promoPhotos.map((defItem, i) => {
       const incoming = Array.isArray(src.promoPhotos) ? src.promoPhotos[i] : null;
       return {
         src: incoming && isSafeImageSrc(incoming.src) ? String(incoming.src).trim() : '',
-        caption: migrateLegacyPromoText(incoming?.caption !== undefined ? String(incoming.caption) : defItem.caption),
+        caption: incoming?.caption !== undefined ? String(incoming.caption) : defItem.caption,
         file: incoming?.file || defItem.file
       };
     }),
@@ -3851,8 +3841,8 @@ function mergeSiteContent(raw) {
       const incoming = Array.isArray(src.calidades) ? src.calidades[i] : null;
       return {
         icon: defItem.icon,
-        title: migrateLegacyPromoText(incoming?.title !== undefined ? String(incoming.title) : defItem.title),
-        text: migrateLegacyPromoText(incoming?.text !== undefined ? String(incoming.text) : defItem.text)
+        title: incoming?.title !== undefined ? String(incoming.title) : defItem.title,
+        text: incoming?.text !== undefined ? String(incoming.text) : defItem.text
       };
     }),
     condiciones: d.condiciones.map((defItem, i) => {
@@ -7445,7 +7435,7 @@ function renderApp() {
       const pname = featuredPromo?.name || sc.promoName;
       $('promoTitle').textContent = `${pname} · Nueva obra, galería y calidades`;
     }
-    if ($('promoSub')) $('promoSub').textContent = sc.promoSubtitle;
+    if ($('promoSub')) { $('promoSub').textContent = sc.promoSubtitle; $('promoSub').hidden = !sc.promoSubtitle; }
     if ($('alzadoTitle')) {
       const pubPromos = getPublicPromos();
       const alzP = pubPromos.find(p => p.id === activeAlzadoPromo) || pubPromos[0];
@@ -7480,13 +7470,15 @@ function renderApp() {
     }
     if ($('quienesTitle')) $('quienesTitle').textContent = sc.aboutTitle;
     if ($('quienesP1')) $('quienesP1').textContent = sc.aboutP1;
-    if ($('quienesP2')) $('quienesP2').textContent = sc.aboutP2;
+    if ($('quienesP2')) { $('quienesP2').textContent = sc.aboutP2; $('quienesP2').hidden = !sc.aboutP2; }
     if ($('quienesList')) {
-      $('quienesList').innerHTML = sc.aboutBullets.map(b => `<li><b>${esc(b.lead)}</b> ${esc(b.text)}</li>`).join('');
+      const bullets = sc.aboutBullets.filter(b => b.lead || b.text);
+      $('quienesList').innerHTML = bullets.map(b => `<li>${b.lead ? `<b>${esc(b.lead)}</b> ` : ''}${esc(b.text)}</li>`).join('');
+      $('quienesList').hidden = !bullets.length;
     }
     if ($('oficinaTitle')) $('oficinaTitle').textContent = sc.officeTitle;
-    if ($('oficinaDir')) $('oficinaDir').innerHTML = `${ICO('pin')} <b>Ubicación:</b> ${esc(sc.officeAddress)}`;
-    if ($('oficinaHor')) $('oficinaHor').innerHTML = `${ICO('bolt')} <b>Horario:</b> ${esc(sc.officeHours)}`;
+    if ($('oficinaDir')) { $('oficinaDir').innerHTML = `${ICO('pin')} <b>Ubicación:</b> ${esc(sc.officeAddress)}`; $('oficinaDir').hidden = !sc.officeAddress; }
+    if ($('oficinaHor')) { $('oficinaHor').innerHTML = `${ICO('bolt')} <b>Horario:</b> ${esc(sc.officeHours)}`; $('oficinaHor').hidden = !sc.officeHours; }
     if ($('oficinaEmail')) $('oficinaEmail').innerHTML = `${ICO('file')} <b>Email:</b> ${esc(sc.officeEmail)}`;
     if ($('oficinaTel')) {
       if (sc.officePhone && sc.officePhone.trim()) {
@@ -10433,7 +10425,23 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
     $('ueCeeInherited').hidden = mode !== 'promo';
     $('ueCeeInherited').innerHTML = `<p class="cert-tag-row"><span class="cert-tag global">Global de la promoción</span>${promoCert?.provisional ? ' <span class="cert-tag prov">Provisional</span>' : ''}</p>
       <p style="margin:6px 0 0;font-size:.84rem">${certSummaryHtml(promoCert)}</p>
-      ${promoCert ? `<p class="m" style="margin:6px 0 0;font-size:.76rem">El documento y la calificación proceden de «${esc(promoNow?.name || '')}». Si se actualiza el certificado de la promoción, esta vivienda lo reflejará automáticamente.</p>` : ''}`;
+      ${promoCert ? `<p class="m" style="margin:6px 0 0;font-size:.76rem">El documento y la calificación proceden de «${esc(promoNow?.name || '')}». Si se actualiza el certificado de la promoción, esta vivienda lo reflejará automáticamente.</p>` : ''}
+      <p class="m" style="margin:8px 0 0;font-size:.76rem">El certificado global y su PDF se gestionan desde la promoción.</p>
+      <button type="button" class="btn g sm" id="ueOpenPromoCert" style="margin-top:6px">${ICO('file')} ${promoCert ? 'Gestionar el certificado global y su PDF' : 'Añadir certificado global y PDF a la promoción'} →</button>`;
+    const goBtn = $('ueOpenPromoCert');
+    if (goBtn && promoNow) goBtn.onclick = () => {
+      if (!window.confirm(`Se abrirá la edición de «${promoNow.name}» para gestionar su certificado global.\n\nLos cambios sin guardar de esta ${isNew ? 'nueva vivienda' : 'vivienda'} se perderán. ¿Continuar?`)) return;
+      // Se abre la promoción cuando este diálogo termine de cerrarse (así cada editor limpia sus PDF sin guardar)
+      dlg.addEventListener('close', () => setTimeout(() => openPromoEditorModal(promoNow, () => {
+        // Tras guardar la promoción (y cerrarse su ventana) se vuelve a esta vivienda con el certificado al día
+        dlg.addEventListener('close', () => setTimeout(() => {
+          const fresh = existingUnit ? (V.find(x => x.ref === existingUnit.ref) || existingUnit) : null;
+          openUnitEditorModal(fresh, onSaved, promoNow.id);
+        }, 0), { once: true });
+      }), 0), { once: true });
+      dlg.classList.remove('wide');
+      dlg.close();
+    };
   };
   dlg.querySelectorAll('input[name="ueCeeMode"]').forEach(r => r.addEventListener('change', syncCeeMode));
   $('uePromo')?.addEventListener('change', syncCeeMode);
@@ -13555,17 +13563,17 @@ function renderAdmin(subTab) {
           <label>Párrafo 1
             <textarea id="scAboutP1" rows="2" required>${esc(sc.aboutP1)}</textarea>
           </label>
-          <label>Párrafo 2
-            <textarea id="scAboutP2" rows="2" required>${esc(sc.aboutP2)}</textarea>
+          <label>Párrafo 2 (opcional)
+            <textarea id="scAboutP2" rows="2">${esc(sc.aboutP2)}</textarea>
           </label>
           <div class="edit-grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));margin-top:8px">
             ${sc.aboutBullets.map((b, idx) => `
               <div style="border:1px solid var(--line);border-radius:6px;padding:10px;background:var(--card2)">
                 <label style="margin-bottom:6px">Compromiso ${idx + 1} (negrita)
-                  <input id="scBulL_${idx}" required value="${esc(b.lead)}">
+                  <input id="scBulL_${idx}" value="${esc(b.lead)}" placeholder="Déjalo vacío para ocultar este punto">
                 </label>
                 <label style="margin:0">Detalle
-                  <input id="scBulT_${idx}" required value="${esc(b.text)}">
+                  <input id="scBulT_${idx}" value="${esc(b.text)}">
                 </label>
               </div>`).join('')}
           </div>
@@ -13578,11 +13586,11 @@ function renderAdmin(subTab) {
           <label>Título de oficina
             <input id="scOffTitle" required value="${esc(sc.officeTitle)}">
           </label>
-          <label>Dirección visible
-            <input id="scOffAddr" required value="${esc(sc.officeAddress)}">
+          <label>Dirección visible (opcional)
+            <input id="scOffAddr" value="${esc(sc.officeAddress)}">
           </label>
-          <label>Horario de atención
-            <input id="scOffHours" required value="${esc(sc.officeHours)}">
+          <label>Horario de atención (opcional)
+            <input id="scOffHours" value="${esc(sc.officeHours)}">
           </label>
           <label>Email de contacto
             <input id="scOffEmail" type="email" required value="${esc(sc.officeEmail)}">
@@ -13726,40 +13734,56 @@ function renderAdmin(subTab) {
         promoDraft[i].caption = $(`scPPCap_${i}`).value.trim() || DEFAULT_SITE_CONTENT.promoPhotos[i].caption;
       }
 
+      // Campos obligatorios: se avisa en lugar de rellenarlos en silencio con el texto de fábrica
+      const requiredIds = ['scHeroTag', 'scHeroTitle', 'scHeroSubtitle', 'scPromoName', 'scAboutTitle', 'scAboutP1', 'scOffTitle', 'scOffEmail', 'scLegTit', 'scLegRgpd', 'scLegCook',
+        ...[0, 1, 2, 3].flatMap(i => [`scCalT_${i}`, `scCalD_${i}`, `scCondT_${i}`, `scCondD_${i}`])];
+      const emptyField = requiredIds.map(id => $(id)).find(el => el && !el.value.trim());
+      if (emptyField) {
+        const lbl = (emptyField.closest('label')?.childNodes[0]?.textContent || 'Este campo').trim().replace(/\s*\*$/, '');
+        notify(`«${lbl}» no puede quedar vacío`);
+        emptyField.focus();
+        return;
+      }
+      const igTyped = $('scInstagramUrl').value.trim();
+      if (igTyped && !isSafeHttpUrl(igTyped)) {
+        notify('El enlace de Instagram debe ser una dirección https:// válida');
+        $('scInstagramUrl').focus();
+        return;
+      }
       const submitBtns = Array.from($('siteContentForm').querySelectorAll('button[type="submit"]'));
       if (submitBtns.some(b => b.disabled)) return;
       const prevLabels = submitBtns.map(b => b.innerHTML);
       submitBtns.forEach(b => { b.disabled = true; b.textContent = 'Guardando…'; });
 
       const nextContent = mergeSiteContent({
-        heroTag: $('scHeroTag').value.trim() || DEFAULT_SITE_CONTENT.heroTag,
-        heroTitle: $('scHeroTitle').value.trim() || DEFAULT_SITE_CONTENT.heroTitle,
-        heroSubtitle: $('scHeroSubtitle').value.trim() || DEFAULT_SITE_CONTENT.heroSubtitle,
-        promoName: $('scPromoName').value.trim() || DEFAULT_SITE_CONTENT.promoName,
-        promoSubtitle: $('scPromoSubtitle').value.trim() || DEFAULT_SITE_CONTENT.promoSubtitle,
-        heroBadge: $('scHeroBadge').value.trim() || DEFAULT_SITE_CONTENT.heroBadge,
-        heroCardCaption: $('scHeroCardCaption').value.trim() || DEFAULT_SITE_CONTENT.heroCardCaption,
+        heroTag: $('scHeroTag').value.trim(),
+        heroTitle: $('scHeroTitle').value.trim(),
+        heroSubtitle: $('scHeroSubtitle').value.trim(),
+        promoName: $('scPromoName').value.trim(),
+        promoSubtitle: $('scPromoSubtitle').value.trim(),
+        heroBadge: $('scHeroBadge').value.trim(),
+        heroCardCaption: $('scHeroCardCaption').value.trim(),
         promoPhotos: promoDraft,
         calidades: [0, 1, 2, 3].map(i => ({
           icon: DEFAULT_SITE_CONTENT.calidades[i].icon,
-          title: $(`scCalT_${i}`).value.trim() || DEFAULT_SITE_CONTENT.calidades[i].title,
-          text: $(`scCalD_${i}`).value.trim() || DEFAULT_SITE_CONTENT.calidades[i].text
+          title: $(`scCalT_${i}`).value.trim(),
+          text: $(`scCalD_${i}`).value.trim()
         })),
         condiciones: [0, 1, 2, 3].map(i => ({
-          title: $(`scCondT_${i}`).value.trim() || DEFAULT_SITE_CONTENT.condiciones[i].title,
-          text: $(`scCondD_${i}`).value.trim() || DEFAULT_SITE_CONTENT.condiciones[i].text
+          title: $(`scCondT_${i}`).value.trim(),
+          text: $(`scCondD_${i}`).value.trim()
         })),
-        aboutTitle: $('scAboutTitle').value.trim() || DEFAULT_SITE_CONTENT.aboutTitle,
-        aboutP1: $('scAboutP1').value.trim() || DEFAULT_SITE_CONTENT.aboutP1,
-        aboutP2: $('scAboutP2').value.trim() || DEFAULT_SITE_CONTENT.aboutP2,
+        aboutTitle: $('scAboutTitle').value.trim(),
+        aboutP1: $('scAboutP1').value.trim(),
+        aboutP2: $('scAboutP2').value.trim(),
         aboutBullets: [0, 1, 2, 3].map(i => ({
-          lead: $(`scBulL_${i}`).value.trim() || DEFAULT_SITE_CONTENT.aboutBullets[i].lead,
-          text: $(`scBulT_${i}`).value.trim() || DEFAULT_SITE_CONTENT.aboutBullets[i].text
+          lead: $(`scBulL_${i}`).value.trim(),
+          text: $(`scBulT_${i}`).value.trim()
         })),
-        officeTitle: $('scOffTitle').value.trim() || DEFAULT_SITE_CONTENT.officeTitle,
-        officeAddress: $('scOffAddr').value.trim() || DEFAULT_SITE_CONTENT.officeAddress,
-        officeHours: $('scOffHours').value.trim() || DEFAULT_SITE_CONTENT.officeHours,
-        officeEmail: $('scOffEmail').value.trim() || DEFAULT_SITE_CONTENT.officeEmail,
+        officeTitle: $('scOffTitle').value.trim(),
+        officeAddress: $('scOffAddr').value.trim(),
+        officeHours: $('scOffHours').value.trim(),
+        officeEmail: $('scOffEmail').value.trim(),
         officePhone: $('scOffPhone').value.trim(),
         whatsappPhone: $('scOffWhatsApp').value.trim(),
         instagramUrl: (() => {
@@ -13767,9 +13791,9 @@ function renderAdmin(subTab) {
           return u && isSafeHttpUrl(u) ? u : '';
         })(),
         mapUrl: mapUrl || DEFAULT_SITE_CONTENT.mapUrl,
-        legalTitular: $('scLegTit').value.trim() || DEFAULT_SITE_CONTENT.legalTitular,
-        legalRgpd: $('scLegRgpd').value.trim() || DEFAULT_SITE_CONTENT.legalRgpd,
-        legalCookies: $('scLegCook').value.trim() || DEFAULT_SITE_CONTENT.legalCookies
+        legalTitular: $('scLegTit').value.trim(),
+        legalRgpd: $('scLegRgpd').value.trim(),
+        legalCookies: $('scLegCook').value.trim()
       });
 
       SITE_CONTENT = nextContent;

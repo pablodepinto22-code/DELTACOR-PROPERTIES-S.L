@@ -226,3 +226,16 @@ test('ascensor y certificados: sin datos inventados y conectados de extremo a ex
   assert.match(html, /unitCertEd\.commit\(\{ keepPdf: ceeMode === 'own' \}\);/);
   assert.match(html, /dlg\.addEventListener\('close', \(\) => \{ if \(!unitCertCommitted\) unitCertEd\.rollback\(\); \}, \{ once: true \}\);/, 'Cerrar sin guardar no deja PDF huérfanos');
 });
+
+test('textos del administrador: se guardan y muestran tal cual (sin sustituir «Invercor» ni rellenar vacíos)', () => {
+  assert.doesNotMatch(html, /migrateLegacyPromoText/, 'Sin reescritura de marca en ningún texto');
+  assert.doesNotMatch(html, /replace\(\/\\bINVERCOR\\b\/g/, 'Nada sustituye «INVERCOR»');
+  const save = html.slice(html.indexOf('const nextContent = mergeSiteContent({'), html.indexOf('SITE_CONTENT = nextContent;'));
+  assert.ok(save.length > 100);
+  assert.doesNotMatch(save.replace('DEFAULT_SITE_CONTENT.calidades[i].icon', '').replace('mapUrl || DEFAULT_SITE_CONTENT.mapUrl', ''), /DEFAULT_SITE_CONTENT/, 'Al guardar no se cuela el texto de fábrica');
+  assert.match(html, /no puede quedar vacío/, 'Los obligatorios avisan en vez de rellenarse solos');
+  assert.match(html, /\$\('quienesP2'\)\.hidden = !sc\.aboutP2;/, 'Un párrafo opcional vacío no se muestra');
+  assert.doesNotMatch(html, /'Obra nueva · CEE A'\)\)\.trim\(\)/, 'La promoción no se rellena con «CEE A» inventado');
+  assert.match(html, /portalsLabel: p\.portalsLabel !== undefined && p\.portalsLabel !== null \? String\(p\.portalsLabel\)\.trim\(\)/);
+  assert.match(html, /id="ueOpenPromoCert"/, 'Desde la vivienda se llega al certificado global y su PDF');
+});
