@@ -75,7 +75,7 @@ test('la página de promoción enlaza sus viviendas y el listado incluye la orga
   const out = tmp();
   writeSeoPages({ outDir: out, siteUrl: SITE, catalog });
   const promo = fs.readFileSync(path.join(out, 'promociones/cadmia/index.html'), 'utf8');
-  assert.match(promo, /<h1>Residencial Cadmia · Obra nueva en alquiler en Móstoles<\/h1>/);
+  assert.match(promo, /<h1>Residencial Cadmia · Obra nueva en alquiler en Móstoles<\/h1>/, 'La obra nueva sigue presentándose como tal en su promoción');
   assert.match(promo, /href="https:\/\/www\.ejemplo\.es\/viviendas\/cad-01\/"/);
   assert.match(promo, /desde 1\.000 €\/mes/);
   assert.equal(ldBlocks(promo)[0]['@type'], 'ApartmentComplex');
@@ -145,4 +145,27 @@ test('viviendas independientes (sin promoción): tienen su página y aparecen en
   assert.equal(ldBlocks(html)[0].about.address.streetAddress, 'Calle Mayor 3, Alcorcón');
   const hub = fs.readFileSync(path.join(out, 'promociones/index.html'), 'utf8');
   assert.match(hub, /href="https:\/\/www\.ejemplo\.es\/viviendas\/sue-01\/"/);
+});
+
+test('orientación general: listado de pisos, casas y naves; «obra nueva» solo en promociones que lo son', () => {
+  const out = tmp();
+  writeSeoPages({ outDir: out, siteUrl: SITE, catalog: { promos: [
+    { id: 'cadmia', name: 'Residencial Cadmia', location: 'Móstoles', status: 'construccion', visible: true },
+    { id: 'usadas-getafe', name: 'Pisos Getafe', location: 'Getafe', status: 'usada', visible: true }
+  ], units: [
+    { ref: 'GET-01', promoId: 'usadas-getafe', active: true, st: 'D', tipoInmueble: 'piso', h: 3, b: 1, m2: 80, r: 900 }
+  ] } });
+  const hub = fs.readFileSync(path.join(out, 'promociones/index.html'), 'utf8');
+  assert.match(hub, /<title>Promociones y viviendas en alquiler en Madrid \| Deltacor Properties<\/title>/);
+  assert.match(hub, /<h1>Promociones y viviendas en alquiler<\/h1>/);
+  assert.doesNotMatch(hub, /Promociones de obra nueva en alquiler en Móstoles/);
+  const usada = fs.readFileSync(path.join(out, 'promociones/usadas-getafe/index.html'), 'utf8');
+  assert.match(usada, /<h1>Pisos Getafe · Inmuebles en alquiler en Getafe<\/h1>/);
+  assert.doesNotMatch(usada, /obra nueva/i, 'Una promoción de usados no se anuncia como obra nueva');
+  const piso = fs.readFileSync(path.join(out, 'viviendas/get-01/index.html'), 'utf8');
+  assert.match(piso, /Piso en alquiler en Getafe/);
+  assert.doesNotMatch(piso, /de obra nueva/);
+  const ld = ldBlocks(hub)[0];
+  assert.deepEqual(ld.areaServed, { '@type': 'AdministrativeArea', name: 'Comunidad de Madrid' });
+  assert.equal(cityOf(''), 'Madrid', 'Sin ubicación: Madrid, no Móstoles');
 });

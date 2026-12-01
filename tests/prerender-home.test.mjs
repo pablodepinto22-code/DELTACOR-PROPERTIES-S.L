@@ -43,7 +43,7 @@ test('portada pre-generada: titular, foto destacada, promociones públicas, qui�
   const covers = new Map([['cadmia', 'https://deltacor.es/promociones/cadmia/portada.webp']]);
   const html = renderHomeSnapshot({ catalog, covers, siteUrl: 'https://deltacor.es/' });
   assert.match(html, /<section class="view on" id="v-inicio" data-prerender>/);
-  assert.match(html, /<span class="tag new-launch" id="heroTag">NUEVA PROMOCIÓN · OBRA NUEVA · MÓSTOLES<\/span>/);
+  assert.match(html, /<span class="tag new-launch" id="heroTag">ALQUILER DIRECTO · SIN INTERMEDIARIOS<\/span>/, 'Etiqueta general, no de la promoción');
   assert.match(html, /<h1 id="heroTitle">Tu nuevo hogar con <em>Deltacor Properties<\/em><\/h1>/);
   assert.match(html, /<p id="heroDesc">Alquiler directo &lt;sin intermediarios&gt;\.<\/p>/, 'Textos escapados');
   assert.match(html, /id="heroBtnUnits" href="#viviendas">Explorar las 2 viviendas</);
@@ -88,11 +88,16 @@ test('inserción en index.html: «Cargando…» queda oculto salvo en enlaces pr
 });
 
 test('las reglas copiadas siguen alineadas con app.js', () => {
-  assert.ok(appJs.includes(`heroTag: '${DEFAULT_HERO.tag}'`), 'Etiqueta por defecto = DEFAULT_SITE_CONTENT.heroTag');
+  // Textos de portada por defecto compartidos (src/config.js) y misma migración de textos antiguos
+  assert.match(appJs, /  heroTag: DEFAULT_HERO_TEXTS\.heroTag,\n  heroTitle: DEFAULT_HERO_TEXTS\.heroTitle,\n  heroSubtitle: DEFAULT_HERO_TEXTS\.heroSubtitle,/);
+  assert.match(appJs, /const src = raw && typeof raw === 'object' \? modernizeHeroTexts\(raw\) : \{\};/);
   for (const n of [0, 1, 5]) assert.ok(appJs.includes(heroUnitsBtnLabel(n).replace(/\d+/, '${n}')), `Botón: ${heroUnitsBtnLabel(n)}`);
   assert.match(appJs, /return pub\.find\(p => p\.isFeatured\) \|\| pub\.find\(p => p\.isNew\) \|\| pub\[0\];/);
-  assert.match(appJs, /`\$\{featuredPromo\.isNew \? 'NUEVA PROMOCIÓN · OBRA NUEVA' : getPromoStatusMeta\(featuredPromo\)\.label\.toUpperCase\(\)\} · \$\{featuredPromo\.location\.toUpperCase\(\)\}`/);
-  assert.equal(heroTagFor({ heroTag: 'MI ETIQUETA' }, { id: 'cadmia', isNew: true, location: 'Móstoles' }), 'MI ETIQUETA', 'Etiqueta personalizada (como app.js)');
+  assert.match(appJs, /if \(\$\('heroTag'\) && !HOME_AWAITING_CLOUD\) \$\('heroTag'\)\.textContent = sc\.heroTag;/, 'Etiqueta = la del panel');
+  assert.match(appJs, /if \(\$\('heroTag'\)\) \$\('heroTag'\)\.textContent = sc\.heroTag;/);
+  assert.doesNotMatch(appJs, /'NUEVA PROMOCIÓN · OBRA NUEVA'/, 'La etiqueta ya no depende de la promoción destacada');
+  assert.equal(heroTagFor({ heroTag: 'MI ETIQUETA' }), 'MI ETIQUETA', 'Etiqueta personalizada (como app.js)');
+  assert.equal(heroTagFor({}), DEFAULT_HERO.tag);
   assert.equal(heroTitleHtml('Sin marca <b>'), 'Sin marca &lt;b&gt;');
   // Misma firma de imagen en el build y en el navegador
   const fnBuild = String(coverSig).replace(/^function coverSig/, '');
@@ -102,7 +107,9 @@ test('las reglas copiadas siguen alineadas con app.js', () => {
 
 test('app.js reutiliza la portada pre-generada y no la repinta con datos provisionales', () => {
   assert.match(appJs, /function readPrerenderedHome\(\) \{\n  const root = document\.querySelector\('#app \[data-prerender\]'\);/);
-  assert.match(appJs, /<span class="tag new-launch" id="heroTag">\$\{pre\?\.tag \? esc\(pre\.tag\)/, 'Textos reutilizados (escapados)');
+  assert.match(appJs, /<span class="tag new-launch" id="heroTag">\$\{esc\(pre\?\.tag \|\| DEFAULT_HERO_TEXTS\.heroTag\)\}<\/span>/, 'Textos reutilizados (escapados)');
+  assert.match(appJs, /<h1 id="heroTitle">\$\{heroTitleHtml\(pre\?\.title \|\| DEFAULT_HERO_TEXTS\.heroTitle\)\}<\/h1>/);
+  assert.match(appJs, /<p id="heroDesc">\$\{esc\(pre\?\.desc \|\| DEFAULT_HERO_TEXTS\.heroSubtitle\)\}<\/p>/);
   assert.match(appJs, /<div class="hero-visual" id="homeHeroVisual">\$\{pre\?\.visualHtml \|\| ''\}<\/div>/);
   assert.match(appJs, /<div class="promos-grid" id="homePromosGrid">\$\{pre\?\.promosHtml \|\| ''\}<\/div>/);
   assert.match(appJs, /HOME_AWAITING_CLOUD = Boolean\(pre\) && !PUBLIC_SYNC_DONE;/);
@@ -129,4 +136,21 @@ test('build: con datos, index.html lleva la portada real y la CSP sigue cuadrand
   const plain = fs.mkdtempSync(path.join(os.tmpdir(), 'pre-'));
   assert.equal(buildStatic({ outDir: plain }).homePrerendered, false);
   assert.doesNotMatch(fs.readFileSync(path.join(plain, 'index.html'), 'utf8'), /data-prerender/);
+});
+
+test('textos de portada antiguos sin personalizar (solo obra nueva en Móstoles) pasan a los actuales', async () => {
+  const { LEGACY_HERO_TEXTS, DEFAULT_HERO_TEXTS, modernizeHeroTexts } = await import('../src/config.js');
+  const legacy = { heroTag: LEGACY_HERO_TEXTS.heroTag[0], heroTitle: LEGACY_HERO_TEXTS.heroTitle[0], heroSubtitle: LEGACY_HERO_TEXTS.heroSubtitle[0], aboutP1: 'Propio' };
+  const html = renderHomeSnapshot({ catalog: { ...catalog, siteContent: legacy } });
+  assert.match(html, /id="heroTag">ALQUILER DIRECTO · SIN INTERMEDIARIOS</);
+  assert.match(html, /<h1 id="heroTitle">Tu nuevo hogar en alquiler con <em>Deltacor Properties<\/em><\/h1>/);
+  assert.match(html, /<p id="heroDesc">Pisos, casas y naves en alquiler directo con la propiedad, principalmente en la Comunidad de Madrid\./);
+  // Un texto propio se respeta; el resto de campos no se toca
+  const mixed = modernizeHeroTexts({ ...legacy, heroTitle: 'Mi titular' });
+  assert.equal(mixed.heroTitle, 'Mi titular');
+  assert.equal(mixed.heroTag, DEFAULT_HERO_TEXTS.heroTag);
+  assert.equal(mixed.aboutP1, 'Propio');
+  // Ningún texto general por defecto vuelve a orientar la web solo a obra nueva
+  assert.doesNotMatch(DEFAULT_HERO_TEXTS.heroTag + DEFAULT_HERO_TEXTS.heroTitle, /obra nueva|Móstoles/i);
+  assert.match(DEFAULT_HERO_TEXTS.heroSubtitle, /pisos, casas y naves/i);
 });

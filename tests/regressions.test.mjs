@@ -204,10 +204,14 @@ test('historial del cliente independiente del Excel y del Archivo (copia mínima
 });
 
 test('SEO: títulos orientados a búsquedas, enlace estático al listado y datos de empresa', () => {
-  assert.match(html, /<title>Pisos de obra nueva en alquiler en Móstoles \(Madrid\) · Deltacor Properties<\/title>/);
-  assert.match(html, /<a href="\.\/promociones\/">Promociones de obra nueva en Móstoles<\/a>/, 'Enlace sin JavaScript para que Google descubra las páginas');
+  assert.match(html, /<title>Pisos, casas y naves en alquiler en Madrid · Deltacor Properties<\/title>/);
+  assert.match(html, /<a href="\.\/promociones\/">Promociones y viviendas en alquiler<\/a>/, 'Enlace sin JavaScript para que Google descubra las páginas');
+  // La web general no se presenta solo como obra nueva en Móstoles (la obra nueva sigue en su promoción)
+  const desc = html.match(/<meta name="description" content="([^"]+)"/)[1];
+  assert.ok(desc.length <= 160 && /pisos, casas y naves/i.test(desc) && /Comunidad de Madrid/.test(desc), desc);
   const ld = JSON.parse(html.match(/<script type="application\/ld\+json">\s*([\s\S]*?)\s*<\/script>/)[1]);
   assert.equal(ld['@type'], 'RealEstateAgent');
+  assert.deepEqual(ld.areaServed, { '@type': 'AdministrativeArea', name: 'Comunidad de Madrid' });
   assert.ok(ld.sameAs.some(u => u.includes('instagram.com')));
   const wf = fs.readFileSync(path.join(ROOT, '.github/workflows/deploy-pages.yml'), 'utf8');
   assert.match(wf, /SEO_PAGES: '1'/, 'La publicación genera las páginas SEO');

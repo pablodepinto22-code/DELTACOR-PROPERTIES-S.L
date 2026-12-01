@@ -1,7 +1,7 @@
 {
-  "name": "Deltacor Properties · Alquiler Obra Nueva",
+  "name": "Deltacor Properties · Alquiler directo",
   "short_name": "Deltacor",
-  "description": "Promociones residenciales de obra nueva en alquiler directo sin intermediarios.",
+  "description": "Alquiler directo de pisos, casas y naves, sin intermediarios.",
   "lang": "es-ES",
   "start_url": "./#inicio",
   "scope": "./",
