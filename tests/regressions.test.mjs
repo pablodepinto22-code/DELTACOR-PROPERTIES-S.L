@@ -210,11 +210,8 @@ test('SEO: títulos orientados a búsquedas, enlace estático al listado y datos
   assert.equal(ld['@type'], 'RealEstateAgent');
   assert.ok(ld.sameAs.some(u => u.includes('instagram.com')));
   const wf = fs.readFileSync(path.join(ROOT, '.github/workflows/deploy-pages.yml'), 'utf8');
-  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.match(pkg.scripts['build:cloudflare'], /SEO_PAGES=1/, 'La publicación en Cloudflare genera las páginas SEO');
+  assert.match(wf, /SEO_PAGES: '1'/, 'La publicación genera las páginas SEO');
   assert.match(wf, /schedule:\s*\n\s*- cron:/, 'Y se republica a diario');
-  assert.match(wf, /secrets\.CF_PAGES_DEPLOY_HOOK/, 'mediante el deploy hook de Cloudflare Pages');
-  assert.match(wf, /path: dist-redirect/, 'GitHub Pages solo publica la redirección al dominio (sin copia duplicada)');
 });
 
 test('ficha: la descripción se muestra como resumen + apartados plegables (no un bloque de texto)', () => {

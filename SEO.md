@@ -17,9 +17,8 @@ Cada página lleva título y descripción propios, `canonical`, datos estructura
 
 - Se publican las promociones **visibles** y las viviendas **activas, con datos completos y no alquiladas**.
   Al activar una vivienda en el panel, su página aparece en la siguiente publicación.
-- **Publicación diaria automática** en Cloudflare Pages (GitHub Actions, 04:37 UTC, mediante el *deploy hook*
-  guardado en el secreto `CF_PAGES_DEPLOY_HOOK`), además de cada cambio de código. También se puede lanzar a
-  mano: GitHub → Actions → «Tests y redirección github.io → deltacor.es» → *Run workflow*.
+- **Publicación diaria automática** (GitHub Actions, 04:37 UTC), además de cada cambio de código. También
+  se puede lanzar a mano: GitHub → Actions → «Publicar web (GitHub Pages)» → *Run workflow*.
 - Si Firestore no respondiera durante la publicación, la web se publica igualmente sin esas páginas.
 - Las fotos guardadas dentro de Firestore se convierten en archivos de imagen reales (Google Imágenes las indexa).
 
@@ -29,8 +28,7 @@ Código: `scripts/seo-pages.mjs` · pruebas: `tests/seo-pages.test.mjs` · local
 
 - El comando de build `npm run build:cloudflare` ya genera estas páginas.
 - Para la publicación diaria en Cloudflare: **Workers & Pages → tu proyecto → Settings → Builds → Deploy hooks**
-  → crea uno (rama `main`), copia la URL y guárdala en GitHub → *Settings → Secrets and variables → Actions →
-  New repository secret* con el nombre `CF_PAGES_DEPLOY_HOOK`. El workflow la llama cada día.
+  → crea uno y prográmalo (por ejemplo, con un *Cron Trigger* o desde el workflow de GitHub).
 
 ## Lo que hay que hacer fuera de la web (gratis)
 

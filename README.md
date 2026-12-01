@@ -2,7 +2,7 @@
 
 Plataforma web empresarial de **Deltacor Properties S.L.** para la comercialización directa de promociones residenciales de obra nueva, gestión de viviendas y naves, Área de clientes (*Mis solicitudes* e *Historial*), panel de administración y sincronización con Google Sheets y avisos por correo.
 
-> **Dominio:** la web está publicada en **https://deltacor.es** (Cloudflare Pages; `www` redirige al dominio). La antigua dirección de GitHub Pages solo redirige a la misma página del dominio. Ver [MANUAL-CLOUDFLARE.md](./MANUAL-CLOUDFLARE.md).
+> **Estado del dominio definitivo:** El dominio final en OVH (por ejemplo, `deltacor.es`) **aún no está operativo**. La aplicación funciona de forma agnóstica al dominio actual (compatible con desarrollo local, GitHub Pages, Cloudflare Pages o servidor Node.js) y deja preparada la configuración para activar el dominio definitivo siguiendo [MANUAL-OVH.md](./MANUAL-OVH.md).
 
 ---
 
