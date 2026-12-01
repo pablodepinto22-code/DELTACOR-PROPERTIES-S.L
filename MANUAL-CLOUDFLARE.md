@@ -66,6 +66,8 @@ Después, envía y recibe un correo de prueba desde `info@tudominio.es`.
 
 ---
 
+> **Certificados energéticos (PDF):** usan el **mismo bucket y el mismo binding `PHOTOS`**; no hay que configurar nada más. Se guardan en `certificados/AAAA/MM/<uuid>.pdf` (máx. 15 MB, solo administradores) y se sirven en `/certificados/...`. Al sustituir o eliminar un PDF desde el panel, el archivo antiguo se borra del bucket.
+
 ## Paso 5 · Cloudflare Pages: publicar la web desde GitHub
 
 1. **Cloudflare → Workers & Pages → Create → Pages → Connect to Git** → autoriza GitHub → elige el repositorio `DELTACOR-PROPERTIES-S.L`.

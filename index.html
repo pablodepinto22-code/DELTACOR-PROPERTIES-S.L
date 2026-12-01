@@ -465,6 +465,44 @@ input.invalid{border-color:#dc2626}
 .spec-box small{display:block;color:var(--mut);font-size:.72rem;font-weight:600}
 .spec-box b{font-size:.9rem}
 .cee-badge{display:inline-flex;align-items:center;gap:6px;background:#4f8518;color:#fff;font-weight:700;padding:3px 9px;border-radius:3px;font-size:.78rem}
+.cee-badge.pending{background:var(--card2);color:var(--mut);border:1px solid var(--line)}
+/* Certificado energético: escala A–G, etiquetas y editor */
+.cee-A{--cee:#00843d}.cee-B{--cee:#4caf32}.cee-C{--cee:#a6c61c}.cee-D{--cee:#f1d300;--cee-tx:#2b3844}.cee-E{--cee:#f4a51c}.cee-F{--cee:#e3641f}.cee-G{--cee:#d2232a}
+.cee-letter{display:inline-block;min-width:1.5em;text-align:center;border-radius:3px;padding:0 4px;background:var(--cee);color:var(--cee-tx,#fff)}
+.cee-row{display:grid;grid-template-columns:150px 1fr;gap:4px 12px;align-items:center;margin:8px 0}
+@media (max-width:520px){.cee-row{grid-template-columns:1fr}.cee-row .m{grid-column:1}}
+.cee-row .m{grid-column:2}
+.cee-row-lbl{font-size:.82rem;font-weight:700}
+.cee-scale{display:flex;gap:3px}
+.cee-step{flex:1;text-align:center;font-weight:800;font-size:.8rem;padding:4px 0;border-radius:3px;background:var(--cee);color:var(--cee-tx,#fff);opacity:.28}
+.cee-step.on{opacity:1;transform:scaleY(1.18);box-shadow:0 0 0 2px var(--tx)}
+.cert-pending{background:var(--card2);border:1px dashed var(--line);border-radius:8px;padding:12px 14px}
+.cert-tag-row{margin:0;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.cert-tag{display:inline-block;font-size:.7rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:3px 8px;border-radius:3px;background:var(--card2);color:var(--mut);border:1px solid var(--line)}
+.cert-tag.global{background:#e8f2dc;color:#3f6b12;border-color:#bfd9a0}
+.cert-tag.own{background:#e5eef8;color:#1f4e7a;border-color:#b5cde6}
+.cert-tag.prov{background:#fff4dc;color:#8a5a00;border-color:#f0d49a}
+:root[data-theme="dark"] .cert-tag.global{background:#20321a;color:#a4d65e;border-color:#3b5a23}
+:root[data-theme="dark"] .cert-tag.own{background:#172a3d;color:#8cc0f0;border-color:#2c4a68}
+:root[data-theme="dark"] .cert-tag.prov{background:#3a2e12;color:#f3c65e;border-color:#5e4a1c}
+.cert-box{border:1px solid var(--line);border-radius:8px;padding:12px 14px 14px;margin:12px 0;background:var(--card)}
+.cert-box legend{font-weight:800;font-size:.9rem;padding:0 6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.cert-box.cert-global{border-left:4px solid #6da625}
+.cert-inherit{background:var(--card2);border:1px solid var(--line);border-left:4px solid #6da625;border-radius:6px;padding:10px 12px;margin-top:10px}
+#ueCeeOwn{border-left:4px solid #3a7bc8;padding-left:12px;margin-top:10px}
+.cert-pdf{margin-top:10px;background:var(--card2);border:1px solid var(--line);border-radius:6px;padding:10px 12px}
+.cert-pdf-row{display:flex;align-items:center;gap:10px}
+.cert-pdf-ico{background:#c0392b;color:#fff;font-weight:800;font-size:.66rem;padding:6px 7px;border-radius:4px}
+.cert-pdf-info{display:flex;flex-direction:column;min-width:0}.cert-pdf-info b{font-size:.86rem;overflow-wrap:anywhere}.cert-pdf-info small{color:var(--mut);font-size:.76rem}
+.cert-pdf-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.cert-pdf-link{display:flex;gap:6px;margin-top:8px}.cert-pdf-link input{margin:0;flex:1;min-width:0;padding:7px 10px;font-size:.8rem}
+.cert-pdf-msg{margin:8px 0 0;font-size:.8rem;font-weight:600;color:var(--ok-tx,#3f6b12)}.cert-pdf-msg.err{color:var(--bad-tx)}
+.cert-spinner{width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--b1);border-radius:50%;animation:certspin .8s linear infinite}
+@keyframes certspin{to{transform:rotate(360deg)}}
+.seg-field{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:.84rem}
+.seg-field>span{font-weight:700}
+.seg-field label{display:inline-block;margin:0;font-weight:500;cursor:pointer;white-space:normal}
+.seg-field input[type=radio]{width:auto;height:auto;margin:0 5px 0 0;padding:0;vertical-align:-2px;accent-color:var(--b1)}
 .unit-qr-box{margin-top:14px;padding-top:14px;border-top:1px solid var(--line);display:flex;align-items:center;gap:14px}
 .unit-qr-box .mini-qr{width:76px;height:76px;background:#fff;border:1px solid var(--line);border-radius:4px;padding:4px;flex-shrink:0}
 .unit-qr-box .mini-qr svg{width:100%;height:100%;display:block}
@@ -1590,6 +1628,12 @@ import {
   planBulkUnitEdit,
   buildSequentialRefs,
   structureDescription,
+  resolveElevator,
+  parseElevatorChoice,
+  CEE_LETTERS,
+  normalizeEnergyCert,
+  normalizeCertPdf,
+  resolveEnergyCert,
   UNIT_ORIENTATIONS
 } from "./src/units.js";
 
@@ -3209,6 +3253,256 @@ async function prepareImageForUpload(file, maxWidth = 1200, quality = 0.78, kind
   return compressImageFile(file, maxWidth, quality);
 }
 
+/* --------------------------------------------------------------------------
+   Certificados de eficiencia energética · PDF en Cloudflare R2 (mismo servicio que las fotos)
+   En Firestore solo se guardan los metadatos y el enlace del PDF (nunca su contenido).
+   -------------------------------------------------------------------------- */
+const CERT_PDF_MAX_BYTES = 15 * 1024 * 1024;
+let certUploadStatusPromise = null;
+
+function checkCertUploadAvailable() {
+  if (!certUploadStatusPromise) {
+    certUploadStatusPromise = fetch(PHOTO_UPLOAD_ENDPOINT, { cache: 'no-store', credentials: 'same-origin' })
+      .then(async res => {
+        if (!String(res.headers.get('content-type') || '').includes('application/json')) return false;
+        const data = await res.json().catch(() => null);
+        return Boolean(res.ok && data && data.ok === true && data.service === 'deltacor-photo-upload' && data.pdf === true);
+      })
+      .catch(() => {
+        setTimeout(() => { certUploadStatusPromise = null; }, 0);
+        return false;
+      });
+  }
+  return certUploadStatusPromise;
+}
+
+const formatFileSize = n => (n >= 1048576 ? `${(n / 1048576).toLocaleString('es-ES', { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+
+/** Comprobación en el navegador (el servidor vuelve a validarlo todo): extensión, tipo, tamaño y cabecera %PDF-. */
+async function validateCertPdfFile(file) {
+  if (!file) return 'Selecciona un archivo PDF.';
+  if (!/\.pdf$/i.test(file.name || '')) return 'El archivo debe tener extensión .pdf.';
+  if (file.type && file.type !== 'application/pdf') return 'El archivo no es un PDF (tipo no válido).';
+  if (file.size <= 0) return 'El archivo está vacío.';
+  if (file.size > CERT_PDF_MAX_BYTES) return `El PDF ocupa ${formatFileSize(file.size)}: el máximo es ${formatFileSize(CERT_PDF_MAX_BYTES)}. Comprímelo o reduce su resolución.`;
+  const head = new TextDecoder('latin1').decode(new Uint8Array(await file.slice(0, 1024).arrayBuffer()));
+  if (!head.includes('%PDF-')) return 'El archivo no es un PDF válido.';
+  return '';
+}
+
+const CERT_UPLOAD_ERRORS = {
+  admin_auth_required: 'Tu sesión de administrador no se pudo verificar. Vuelve a iniciar sesión.',
+  file_too_large: 'El PDF supera el tamaño máximo permitido (15 MB).',
+  invalid_pdf: 'El archivo no es un PDF válido.',
+  storage_not_configured: 'El almacenamiento de documentos no está configurado en el servidor.',
+  forbidden_origin: 'Subida rechazada por seguridad (origen no permitido).'
+};
+
+async function uploadCertPdf(file) {
+  if (!isVerifiedAdmin() || !fbAuth.currentUser) throw new Error('Solo un administrador verificado puede subir certificados.');
+  const invalid = await validateCertPdfFile(file);
+  if (invalid) throw new Error(invalid);
+  if (!await checkCertUploadAvailable()) {
+    throw new Error('La subida de PDF usa el almacenamiento en la nube (Cloudflare R2), que se activa al publicar la web en Cloudflare. Mientras tanto puedes pegar un enlace https al PDF.');
+  }
+  const fd = new FormData();
+  fd.append('file', file, file.name);
+  fd.append('idToken', await fbAuth.currentUser.getIdToken());
+  fd.append('kind', 'certificado');
+  const res = await fetch(PHOTO_UPLOAD_ENDPOINT, { method: 'POST', body: fd, credentials: 'same-origin' });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data || !data.ok) throw new Error(CERT_UPLOAD_ERRORS[data?.error] || `No se pudo subir el PDF (error ${res.status}).`);
+  // Mismo origen → ruta relativa a la raíz (funciona igual tras recargar y con cualquier dominio)
+  let url = String(data.url || '');
+  if (url.startsWith(`${location.origin}/`)) url = url.slice(location.origin.length);
+  const pdf = normalizeCertPdf({ url, key: data.key, name: data.name || file.name, size: data.bytes || file.size, uploadedAt: new Date().toISOString(), uploadedBy: data.uploadedBy || CURRENT_USER?.email || '', source: 'r2' });
+  if (!pdf) throw new Error('El servidor devolvió un enlace no válido para el PDF.');
+  return pdf;
+}
+
+/** Borra del almacenamiento un PDF que ya no se usa (sustituido, eliminado o subido y no guardado). */
+async function deleteCertPdfObject(key) {
+  if (!key) return true;
+  try {
+    if (!fbAuth.currentUser) return false;
+    const res = await fetch(PHOTO_UPLOAD_ENDPOINT, {
+      method: 'DELETE',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key, idToken: await fbAuth.currentUser.getIdToken() })
+    });
+    if (!res.ok) console.warn('No se pudo borrar el PDF antiguo del almacenamiento:', key, res.status);
+    return res.ok;
+  } catch (err) {
+    console.warn('No se pudo borrar el PDF antiguo del almacenamiento:', key, err);
+    return false;
+  }
+}
+
+/** Enlace a un PDF para abrir/descargar en la web (rutas /certificados/... del propio sitio). */
+const certPdfHref = pdf => {
+  if (!pdf?.url) return '';
+  return /^https:\/\//i.test(pdf.url) ? pdf.url : `${location.origin}/${String(pdf.url).replace(/^\.?\//, '')}`;
+};
+
+/**
+ * Editor de certificado energético reutilizable (promoción = global, vivienda = individual).
+ * Los cambios de PDF quedan en espera hasta «Guardar»: commit() borra los PDF sustituidos o
+ * eliminados; rollback() borra los subidos que no llegaron a guardarse. Así no quedan archivos
+ * huérfanos ni datos a medias si algo falla.
+ */
+function createCertEditor(prefix, initialCert, { scope = 'unit' } = {}) {
+  const init = normalizeEnergyCert(initialCert, scope);
+  let pdf = init?.pdf || null;
+  let persistedKey = pdf?.source === 'r2' ? pdf.key : '';
+  const sessionUploads = new Set();
+  let busy = false;
+  let pdfChanged = false;
+  const opt = (cur, l) => `<option value="${l}" ${cur === l ? 'selected' : ''}>${l}</option>`;
+  const num = v => (v === null || v === undefined ? '' : String(v));
+  const html = `
+    <div class="cert-fields">
+      <div class="edit-grid">
+        <label>Calificación de consumo
+          <select id="${prefix}Consumo"><option value="">— Sin indicar —</option>${CEE_LETTERS.map(l => opt(init?.consumo || '', l)).join('')}</select>
+        </label>
+        <label>Consumo de energía (kWh/m²·año)
+          <input id="${prefix}ConsumoVal" type="number" min="0" max="9999" step="0.01" value="${esc(num(init?.consumoValor))}" placeholder="Opcional">
+        </label>
+        <label>Calificación de emisiones
+          <select id="${prefix}Emisiones"><option value="">— Sin indicar —</option>${CEE_LETTERS.map(l => opt(init?.emisiones || '', l)).join('')}</select>
+        </label>
+        <label>Emisiones (kg CO₂/m²·año)
+          <input id="${prefix}EmisionesVal" type="number" min="0" max="9999" step="0.01" value="${esc(num(init?.emisionesValor))}" placeholder="Opcional">
+        </label>
+      </div>
+      <div class="edit-grid">
+        <label>Nº de registro (opcional)
+          <input id="${prefix}Registro" maxlength="80" value="${esc(init?.registro || '')}" placeholder="Ej. 2026/12345">
+        </label>
+        <label>Fecha de emisión (opcional)
+          <input id="${prefix}Fecha" type="date" value="${esc(init?.fecha || '')}">
+        </label>
+      </div>
+      <div class="edit-checks"><label><input type="checkbox" id="${prefix}Prov" ${init?.provisional ? 'checked' : ''}> Certificado <b>provisional</b> (en proyecto o en construcción)</label></div>
+      <div class="cert-pdf" id="${prefix}PdfBox" aria-live="polite"></div>
+    </div>`;
+
+  const renderPdf = (msg = '', isErr = false) => {
+    const box = $(`${prefix}PdfBox`);
+    if (!box) return;
+    const note = msg ? `<p class="cert-pdf-msg ${isErr ? 'err' : ''}">${esc(msg)}</p>` : '';
+    if (busy) {
+      box.innerHTML = `<div class="cert-pdf-row"><span class="cert-spinner" aria-hidden="true"></span><b>Subiendo PDF…</b></div>`;
+      return;
+    }
+    if (pdf) {
+      const href = certPdfHref(pdf);
+      box.innerHTML = `
+        <div class="cert-pdf-row">
+          <span class="cert-pdf-ico" aria-hidden="true">PDF</span>
+          <div class="cert-pdf-info"><b>${esc(pdf.name)}</b><small>${pdf.source === 'link' ? 'Enlace externo' : `Documento subido${pdf.size ? ` · ${formatFileSize(pdf.size)}` : ''}`}${pdfChanged ? ' · <em>se guardará al pulsar Guardar</em>' : ''}</small></div>
+        </div>
+        <div class="cert-pdf-actions">
+          <a class="btn g sm" href="${esc(href)}" target="_blank" rel="noopener">Ver</a>
+          <a class="btn g sm" href="${esc(href)}" download="${esc(pdf.name)}" target="_blank" rel="noopener">Descargar</a>
+          <label class="btn g sm" style="margin:0;cursor:pointer">Sustituir PDF<input type="file" id="${prefix}PdfFile" accept="application/pdf,.pdf" hidden></label>
+          <button type="button" class="btn bad sm" id="${prefix}PdfDel">Eliminar PDF</button>
+        </div>${note}`;
+    } else {
+      box.innerHTML = `
+        <div class="cert-pdf-actions">
+          <label class="btn sm" style="margin:0;cursor:pointer">${ICO('download')} Subir PDF del certificado<input type="file" id="${prefix}PdfFile" accept="application/pdf,.pdf" hidden></label>
+          <span class="m" style="font-size:.76rem">Máx. 15 MB</span>
+        </div>
+        <div class="cert-pdf-link">
+          <input type="url" id="${prefix}PdfUrl" placeholder="o pega un enlace https al PDF (opcional)">
+          <button type="button" class="btn g sm" id="${prefix}PdfUrlBtn">Usar enlace</button>
+        </div>${note}`;
+    }
+    const fileIn = $(`${prefix}PdfFile`);
+    if (fileIn) fileIn.onchange = async ev => {
+      const f = ev.target.files?.[0];
+      ev.target.value = '';
+      if (!f || busy) return;
+      busy = true;
+      renderPdf();
+      try {
+        const up = await uploadCertPdf(f);
+        sessionUploads.add(up.key);
+        pdf = up;
+        pdfChanged = true;
+        busy = false;
+        renderPdf('PDF subido correctamente.');
+      } catch (err) {
+        busy = false;
+        renderPdf(err.message || 'No se pudo subir el PDF.', true);
+      }
+    };
+    const delBtn = $(`${prefix}PdfDel`);
+    if (delBtn) delBtn.onclick = () => {
+      if (!window.confirm(`¿Eliminar el PDF «${pdf.name}» del certificado?\n\nEl archivo se borrará definitivamente al pulsar «Guardar». Si cancelas la edición, se conservará.`)) return;
+      pdf = null;
+      pdfChanged = true;
+      renderPdf('PDF quitado: se eliminará al guardar.');
+    };
+    const urlBtn = $(`${prefix}PdfUrlBtn`);
+    if (urlBtn) urlBtn.onclick = () => {
+      const val = $(`${prefix}PdfUrl`).value.trim();
+      const linkPdf = normalizeCertPdf({ url: val, name: decodeURIComponent(val.split('/').pop().split('?')[0] || '') || 'certificado-energetico.pdf', source: 'link', uploadedAt: new Date().toISOString(), uploadedBy: CURRENT_USER?.email || '' });
+      if (!linkPdf || !/^https:\/\//i.test(val)) { renderPdf('El enlace debe ser una dirección https:// válida.', true); return; }
+      pdf = linkPdf;
+      pdfChanged = true;
+      renderPdf('Enlace añadido: se guardará al pulsar Guardar.');
+    };
+  };
+
+  const fieldValue = id => $(`${prefix}${id}`)?.value ?? '';
+  return {
+    html,
+    bind() { renderPdf(); },
+    isBusy: () => busy,
+    /** Certificado tal como se guardará (null si no hay ningún dato). */
+    getValue() {
+      return normalizeEnergyCert({
+        provisional: Boolean($(`${prefix}Prov`)?.checked),
+        consumo: fieldValue('Consumo'),
+        emisiones: fieldValue('Emisiones'),
+        consumoValor: fieldValue('ConsumoVal'),
+        emisionesValor: fieldValue('EmisionesVal'),
+        registro: fieldValue('Registro'),
+        fecha: fieldValue('Fecha'),
+        pdf
+      }, scope);
+    },
+    /** Tras guardar en Firestore: borra los PDF que ya no se usan. keepPdf=false → el certificado se dejó de usar. */
+    async commit({ keepPdf = true } = {}) {
+      const currentKey = keepPdf && pdf?.source === 'r2' ? pdf.key : '';
+      const stale = [...sessionUploads, persistedKey].filter(k => k && k !== currentKey);
+      sessionUploads.clear();
+      persistedKey = currentKey;
+      pdfChanged = false;
+      await Promise.all([...new Set(stale)].map(deleteCertPdfObject));
+    },
+    /** Sin guardar: borra solo los PDF subidos en esta edición (el guardado anterior queda intacto). */
+    async rollback() {
+      const stale = [...sessionUploads].filter(k => k && k !== persistedKey);
+      sessionUploads.clear();
+      await Promise.all(stale.map(deleteCertPdfObject));
+    }
+  };
+}
+
+/** Resumen de un certificado (para mostrar el heredado de la promoción dentro del editor de vivienda). */
+function certSummaryHtml(cert) {
+  if (!cert) return '<span class="m">La promoción todavía no tiene certificado global: la vivienda se mostrará como <b>certificado pendiente</b>.</span>';
+  const parts = [
+    cert.consumo ? `Consumo <b class="cee-letter cee-${cert.consumo}">${cert.consumo}</b>${cert.consumoValor !== null ? ` ${String(cert.consumoValor).replace('.', ',')} kWh/m²·año` : ''}` : '',
+    cert.emisiones ? `Emisiones <b class="cee-letter cee-${cert.emisiones}">${cert.emisiones}</b>${cert.emisionesValor !== null ? ` ${String(cert.emisionesValor).replace('.', ',')} kg CO₂/m²·año` : ''}` : ''
+  ].filter(Boolean);
+  return `${parts.join(' · ') || 'Sin calificación indicada'}${cert.pdf ? ` · <a href="${esc(certPdfHref(cert.pdf))}" target="_blank" rel="noopener">Ver PDF</a>` : ' · <span class="m">sin PDF</span>'}`;
+}
+
 function estimateInlinePhotoBytes(photos) {
   return (photos || []).reduce((sum, p) => {
     const src = String(p?.src || '');
@@ -3224,6 +3518,10 @@ function getNextUnitRef() {
   });
   return 'REF-' + String(maxNum + 1).padStart(2, '0');
 }
+
+/** Certificado que aplica a la vivienda (individual > global de la promoción > antiguo > pendiente). */
+const unitCertInfo = v => resolveEnergyCert(v, getPromoById(v?.promoId || 'cadmia'));
+const ceeShort = v => unitCertInfo(v).letter || 'pendiente';
 
 function getUnitCustomPhotos(v) {
   if (!v) return [];
@@ -3301,7 +3599,9 @@ function normalizePromo(p) {
     description: String(p.description || '').trim(),
     coverUrl: p.coverUrl && isSafeImageSrc(p.coverUrl) ? String(p.coverUrl).trim() : '',
     order,
-    createdAt: p.createdAt || new Date().toISOString()
+    createdAt: p.createdAt || new Date().toISOString(),
+    // Certificado energético global de la promoción (solo metadatos; el PDF está en R2)
+    ...(normalizeEnergyCert(p.energyCert, 'promo') ? { energyCert: normalizeEnergyCert(p.energyCert, 'promo') } : {})
   };
 }
 
@@ -5562,7 +5862,7 @@ const propertyCard = v => {
     </div>
     <div class="card-media-bot">
       <span>${floorFullLabel(v.pl)} · Orientación ${esc(v.ori)}</span>
-      <span>${photos.length} foto${photos.length === 1 ? '' : 's'} · CEE ${esc(v.cee || 'A')}</span>
+      <span>${photos.length} foto${photos.length === 1 ? '' : 's'} · CEE ${esc(ceeShort(v))}</span>
     </div>
   </div>
   <div class="card-body">
@@ -6751,7 +7051,7 @@ function renderApp() {
           <div><small>Superficie</small><b>${Number(cur.m2)} m² (${priceM2} €/m²)</b></div>
           <div><small>${curIsNave ? 'Tipo / Distribución' : 'Distribución'}</small><b>${esc(unitDistLabel(cur))}</b></div>
           <div><small>Ubicación</small><b>${esc(cur.portal)} · ${floorFullLabel(cur.pl)}</b></div>
-          <div><small>Orientación</small><b>${esc(cur.ori)} · CEE ${esc(cur.cee || 'A')}</b></div>
+          <div><small>Orientación</small><b>${esc(cur.ori)} · CEE ${esc(ceeShort(cur))}</b></div>
           <div><small>Equipamiento</small><b>${curExtras || 'Sin extras'}</b></div>
         </div>
         <p class="m" style="font-size:.82rem;line-height:1.55">${esc(structureDescription(cur.desc).lead)}${structureDescription(cur.desc).sections.length ? ` <a href="#ficha/${encodeURIComponent(cur.ref)}" style="font-weight:700;color:var(--b1)">Ver descripción completa →</a>` : ''}</p>`;
@@ -8834,6 +9134,8 @@ function renderFicha(ref) {
 
   const planSvg = buildPlanSvg(v);
   const isFav = FAVS.includes(v.ref);
+  const certInfo = unitCertInfo(v);
+  const elevator = resolveElevator(v);
   const rentVal = Number(v.r) || 0;
 
   $('v-ficha').innerHTML = `
@@ -8900,7 +9202,7 @@ function renderFicha(ref) {
         </div>
         <div class="ficha-price-col">
           <div class="price" style="font-size:1.7rem">${eur(rentVal)}<small class="m">/mes</small></div>
-          <span class="cee-badge">CEE: ${esc(v.cee || 'A')}</span>
+          <span class="cee-badge ${certInfo.pending ? 'pending' : ''}">CEE: ${certInfo.pending ? 'Pendiente' : esc(certInfo.letter || '—')}</span>
         </div>
       </div>
 
@@ -8910,7 +9212,7 @@ function renderFicha(ref) {
         <div class="spec-box"><small>Promoción</small><b>${esc(promo.name)}</b></div>
         <div class="spec-box"><small>Superficie</small><b>${Number(v.m2)} m²</b></div>
         <div class="spec-box"><small>${isNave ? 'Tipo / Distribución' : 'Distribución'}</small><b>${esc(unitDistLabel(v))}</b></div>
-        <div class="spec-box"><small>${isNave ? 'Planta / Acceso' : 'Planta / Ascensor'}</small><b>${isNave ? (Number(v.pl) === 0 ? 'Planta baja · Acceso rodado' : floorFullLabel(v.pl)) : `${floorFullLabel(v.pl)} · Sí`}</b></div>
+        <div class="spec-box"><small>${isNave ? (elevator.manual ? 'Planta / Ascensor' : 'Planta / Acceso') : 'Planta / Ascensor'}</small><b>${isNave && !elevator.manual ? (Number(v.pl) === 0 ? 'Planta baja · Acceso rodado' : floorFullLabel(v.pl)) : `${floorFullLabel(v.pl)} · ${esc(elevator.label)}`}</b></div>
         <div class="spec-box"><small>Orientación</small><b>${esc(v.ori)}</b></div>
         <div class="spec-box"><small>${isNave ? 'Patio / Muelle' : 'Terraza'}</small><b>${v.t ? (isNave ? 'Sí, incluido' : 'Sí, incluida') : 'No'}</b></div>
         <div class="spec-box"><small>${isNave ? 'Parking y Oficina' : 'Garaje y Trastero'}</small><b>${isNave ? `${v.g ? 'Parking sí' : 'Sin parking'} · ${v.tr ? 'Oficina sí' : 'Sin oficina'}` : `${v.g ? 'Garaje sí' : 'Sin garaje'} · ${v.tr ? 'Trastero sí' : 'Sin trastero'}`}</b></div>
@@ -8919,7 +9221,7 @@ function renderFicha(ref) {
 
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">
         <button type="button" class="btn g sm btn-fav ${isFav ? 'on' : ''}" data-fav="${safeRef}" aria-pressed="${isFav}" title="${isFav ? 'Quitar de favoritas' : 'Guardar en favoritas'}">${ICO('heart')}<span class="fav-lbl">${isFav ? ' Guardada' : ' Favorita'}</span></button>
-        <button type="button" class="btn g sm" id="dlCeeBtn">${ICO('file')} Certificado Energético (${esc(v.cee || 'A')})</button>
+        <button type="button" class="btn g sm" id="dlCeeBtn">${ICO('file')} Certificado Energético (${certInfo.pending ? 'pendiente' : esc(certInfo.letter || 'ver')})</button>
         ${bookable
           ? `<button type="button" class="btn sm" id="scrollToFormBtn">Solicitar ${isNave ? 'nave' : 'vivienda'} ↓</button>`
           : unitPublic
@@ -9119,16 +9421,32 @@ function renderFicha(ref) {
   $('dlUnitQrSvg').onclick = () => downloadQrSvg(shareUrl, `QR_${v.ref}_Deltacor`, `DELTACOR · ${v.ref}`, `${promo.name.toUpperCase()} · ${qrKindLbl} · ${eur(v.r)}/MES`);
 
   $('dlCeeBtn').onclick = () => {
+    const info = unitCertInfo(v);
+    const c = info.cert;
+    const scale = (label, letter, value, unit) => letter ? `
+        <div class="cee-row"><span class="cee-row-lbl">${label}</span>
+          <div class="cee-scale" aria-label="${label}: clase ${letter}">${CEE_LETTERS.map(l => `<span class="cee-step cee-${l} ${l === letter ? 'on' : ''}">${l}</span>`).join('')}</div>
+          ${value !== null && value !== undefined ? `<span class="m" style="font-size:.8rem">${String(value).replace('.', ',')} ${unit}</span>` : ''}
+        </div>` : '';
+    const pdfHref = c?.pdf ? certPdfHref(c.pdf) : '';
     $('dlg').classList.remove('wide');
     $('dlg').innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px">
         <h3>Certificado de Eficiencia Energética · ${safeRef}</h3>
         <button type="button" class="icon-btn" data-close-dlg aria-label="Cerrar">✕</button>
       </div>
-      <p class="m" style="margin:10px 0">${esc(promo.name)} · Deltacor Properties S.L.</p>
-      <div style="background:#5a8e1b;color:#fff;padding:14px;border-radius:4px;font-weight:700;font-size:1rem">Calificación Energética: CLASE ${esc(v.cee || 'A')} (Consumo &lt; 28 kWh/m²·año)</div>
-      <p class="m" style="margin-top:10px">Documento informativo provisional. El certificado oficial visado se entrega junto con el contrato de arrendamiento.</p>
-      <div style="margin-top:14px;text-align:right"><button type="button" class="btn sm" data-close-dlg>Cerrar</button></div>`;
+      <p class="m" style="margin:6px 0 10px">${esc(promo.name)} · Deltacor Properties S.L.</p>
+      ${info.pending
+        ? `<div class="cert-pending"><b>Certificado pendiente</b><br><span class="m">El certificado de eficiencia energética de esta vivienda aún no está disponible. Puedes solicitarlo junto con tu candidatura.</span></div>`
+        : `<p class="cert-tag-row">${info.source === 'promo' ? '<span class="cert-tag global">Global de la promoción</span>' : info.source === 'unit' ? '<span class="cert-tag own">Certificado individual de la vivienda</span>' : '<span class="cert-tag">Calificación indicada</span>'}${c?.provisional ? ' <span class="cert-tag prov">Provisional</span>' : ''}</p>
+        ${scale('Consumo de energía', c?.consumo, c?.consumoValor, 'kWh/m²·año')}
+        ${scale('Emisiones de CO₂', c?.emisiones, c?.emisionesValor, 'kg CO₂/m²·año')}
+        ${c?.registro || c?.fecha ? `<p class="m" style="font-size:.8rem;margin-top:8px">${c.registro ? `Nº de registro: <b>${esc(c.registro)}</b>` : ''}${c.registro && c.fecha ? ' · ' : ''}${c.fecha ? `Fecha: <b>${esc(new Date(`${c.fecha}T12:00:00`).toLocaleDateString('es-ES'))}</b>` : ''}</p>` : ''}
+        ${info.source === 'promo' ? '<p class="m" style="font-size:.78rem;margin-top:8px">Certificado común a las viviendas de la promoción.</p>' : ''}
+        ${pdfHref
+          ? `<div class="cta" style="margin-top:12px"><a class="btn sm" href="${esc(pdfHref)}" target="_blank" rel="noopener">${ICO('file')} Ver certificado (PDF)</a><a class="btn g sm" href="${esc(pdfHref)}" download="${esc(c.pdf.name)}" target="_blank" rel="noopener">${ICO('download')} Descargar</a></div>`
+          : '<p class="m" style="margin-top:10px;font-size:.8rem">El documento del certificado se facilita junto con el contrato de arrendamiento o bajo petición.</p>'}`}
+      <div style="margin-top:14px;text-align:right"><button type="button" class="btn g sm" data-close-dlg>Cerrar</button></div>`;
     safeShowModal($('dlg'));
   };
 }
@@ -9150,6 +9468,8 @@ function openPromoEditorModal(existingPromo = null, onSaved = null) {
   const curFeatured = existingPromo ? Boolean(existingPromo.isFeatured) : false;
   const curVisible = existingPromo ? isPromoPublic(existingPromo) : true;
   let coverUrl = existingPromo?.coverUrl && isSafeImageSrc(existingPromo.coverUrl) ? existingPromo.coverUrl : '';
+  const promoCertEd = createCertEditor('peCert', existingPromo?.energyCert, { scope: 'promo' });
+  const inheritingUnits = existingPromo ? getAllPromoUnits(existingPromo.id).filter(u => u.ceeMode !== 'own').length : 0;
 
   dlg.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px">
@@ -9222,6 +9542,12 @@ function openPromoEditorModal(existingPromo = null, onSaved = null) {
         <div id="peCoverPreview" style="margin-top:10px"></div>
       </div>
 
+      <fieldset class="cert-box cert-global">
+        <legend>Certificado de eficiencia energética <span class="cert-tag global">Global de la promoción</span></legend>
+        <p class="m" style="font-size:.78rem;margin:0 0 10px">Se aplica a todas las viviendas de la promoción que no tengan certificado individual${inheritingUnits ? ` (ahora: <b>${inheritingUnits}</b> vivienda${inheritingUnits === 1 ? '' : 's'})` : ''}. Al cambiarlo, se actualizan todas automáticamente.</p>
+        ${promoCertEd.html}
+      </fieldset>
+
       <div id="peError" style="color:var(--bad-tx);font-size:.82rem;font-weight:600;margin:10px 0" hidden></div>
 
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
@@ -9231,6 +9557,10 @@ function openPromoEditorModal(existingPromo = null, onSaved = null) {
     </form>`;
 
   safeShowModal(dlg);
+  promoCertEd.bind();
+  // Si se cierra sin guardar (Cancelar, ✕ o Esc), se borran los PDF subidos en esta edición
+  let promoCertCommitted = false;
+  dlg.addEventListener('close', () => { if (!promoCertCommitted) promoCertEd.rollback(); }, { once: true });
 
   const renderCoverPreview = () => {
     const src = coverUrl && isSafeImageSrc(coverUrl) ? coverUrl : (getPromoPhotos()[0]?.src || '');
@@ -9321,6 +9651,8 @@ function openPromoEditorModal(existingPromo = null, onSaved = null) {
     if (name.length < 2) { $('peError').textContent = 'Indica el nombre de la promoción.'; $('peError').hidden = false; $('peName').focus(); return; }
     if (location.length < 2) { $('peError').textContent = 'Indica la ubicación de la promoción.'; $('peError').hidden = false; $('peLocation').focus(); return; }
     if (finalCover && !isSafeImageSrc(finalCover)) { $('peError').textContent = 'La URL de portada debe empezar por https:// o http://'; $('peError').hidden = false; return; }
+    if (promoCertEd.isBusy()) { $('peError').textContent = 'Espera a que termine de subirse el PDF del certificado.'; $('peError').hidden = false; return; }
+    const energyCert = promoCertEd.getValue();
 
     let promoId = assignedPromoId;
     if (!promoId) {
@@ -9351,6 +9683,7 @@ function openPromoEditorModal(existingPromo = null, onSaved = null) {
       summary,
       description,
       coverUrl: finalCover,
+      energyCert,
       order: baseExisting ? Number(baseExisting.order || 1) : (maxOrder + 1)
     });
     delete updated.deleted;
@@ -9369,6 +9702,7 @@ function openPromoEditorModal(existingPromo = null, onSaved = null) {
     let savedPromo;
     if (existingIdx >= 0) {
       Object.assign(PROMOS[existingIdx], updated);
+      if (!updated.energyCert) delete PROMOS[existingIdx].energyCert;
       savedPromo = PROMOS[existingIdx];
     } else {
       PROMOS.push(updated);
@@ -9405,6 +9739,9 @@ function openPromoEditorModal(existingPromo = null, onSaved = null) {
       return;
     }
 
+    // Guardado en Firestore: ahora sí se borran los PDF sustituidos o eliminados
+    promoCertCommitted = true;
+    promoCertEd.commit();
     closePromoModal();
     notify(isNew
       ? `Promoción «${name}» creada y guardada en Firestore${isFeatured ? ' (portada)' : ''}`
@@ -9880,10 +10217,17 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
   const curTipo = existingUnit && isNaveUnit(existingUnit) ? 'nave' : 'piso';
   const curOri = existingUnit?.ori || 'Sur';
   const curSt = existingUnit?.st || 'D';
-  const curCee = existingUnit?.cee || 'A';
+  const curAsc = existingUnit?.asc === true ? 'si' : existingUnit?.asc === false ? 'no' : '';
+  // Certificado: modo guardado; en registros antiguos se hereda el global si la promoción lo tiene
+  const curPromoCert = normalizeEnergyCert(getPromoById(existingUnit?.promoId || 'cadmia')?.energyCert, 'promo');
+  const curCeeMode = existingUnit?.ceeMode === 'own' || existingUnit?.ceeMode === 'promo'
+    ? existingUnit.ceeMode
+    : (existingUnit && !curPromoCert && existingUnit.cee ? 'own' : 'promo');
+  const unitCertEd = createCertEditor('ueCert',
+    existingUnit?.ceeMode === 'own' ? existingUnit.energyCert : (existingUnit?.cee ? { consumo: existingUnit.cee } : null),
+    { scope: 'unit' });
   const curActive = existingUnit ? (isDraft ? false : existingUnit.active !== false) : true;
   const orientations = ['Sur', 'Sureste', 'Suroeste', 'Este', 'Oeste', 'Norte', 'Noreste', 'Noroeste'];
-  const ceeOpts = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
 
   const initRentVal = existingUnit && Number(existingUnit.r) > 0 ? Number(existingUnit.r) : '';
   const initHabsVal = existingUnit
@@ -9975,11 +10319,6 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
             ${orientations.map(o => `<option value="${o}" ${curOri === o ? 'selected' : ''}>${o}</option>`).join('')}
           </select>
         </label>
-        <label>Certificado CEE *
-          <select id="ueCee">
-            ${ceeOpts.map(c => `<option value="${c}" ${curCee === c ? 'selected' : ''}>Clase ${c}</option>`).join('')}
-          </select>
-        </label>
         <label>Enlace Rentger (opcional)
           <input id="ueRentger" type="url" value="${esc(existingUnit?.rentgerUrl || '')}" placeholder="https://app.rentger.com/...">
         </label>
@@ -9990,7 +10329,23 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
         <label><input type="checkbox" id="ueTerraza" ${existingUnit?.t ? 'checked' : ''}> <span id="ueTerrazaLbl">Terraza</span></label>
         <label><input type="checkbox" id="ueGaraje" ${existingUnit ? (existingUnit.g ? 'checked' : '') : 'checked'}> <span id="ueGarajeLbl">Plaza de garaje</span></label>
         <label><input type="checkbox" id="ueTrastero" ${existingUnit?.tr ? 'checked' : ''}> <span id="ueTrasteroLbl">Trastero</span></label>
+        <div class="seg-field" role="radiogroup" aria-label="Ascensor">
+          <span>Ascensor</span>
+          <label><input type="radio" name="ueAsc" value="" ${curAsc === '' ? 'checked' : ''}> Sin indicar</label>
+          <label><input type="radio" name="ueAsc" value="si" ${curAsc === 'si' ? 'checked' : ''}> Sí</label>
+          <label><input type="radio" name="ueAsc" value="no" ${curAsc === 'no' ? 'checked' : ''}> No</label>
+        </div>
       </div>
+
+      <fieldset class="cert-box">
+        <legend>Certificado de eficiencia energética</legend>
+        <div class="seg-field" role="radiogroup" aria-label="Certificado que utiliza">
+          <label><input type="radio" name="ueCeeMode" value="promo" ${curCeeMode === 'promo' ? 'checked' : ''}> Usar el <b>global de la promoción</b></label>
+          <label><input type="radio" name="ueCeeMode" value="own" ${curCeeMode === 'own' ? 'checked' : ''}> <b>Certificado individual</b> de esta vivienda</label>
+        </div>
+        <div id="ueCeeInherited" class="cert-inherit"></div>
+        <div id="ueCeeOwn"><p class="cert-tag-row"><span class="cert-tag own">Individual de la vivienda</span> <span class="m" style="font-size:.76rem">Tiene prioridad sobre el global y no lo modifica.</span></p>${unitCertEd.html}</div>
+      </fieldset>
 
       <label><span id="ueDescLbl">Descripción completa de la vivienda *</span>
         <textarea id="ueDesc" rows="5" required placeholder="Describe distribución, calidades, luminosidad, equipamiento y extras...">${esc(existingUnit?.desc || '')}</textarea>
@@ -10067,6 +10422,22 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
     </form>`;
 
   safeShowModal(dlg);
+  unitCertEd.bind();
+  let unitCertCommitted = false;
+  dlg.addEventListener('close', () => { if (!unitCertCommitted) unitCertEd.rollback(); }, { once: true });
+  const syncCeeMode = () => {
+    const mode = dlg.querySelector('input[name="ueCeeMode"]:checked')?.value || 'promo';
+    const promoNow = getPromoById($('uePromo')?.value || 'cadmia');
+    const promoCert = normalizeEnergyCert(promoNow?.energyCert, 'promo');
+    $('ueCeeOwn').hidden = mode !== 'own';
+    $('ueCeeInherited').hidden = mode !== 'promo';
+    $('ueCeeInherited').innerHTML = `<p class="cert-tag-row"><span class="cert-tag global">Global de la promoción</span>${promoCert?.provisional ? ' <span class="cert-tag prov">Provisional</span>' : ''}</p>
+      <p style="margin:6px 0 0;font-size:.84rem">${certSummaryHtml(promoCert)}</p>
+      ${promoCert ? `<p class="m" style="margin:6px 0 0;font-size:.76rem">El documento y la calificación proceden de «${esc(promoNow?.name || '')}». Si se actualiza el certificado de la promoción, esta vivienda lo reflejará automáticamente.</p>` : ''}`;
+  };
+  dlg.querySelectorAll('input[name="ueCeeMode"]').forEach(r => r.addEventListener('change', syncCeeMode));
+  $('uePromo')?.addEventListener('change', syncCeeMode);
+  syncCeeMode();
 
   const errBox = $('ueError');
   const photoBox = $('uePhotoBox');
@@ -10349,7 +10720,9 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
     const rawPl = $('uePlanta').value.trim();
     const pl = rawPl === '' ? Number.NaN : Number(rawPl);
     const ori = $('ueOri').value;
-    const cee = $('ueCee').value;
+    const ascChoice = parseElevatorChoice(dlg.querySelector('input[name="ueAsc"]:checked')?.value || '');
+    const ceeMode = dlg.querySelector('input[name="ueCeeMode"]:checked')?.value === 'own' ? 'own' : 'promo';
+    const ownCert = ceeMode === 'own' ? unitCertEd.getValue() : null;
     const rentgerUrl = $('ueRentger').value.trim();
     const t = $('ueTerraza').checked;
     const g = $('ueGaraje').checked;
@@ -10391,6 +10764,8 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
     if (rentgerUrl && !isSafeHttpUrl(rentgerUrl)) { showErr('La URL de Rentger debe ser una dirección web válida (https://...)'); $('ueRentger').focus(); return; }
     if (finalPlanUrl && !isSafeImageSrc(finalPlanUrl)) { showErr('La URL del plano debe empezar por https:// o http:// (o subir una imagen desde tu dispositivo).'); $('uePlanUrl').focus(); return; }
     if (desc.length < 10) { showErr(`Completa la descripción de ${isNave ? 'la nave' : 'la vivienda'} (mínimo 10 caracteres).`); $('ueDesc').focus(); return; }
+    if (unitCertEd.isBusy()) { showErr('Espera a que termine de subirse el PDF del certificado.'); return; }
+    if (ceeMode === 'own' && !ownCert) { showErr('Certificado individual: indica al menos la calificación o sube el PDF, o elige «Usar el global de la promoción».'); return; }
     if (isNew && unitPhotos.length === 0) {
       photoBox.classList.add('err');
       showErr(`Para añadir ${isNave ? 'una nave nueva' : 'una vivienda nueva'} debes subir o añadir al menos 1 fotografía.`);
@@ -10437,7 +10812,7 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
       ori,
       r,
       st,
-      cee,
+      ceeMode,
       photoIdx: baseUnit?.photoIdx || ((V.length % 5) + 1),
       customPhotoUrl: sanitizedPhotos[0]?.src || '',
       customPhotos: sanitizedPhotos,
@@ -10458,6 +10833,18 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
     }
     delete updatedUnit.deleted;
     delete updatedUnit.needsDetails;
+    // Ascensor: solo se guarda si el administrador lo indica (sin valor = sin campo en Firestore)
+    if (ascChoice === undefined) delete updatedUnit.asc; else updatedUnit.asc = ascChoice;
+    // Certificado individual: solo en modo «individual»; al heredar, la vivienda no guarda copia del global
+    if (ownCert) {
+      updatedUnit.energyCert = ownCert;
+      updatedUnit.cee = ownCert.consumo || ownCert.emisiones || '';
+      if (!updatedUnit.cee) delete updatedUnit.cee;
+    } else {
+      delete updatedUnit.energyCert;
+      delete updatedUnit.cee;
+    }
+    const UNIT_OPTIONAL_KEYS = ['asc', 'energyCert', 'cee'];
 
     if (renaming) {
       savingUnit = true;
@@ -10493,6 +10880,8 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
       previewRef = ref;
       refreshAllPropertyViews();
       if (typeof onSaved === 'function') onSaved(V.find(x => x.ref === ref) || updatedUnit);
+      unitCertCommitted = true;
+      unitCertEd.commit({ keepPdf: ceeMode === 'own' });
       closeModal();
       notify(`Referencia cambiada: ${oldRef} → ${ref}${affectedSols.length ? ` · ${affectedSols.length} candidatura${affectedSols.length === 1 ? '' : 's'} actualizada${affectedSols.length === 1 ? '' : 's'}` : ''}`);
       return;
@@ -10502,6 +10891,7 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
     if (existingIdx >= 0) {
       Object.assign(V[existingIdx], updatedUnit);
       delete V[existingIdx].needsDetails;
+      UNIT_OPTIONAL_KEYS.forEach(k => { if (!(k in updatedUnit)) delete V[existingIdx][k]; });
       targetUnit = V[existingIdx];
     } else {
       V.push(updatedUnit);
@@ -10535,6 +10925,8 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
       return;
     }
 
+    unitCertCommitted = true;
+    unitCertEd.commit({ keepPdf: ceeMode === 'own' });
     closeModal();
     if (isDraft) {
       const remDrafts = getAllPromoUnits(promoId).filter(u => u.needsDetails).length;
@@ -11061,7 +11453,7 @@ function renderAdmin(subTab) {
           <td>
             <div style="font-size:.7rem;font-weight:800;color:var(--b1);text-transform:uppercase;letter-spacing:.04em">${esc(pr.name)}${vNave ? ' <span class="st NAVE" style="font-size:.58rem;padding:1px 5px;margin-left:4px">NAVE</span>' : ''}${isPending ? ' <span class="st R" style="font-size:.58rem;padding:1px 6px;margin-left:4px">PENDIENTE DETALLES</span>' : ''}</div>
             ${v.nombre ? `<b>${esc(v.nombre)}</b>` : '<span class="m" style="font-style:italic">Sin nombre (completar detalles)</span>'}
-            <div class="m" style="font-size:.74rem">${esc(v.portal || 'Portal pend.')} · ${plTxt} · ${esc(v.ori || 'Sur')} · CEE ${esc(v.cee || 'A')}</div>
+            <div class="m" style="font-size:.74rem">${esc(v.portal || 'Portal pend.')} · ${plTxt} · ${esc(v.ori || 'Sur')} · CEE ${esc(ceeShort(v))}${v.ceeMode === 'own' ? ' (individual)' : unitCertInfo(v).source === 'promo' ? ' (global)' : ''}</div>
           </td>
           <td>
             ${distTxt} · ${m2Txt}

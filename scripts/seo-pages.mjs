@@ -10,7 +10,7 @@
 // ============================================================================
 import fs from 'fs';
 import path from 'path';
-import { structureDescription } from '../src/units.js';
+import { structureDescription, resolveEnergyCert, resolveElevator } from '../src/units.js';
 
 export const BRAND = 'Deltacor Properties';
 const REGION = 'Comunidad de Madrid';
@@ -378,7 +378,8 @@ export function writeSeoPages({ outDir, siteUrl, catalog = null }) {
       u.pl !== undefined && u.pl !== null && u.pl !== '' ? [`${u.pl}ª`, 'Planta'] : null,
       u.portal ? [u.portal, 'Portal'] : null,
       u.ori ? [u.ori, 'Orientación'] : null,
-      u.cee ? [u.cee, 'Certificado energético'] : null,
+      (() => { const ce = resolveEnergyCert(u, p); return ce.pending ? ['Pendiente', 'Certificado energético'] : [`${ce.letter || '—'}${ce.cert?.provisional ? ' (provisional)' : ''}`, 'Certificado energético']; })(),
+      resolveElevator(u).manual ? [resolveElevator(u).label, 'Ascensor'] : null,
       extras.length ? [extras.join(', '), 'Incluye'] : null,
       String(u.st || 'D') === 'R' ? ['Reservada', 'Estado'] : ['Disponible', 'Estado']
     ].filter(Boolean);

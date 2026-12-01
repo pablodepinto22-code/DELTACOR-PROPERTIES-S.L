@@ -194,7 +194,7 @@ export function generateBulkDraftUnits({
       ori: 'Sur',
       r: 0,
       st: safeSt,
-      cee: 'A',
+      ceeMode: 'promo', // los borradores heredan el certificado global de su promoción (o «pendiente»)
       photoIdx: ((i % 5) + 1),
       customPhotoUrl: '',
       customPhotos: [],
@@ -490,4 +490,105 @@ export function structureDescription(text, { leadMaxChars = 320 } = {}) {
 
   const isLong = sections.length > 0 || lead.length > leadMaxChars + 60;
   return { lead, sections, isLong };
+}
+
+/* --------------------------------------------------------------------------
+   Ascensor (dato manual de cada vivienda)
+   -------------------------------------------------------------------------- */
+
+/**
+ * Ascensor de una vivienda. El valor manual (`asc`: true/false) siempre manda. Sin valor (registros
+ * antiguos o «sin indicar») se conserva el comportamiento anterior de la web: los pisos se mostraban
+ * con ascensor y las naves no indican ascensor.
+ * @returns {{ value: boolean|null, label: string, manual: boolean }}
+ */
+export function resolveElevator(unit) {
+  if (unit && (unit.asc === true || unit.asc === false)) {
+    return { value: unit.asc, label: unit.asc ? 'Sí' : 'No', manual: true };
+  }
+  if (isNaveUnit(unit)) return { value: null, label: '', manual: false };
+  return { value: true, label: 'Sí', manual: false };
+}
+
+/** Valor del selector «Ascensor» del editor: 'si' | 'no' | '' (sin indicar) → true | false | undefined. */
+export const parseElevatorChoice = choice => (choice === 'si' ? true : choice === 'no' ? false : undefined);
+
+/* --------------------------------------------------------------------------
+   Certificados de eficiencia energética (global de promoción e individual de vivienda)
+   -------------------------------------------------------------------------- */
+export const CEE_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+const ceeLetter = v => (CEE_LETTERS.includes(String(v || '').trim().toUpperCase()) ? String(v).trim().toUpperCase() : '');
+const certNumber = v => {
+  const n = Number(String(v ?? '').replace(',', '.'));
+  return v === '' || v === null || v === undefined || !Number.isFinite(n) || n < 0 || n > 9999 ? null : Math.round(n * 100) / 100;
+};
+
+/** Enlace válido para un PDF: https, o ruta del propio sitio a /certificados/ (R2 servido por la web). */
+export function isSafeCertUrl(url) {
+  const u = String(url || '').trim();
+  if (/^https:\/\/[^\s"'<>]+$/i.test(u)) return true;
+  return /^\/?certificados\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.pdf$/.test(u.replace(/^\.\//, ''));
+}
+
+/** Referencia al PDF guardada en Firestore (solo metadatos: nunca el contenido del archivo). */
+export function normalizeCertPdf(pdf) {
+  if (!pdf || typeof pdf !== 'object' || !isSafeCertUrl(pdf.url)) return null;
+  const key = String(pdf.key || '');
+  const source = pdf.source === 'link' ? 'link' : 'r2';
+  return {
+    url: String(pdf.url).trim(),
+    key: source === 'r2' && /^certificados\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.pdf$/.test(key) ? key : '',
+    name: String(pdf.name || 'certificado-energetico.pdf').slice(0, 120),
+    size: Number.isFinite(Number(pdf.size)) && Number(pdf.size) > 0 ? Math.round(Number(pdf.size)) : 0,
+    uploadedAt: String(pdf.uploadedAt || '').slice(0, 40),
+    uploadedBy: String(pdf.uploadedBy || '').slice(0, 160),
+    source
+  };
+}
+
+/**
+ * Certificado normalizado. Devuelve null si no hay ningún dato (así no se guardan objetos vacíos).
+ * Campos: calificación de consumo y de emisiones (A–G), valores numéricos opcionales, nº de registro,
+ * fecha, «provisional» y el PDF.
+ */
+export function normalizeEnergyCert(raw, scope = 'unit') {
+  if (!raw || typeof raw !== 'object') return null;
+  const cert = {
+    scope: scope === 'promo' ? 'promo' : 'unit',
+    provisional: Boolean(raw.provisional),
+    consumo: ceeLetter(raw.consumo),
+    emisiones: ceeLetter(raw.emisiones),
+    consumoValor: certNumber(raw.consumoValor),
+    emisionesValor: certNumber(raw.emisionesValor),
+    registro: String(raw.registro || '').trim().slice(0, 80),
+    fecha: /^\d{4}-\d{2}-\d{2}$/.test(String(raw.fecha || '')) ? String(raw.fecha) : '',
+    pdf: normalizeCertPdf(raw.pdf)
+  };
+  return hasEnergyCertData(cert) ? cert : null;
+}
+
+export const hasEnergyCertData = c => Boolean(c && (c.consumo || c.emisiones || c.pdf || c.registro || c.consumoValor !== null && c.consumoValor !== undefined || c.emisionesValor !== null && c.emisionesValor !== undefined));
+
+/**
+ * Certificado que aplica a una vivienda (prioridad):
+ *  1. Individual de la vivienda (ceeMode 'own' con datos).
+ *  2. Global de su promoción (si existe), salvo que la vivienda tenga certificado individual.
+ *  3. Registros antiguos: la letra «cee» que tenían (sin documento), si la vivienda no se ha
+ *     configurado expresamente para heredar.
+ *  4. Ninguno → pendiente.
+ * @returns {{ source: 'unit'|'promo'|'legacy'|'none', letter: string, cert: object|null, label: string, pending: boolean }}
+ */
+export function resolveEnergyCert(unit, promo) {
+  const mode = unit?.ceeMode === 'own' ? 'own' : unit?.ceeMode === 'promo' ? 'promo' : '';
+  const own = mode === 'own' ? normalizeEnergyCert(unit?.energyCert, 'unit') : null;
+  if (own) return { source: 'unit', letter: own.consumo || own.emisiones || '', cert: own, label: 'Certificado individual de la vivienda', pending: false };
+  const global = normalizeEnergyCert(promo?.energyCert, 'promo');
+  if (global) {
+    return { source: 'promo', letter: global.consumo || global.emisiones || '', cert: global, label: `Global de la promoción${global.provisional ? ' · Provisional' : ''}`, pending: false };
+  }
+  const legacy = ceeLetter(unit?.cee);
+  if (legacy && mode !== 'promo') {
+    return { source: 'legacy', letter: legacy, cert: { scope: 'unit', provisional: false, consumo: legacy, emisiones: '', consumoValor: null, emisionesValor: null, registro: '', fecha: '', pdf: null }, label: 'Calificación indicada para la vivienda', pending: false };
+  }
+  return { source: 'none', letter: '', cert: null, label: 'Certificado pendiente', pending: true };
 }
