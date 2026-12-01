@@ -330,3 +330,29 @@ test('solicitud enviada: el aviso al usuario no muestra errores técnicos (p. ej
   assert.doesNotMatch(appJs, /sin sincronización en nube/);
   assert.match(appJs, /`Candidatura \$\{payload\.id\} registrada correctamente\. Puedes seguirla en tu área de clientes\.`/);
 });
+
+test('accesibilidad: contraste WCAG AA (≥ 4,5:1) del verde de marca en modo claro y oscuro', () => {
+  const lum = hex => {
+    const c = hex.replace('#', '').match(/../g).map(x => parseInt(x, 16) / 255).map(x => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  const expand = h => (h.length === 4 ? `#${h[1]}${h[1]}${h[2]}${h[2]}${h[3]}${h[3]}` : h);
+  const vars = block => Object.fromEntries([...block.matchAll(/--([\w-]+):(#[0-9a-fA-F]{3,6})\b/g)].map(m => [m[1], expand(m[2])]));
+  const light = vars(css.slice(0, css.indexOf(':root[data-theme="dark"]')));
+  const dark = { ...light, ...vars(css.slice(css.indexOf(':root[data-theme="dark"]'), css.indexOf('}', css.indexOf(':root[data-theme="dark"]')))) };
+  // Fondo de .tag / estados seleccionados: --b1-soft (verde al 12–15 %) sobre la tarjeta
+  const mix = (fg, bg, a) => '#' + [0, 2, 4].map(i => Math.round(parseInt(fg.slice(1 + i, 3 + i), 16) * a + parseInt(bg.slice(1 + i, 3 + i), 16) * (1 - a)).toString(16).padStart(2, '0')).join('');
+  for (const [name, t, soft] of [['claro', light, mix('#84bd38', light.bg, 0.12)], ['oscuro', dark, mix('#88c23b', dark.bg, 0.15)]]) {
+    assert.ok(ratio(t['on-b1'], t.b1) >= 4.5, `${name}: texto de botones sobre el verde (${ratio(t['on-b1'], t.b1).toFixed(2)})`);
+    assert.ok(ratio(t.b1, t.bg) >= 4.5, `${name}: verde como texto sobre el fondo (${ratio(t.b1, t.bg).toFixed(2)})`);
+    assert.ok(ratio(t['tag-tx'], soft) >= 4.5, `${name}: etiquetas verdes (${ratio(t['tag-tx'], soft).toFixed(2)})`);
+    assert.ok(ratio(t['tag-tx'], t.card2) >= 4.5, `${name}: botón blanco al pasar el ratón (${ratio(t['tag-tx'], t.card2).toFixed(2)})`);
+    assert.ok(ratio(t['on-b1'], t.b3) >= 4.5, `${name}: botón al pasar el ratón (${ratio(t['on-b1'], t.b3).toFixed(2)})`);
+  }
+  // Botones de aprobar / borrar: texto blanco propio (no heredan el oscuro del modo oscuro)
+  assert.match(css, /\.btn\.ok\{background:#4a7f15;border-color:#4a7f15;color:#fff\}/);
+  assert.match(css, /\.btn\.bad\{background:#b91c1c;border-color:#b91c1c;color:#fff\}/);
+  assert.ok(ratio('#ffffff', '#4a7f15') >= 4.5 && ratio('#ffffff', '#b91c1c') >= 4.5);
+  assert.doesNotMatch(css + html, /#6da625/i, 'Sin restos del verde anterior');
+});
