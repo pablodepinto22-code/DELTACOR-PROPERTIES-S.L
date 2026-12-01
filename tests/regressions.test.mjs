@@ -114,7 +114,7 @@ test('auto-reparación de Cadmia: no recrea ni recoloca REF-01…45 cuando hay d
 test('inventario: modo «Editar varias» con guardado conjunto en un único lote', () => {
   assert.match(html, /id="bulkEditToggleBtn"/);
   assert.match(html, /id="bulkSaveBtn"/);
-  assert.match(html, /const plan = planBulkUnitEdit\(\{ units: V, edits, promoIds: new Set\(PROMOS\.map\(p => p\.id\)\) \}\);/);
+  assert.match(html, /const plan = planBulkUnitEdit\(\{ units: V, edits, promoIds: new Set\(\[\.\.\.PROMOS\.map\(p => p\.id\), SIN_PROMO_ID\]\) \}\);/, 'Acepta las promociones y «sin promoción»');
   // Las referencias antiguas se borran en el mismo lote en que se guardan las nuevas
   assert.match(html, /\.\.\.plan\.deleteRefs\.map\(r => \(\{ type: 'delete', ref: doc\(fbDb, 'viviendas', String\(r\)\) \}\)\)/);
   assert.match(html, /const solsUpdated = propagateUnitRefRenames\(plan\.renames\);/);
@@ -253,4 +253,13 @@ test('panel de admin: navegación agrupada y accesible sin perder secciones ni i
   assert.match(html, /<section id="admBody" aria-labelledby="admTitle" tabindex="-1"><\/section>/);
   assert.match(html, /data-adm-skip>Saltar al contenido/);
   assert.doesNotMatch(html, /<h2>Gestión de Promociones · Deltacor Properties<\/h2>/);
+});
+
+test('viviendas independientes (sin promoción): editor, filtros, visitas y reparación automática', () => {
+  assert.match(html, /<option value="\$\{SIN_PROMO_ID\}" \$\{curPromoId === SIN_PROMO_ID \? 'selected' : ''\}>— Sin promoción \(vivienda independiente\) —<\/option>/);
+  assert.match(html, /id="ueUbicacion"/);
+  assert.match(html, /if \(pid === SIN_PROMO_ID\) return STANDALONE_PROMO;/, 'getPromoById ya no la mete en la primera promoción');
+  assert.match(html, /const promoIdSet = new Set\(\[\.\.\.PROMOS\.map\(p => p\.id\), SIN_PROMO_ID\]\);/, 'La reparación automática no las recoloca en Cadmia');
+  assert.match(html, /promoId: prop \? visitGroupIdFor\(prop\) : 'cadmia',/, 'Cada independiente tiene su propio calendario de visitas');
+  assert.match(html, /data-cat-promo="\$\{SIN_PROMO_ID\}"/, 'Filtro en el catálogo público');
 });

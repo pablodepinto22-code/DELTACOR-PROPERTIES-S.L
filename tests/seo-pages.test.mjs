@@ -130,3 +130,19 @@ test('títulos: nunca se recortan a mitad de la marca', async () => {
   assert.doesNotMatch(seoTitle('Residencial Cadmia II - SERENCOR · Obra nueva en alquiler en Móstoles'), /Deltacor…|\| Delta/);
   assert.equal(seoTitle('Corto'), 'Corto | Deltacor Properties');
 });
+
+test('viviendas independientes (sin promoción): tienen su página y aparecen en el listado', async () => {
+  const { SIN_PROMO_ID } = await import('../src/units.js');
+  const out = tmp();
+  const res = writeSeoPages({ outDir: out, siteUrl: SITE, catalog: { promos: [], units: [
+    { ref: 'SUE-01', promoId: SIN_PROMO_ID, ubicacion: 'Calle Mayor 3, Alcorcón', active: true, st: 'D', tipoInmueble: 'piso', nombre: 'Piso centro', h: 2, b: 1, m2: 70, r: 900 }
+  ] } });
+  assert.equal(res.unitCount, 1);
+  const html = fs.readFileSync(path.join(out, 'viviendas/sue-01/index.html'), 'utf8');
+  assert.match(html, /Piso de 2 habitaciones en alquiler en Calle Mayor 3/);
+  assert.doesNotMatch(html, /obra nueva en alquiler en Calle/, 'No se presenta como obra nueva');
+  assert.match(html, /<span class="tag">Vivienda independiente<\/span>/);
+  assert.equal(ldBlocks(html)[0].about.address.streetAddress, 'Calle Mayor 3, Alcorcón');
+  const hub = fs.readFileSync(path.join(out, 'promociones/index.html'), 'utf8');
+  assert.match(hub, /href="https:\/\/www\.ejemplo\.es\/viviendas\/sue-01\/"/);
+});

@@ -20,7 +20,10 @@ export function getUnitMissingDetails(u) {
   if (String(u.nombre || '').trim().length < 3) {
     missing.push('Nombre / tipología');
   }
-  if (!String(u.portal || '').trim()) {
+  if (isStandaloneUnit(u)) {
+    // Vivienda independiente: no hay portal de promoción, pero sí su propia ubicación
+    if (String(u.ubicacion || '').trim().length < 3) missing.push('Ubicación / dirección');
+  } else if (!String(u.portal || '').trim()) {
     missing.push(isNave ? 'Nave / módulo' : 'Portal / bloque');
   }
 
@@ -591,4 +594,50 @@ export function resolveEnergyCert(unit, promo) {
     return { source: 'legacy', letter: legacy, cert: { scope: 'unit', provisional: false, consumo: legacy, emisiones: '', consumoValor: null, emisionesValor: null, registro: '', fecha: '', pdf: null }, label: 'Calificación indicada para la vivienda', pending: false };
   }
   return { source: 'none', letter: '', cert: null, label: 'Certificado pendiente', pending: true };
+}
+
+/* --------------------------------------------------------------------------
+   Viviendas independientes (sin promoción)
+   Se guardan con promoId = SIN_PROMO_ID (una «promoción virtual» que no existe en Firestore ni
+   aparece como promoción) y con su propia ubicación en `ubicacion`.
+   -------------------------------------------------------------------------- */
+export const SIN_PROMO_ID = 'sin-promocion';
+export const STANDALONE_GROUP_NAME = 'Viviendas independientes';
+export const isStandaloneUnit = u => String(u?.promoId || '') === SIN_PROMO_ID;
+
+/** Promoción virtual: hace que todo el código que espera una promoción funcione igual. */
+export const STANDALONE_PROMO = Object.freeze({
+  id: SIN_PROMO_ID,
+  name: STANDALONE_GROUP_NAME,
+  location: '',
+  status: 'activa',
+  isNew: false,
+  isFeatured: false,
+  visible: true,
+  badge: 'VIVIENDA INDEPENDIENTE',
+  delivery: 'Alquiler directo',
+  portalsLabel: '',
+  summary: 'Viviendas en alquiler directo fuera de promoción.',
+  description: '',
+  coverUrl: '',
+  order: 9999,
+  isVirtual: true
+});
+
+/** Grupo de visitas: la promoción o, en una vivienda independiente, la propia vivienda (otra dirección). */
+export function visitGroupIdFor(unit) {
+  if (!unit) return '';
+  if (!isStandaloneUnit(unit)) return String(unit.promoId || 'cadmia');
+  const slug = String(unit.ref || '').toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+  return `suelta-${slug}`;
+}
+export const isStandaloneVisitGroup = id => /^suelta-/.test(String(id || ''));
+
+/** Texto de procedencia de una vivienda: nombre de la promoción o «Vivienda independiente · ubicación». */
+export function unitOriginLabel(unit, promo) {
+  if (isStandaloneUnit(unit)) {
+    const loc = String(unit?.ubicacion || '').trim();
+    return `Vivienda independiente${loc ? ` · ${loc}` : ''}`;
+  }
+  return String(promo?.name || '');
 }

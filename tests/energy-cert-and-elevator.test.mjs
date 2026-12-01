@@ -176,3 +176,16 @@ test('descarga del PDF: tipo fijo, nombre del archivo, nosniff; claves no válid
   const viaFn = await certFn.onRequestGet({ request: new Request(`${SITE}/${key}`), env, params: { path: parts } });
   assert.equal(viaFn.status, 200);
 });
+
+test('vivienda independiente: sin portal pero con ubicación, grupo de visitas propio y sin certificado global', async () => {
+  const u = await import('../src/units.js');
+  const x = { ref: 'SUE-01', promoId: u.SIN_PROMO_ID, ubicacion: 'Calle Mayor 3, Alcorcón', nombre: 'Piso centro', r: 900, m2: 70, h: 2, b: 1, pl: 2, desc: 'Piso luminoso reformado.' };
+  assert.equal(u.isStandaloneUnit(x), true);
+  assert.deepEqual(u.getUnitMissingDetails(x), [], 'No exige portal');
+  assert.deepEqual(u.getUnitMissingDetails({ ...x, ubicacion: '' }), ['Ubicación / dirección']);
+  assert.equal(u.visitGroupIdFor(x), 'suelta-sue-01');
+  assert.equal(u.visitGroupIdFor({ ref: 'A-1', promoId: 'cadmia' }), 'cadmia', 'Las de promoción siguen como siempre');
+  assert.equal(u.unitOriginLabel(x), 'Vivienda independiente · Calle Mayor 3, Alcorcón');
+  assert.equal(u.resolveEnergyCert(x, u.STANDALONE_PROMO).pending, true, 'Sin global que heredar: pendiente');
+  assert.equal(u.resolveEnergyCert({ ...x, ceeMode: 'own', energyCert: { consumo: 'C' } }, u.STANDALONE_PROMO).letter, 'C');
+});
