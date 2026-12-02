@@ -181,7 +181,9 @@ function pageShell({ siteUrl, url, title, description, image, jsonLdBlocks = [],
 <meta property="og:url" content="${esc(url)}">
 <meta property="og:image" content="${esc(ogImage)}">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="${siteUrl}logo-deltacor-icon.png" type="image/png">
+<link rel="icon" href="${siteUrl}favicon.ico" sizes="48x48">
+<link rel="icon" href="${siteUrl}favicon.svg" type="image/svg+xml">
+<link rel="icon" href="${siteUrl}favicon-192.png" sizes="192x192" type="image/png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet">
 ${[...jsonLdBlocks, breadcrumbLd].map(b => `<script type="application/ld+json">${jsonLd(b)}</script>`).join('\n')}
