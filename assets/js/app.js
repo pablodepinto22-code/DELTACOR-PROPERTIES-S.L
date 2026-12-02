@@ -29,7 +29,8 @@ import {
   minIncomeForRent,
   meetsSolvency,
   DEFAULT_HERO_TEXTS,
-  modernizeHeroTexts
+  modernizeHeroTexts,
+  modernizePromoTexts
 } from "../../src/config.js";
 import {
   sha256Hex,
@@ -1669,8 +1670,10 @@ const DEFAULT_PROMOS = [
   }
 ];
 
-function normalizePromo(p) {
-  if (!p || typeof p !== 'object') return null;
+function normalizePromo(rawPromo) {
+  if (!rawPromo || typeof rawPromo !== 'object') return null;
+  // «En construcción» guardado en textos antiguos → «En preparación»
+  const p = modernizePromoTexts(rawPromo);
   const id = String(p.id || '').trim() || ('promo-' + Date.now());
   const st = ['nueva', 'activa', 'usada', 'construccion', 'oculta'].includes(p.status) ? p.status : (p.isNew ? 'nueva' : 'activa');
   const feat = p.isFeatured !== undefined ? Boolean(p.isFeatured) : (p.featured !== undefined ? Boolean(p.featured) : (id === 'cadmia'));
@@ -1685,9 +1688,9 @@ function normalizePromo(p) {
     isNew: isNewVal,
     isFeatured: feat,
     visible: p.visible !== false && st !== 'oculta',
-    badge: String(p.badge || (st === 'nueva' || isNewVal ? 'NUEVA · OBRA NUEVA' : st === 'usada' ? 'USADAS' : st === 'construccion' ? 'EN CONSTRUCCIÓN' : 'EN COMERCIALIZACIÓN')).trim(),
+    badge: String(p.badge || (st === 'nueva' || isNewVal ? 'NUEVA · OBRA NUEVA' : st === 'usada' ? 'USADAS' : st === 'construccion' ? 'EN PREPARACIÓN' : 'EN COMERCIALIZACIÓN')).trim(),
     // Si el admin deja el texto vacío se respeta (la web muestra un texto genérico al pintarlo)
-    delivery: p.delivery !== undefined && p.delivery !== null ? String(p.delivery).trim() : (st === 'construccion' ? 'Próximamente · En construcción' : st === 'usada' ? 'Usadas · Alquiler directo' : 'Obra nueva · Alquiler directo'),
+    delivery: p.delivery !== undefined && p.delivery !== null ? String(p.delivery).trim() : (st === 'construccion' ? 'Próximamente · En preparación' : st === 'usada' ? 'Usadas · Alquiler directo' : 'Obra nueva · Alquiler directo'),
     portalsLabel: p.portalsLabel !== undefined && p.portalsLabel !== null ? String(p.portalsLabel).trim() : (st === 'usada' ? 'Inmuebles usados' : 'Obra nueva'),
     summary: String(p.summary || '').trim(),
     description: String(p.description || '').trim(),
@@ -1765,7 +1768,7 @@ function setFeaturedPromo(promoId) {
 function getPromoStatusMeta(p) {
   const st = p?.status || 'activa';
   if (st === 'oculta' || p?.visible === false) return { label: 'Oculta en web', cls: 'OFF' };
-  if (st === 'construccion') return { label: 'En construcción', cls: 'C' };
+  if (st === 'construccion') return { label: 'En preparación', cls: 'C' };
   if (st === 'usada') return { label: 'Usadas', cls: 'U' };
   if (st === 'nueva' || p?.isNew) return { label: 'NUEVA · Obra nueva', cls: 'NEW' };
   return { label: 'En comercialización', cls: 'D' };
@@ -3881,7 +3884,7 @@ function buildPlanSvg(v) {
   </div>`;
 }
 
-const stLabel = s => ({ D: 'Disponible', R: 'Reservada', A: 'Alquilada', C: 'En construcción' }[s] || 'Disponible');
+const stLabel = s => ({ D: 'Disponible', R: 'Reservada', A: 'Alquilada', C: 'En preparación' }[s] || 'Disponible');
 const floorShortLabel = fl => Number(fl) === 0 ? 'PB' : `P${fl}`;
 const floorFullLabel = fl => Number(fl) === 0 ? 'Planta Baja' : `Planta ${fl}`;
 
@@ -4733,7 +4736,7 @@ function renderApp() {
           </div>
           <div class="promo-card-bot">
             <h3>${esc(p.name)}</h3>
-            <small>${esc(p.delivery || (p.status === 'construccion' ? 'En construcción · Próximamente' : p.status === 'usada' ? 'Usadas · Alquiler directo' : 'Alquiler obra nueva'))}${p.portalsLabel ? ` · ${esc(p.portalsLabel)}` : ''}</small>
+            <small>${esc(p.delivery || (p.status === 'construccion' ? 'En preparación · Próximamente' : p.status === 'usada' ? 'Usadas · Alquiler directo' : 'Alquiler obra nueva'))}${p.portalsLabel ? ` · ${esc(p.portalsLabel)}` : ''}</small>
           </div>
         </div>
         <div class="promo-card-body">
@@ -4957,7 +4960,7 @@ function renderApp() {
             ${p.isFeatured && !pHidden ? '<span title="Promoción de portada" style="color:var(--b1)">★</span> ' : ''}${esc(p.name)}
             ${p.isNew && !pHidden ? '<span class="new-tag-inline">NUEVA</span>' : ''}
             ${pHidden ? '<span class="off-tag-inline">OCULTA</span>' : ''}
-            ${p.status === 'construccion' ? '<span style="font-size:.66rem;opacity:.85">· En obra</span>' : ''}
+            ${p.status === 'construccion' ? '<span style="font-size:.66rem;opacity:.85">· En preparación</span>' : ''}
             ${isAdmin ? `<span style="opacity:.8">(${pAct}/${pAll.length})</span>` : ''}
           </button>`;
         }).join('')}
@@ -5084,7 +5087,7 @@ function renderApp() {
 
     const roomPalette = { 1: '#a3d959', 2: '#84bd38', 3: '#5a8e1b', 4: '#3c4d5b', 5: '#24303a' };
     const legendHtml = alzadoColorMode === 'status'
-      ? `<span><i class="dot ok"></i>Disponible (${cntD})</span><span><i class="dot warn"></i>Reservada (${cntR})</span><span><i class="dot bad"></i>Alquilada (${cntA})</span>${cntC > 0 ? `<span><i class="dot" style="background:#546777"></i>En construcción (${cntC})</span>` : ''}`
+      ? `<span><i class="dot ok"></i>Disponible (${cntD})</span><span><i class="dot warn"></i>Reservada (${cntR})</span><span><i class="dot bad"></i>Alquilada (${cntA})</span>${cntC > 0 ? `<span><i class="dot" style="background:#546777"></i>En preparación (${cntC})</span>` : ''}`
       : alzadoColorMode === 'rooms'
         ? roomCounts.map(n => `<span><i class="dot" style="background:${roomPalette[Math.min(5, n)] || '#3c4d5b'}"></i>${n} Dormitorio${n > 1 ? 's' : ''}</span>`).join('')
         : `<span><i class="dot ok"></i>Hasta 1.050 €/mes</span><span><i class="dot" style="background:#3c4d5b"></i>1.051 – 1.350 €/mes</span><span><i class="dot" style="background:#8a5624"></i>Más de 1.350 €/mes</span>`;
@@ -5177,7 +5180,7 @@ function renderApp() {
                 <option value="D" ${alzadoFilters.st === 'D' ? 'selected' : ''}>Solo disponibles</option>
                 <option value="R" ${alzadoFilters.st === 'R' ? 'selected' : ''}>Reservadas</option>
                 <option value="A" ${alzadoFilters.st === 'A' ? 'selected' : ''}>Alquiladas</option>
-                <option value="C" ${alzadoFilters.st === 'C' ? 'selected' : ''}>En construcción</option>
+                <option value="C" ${alzadoFilters.st === 'C' ? 'selected' : ''}>En preparación</option>
               </select>
             </label>
             <label>Dormitorios
@@ -5212,7 +5215,7 @@ function renderApp() {
             <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center">${legendHtml}</div>
             <span class="st ${matchedUnits.length ? 'D' : 'R'}">${matchedUnits.length} de ${scopeUnits.length} viviendas resaltadas${alzadoFilters.fl !== null ? ' · ' + floorFullLabel(alzadoFilters.fl) : ''}</span>
           </div>
-          <div class="alz-occ-bar" title="Disponibles ${pctD}% · Reservadas ${pctR}% · Alquiladas ${pctA}%${cntC ? ` · En construcción ${pctC}%` : ''}">
+          <div class="alz-occ-bar" title="Disponibles ${pctD}% · Reservadas ${pctR}% · Alquiladas ${pctA}%${cntC ? ` · En preparación ${pctC}%` : ''}">
             <div class="seg-d" style="width:${pctD}%"></div>
             <div class="seg-r" style="width:${pctR}%"></div>
             <div class="seg-a" style="width:${pctA}%"></div>
@@ -7249,7 +7252,7 @@ function renderFicha(ref) {
 
   ${!unitPublic ? `
   <div class="panel" style="margin-top:14px;border-style:dashed;background:var(--card2);padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-    <span class="m" style="font-size:.84rem"><b>Aviso:</b> ${isNave ? 'Esta nave' : 'Esta vivienda'} está actualmente <b>desactivada / oculta</b> en el catálogo público (por ejemplo, por encontrarse ocupada o en construcción).</span>
+    <span class="m" style="font-size:.84rem"><b>Aviso:</b> ${isNave ? 'Esta nave' : 'Esta vivienda'} está actualmente <b>desactivada / oculta</b> en el catálogo público (por ejemplo, por encontrarse ocupada o en preparación).</span>
     ${isAdmin ? `<span class="st OFF">Solo visible para administración</span>` : ''}
   </div>` : ''}
 

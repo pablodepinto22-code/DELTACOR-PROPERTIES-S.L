@@ -11,6 +11,7 @@
 import fs from 'fs';
 import path from 'path';
 import { structureDescription, resolveEnergyCert, resolveElevator, SIN_PROMO_ID, STANDALONE_GROUP_NAME } from '../src/units.js';
+import { modernizePromoTexts } from '../src/config.js';
 
 export const BRAND = 'Deltacor Properties';
 const REGION = 'Comunidad de Madrid';
@@ -110,7 +111,14 @@ export const cityOf = loc => String(loc || '').split(/\s[-–·]\s|,/)[0].trim()
 /** Promoción de obra nueva (todas salvo las de inmuebles usados / segunda mano). */
 export const isNewBuildPromo = p => Boolean(p) && String(p.status || '') !== 'usada';
 
-const STATUS_LABEL = { construccion: 'En construcción', activa: 'En comercialización', proxima: 'Próximamente', usada: 'Segunda mano' };
+/** Mismo estado que muestra la web (getPromoStatusMeta de app.js); no usa la etiqueta libre guardada. */
+export const promoStatusText = p => {
+  const st = p?.status || 'activa';
+  if (st === 'construccion') return 'En preparación';
+  if (st === 'usada') return 'Usadas';
+  if (st === 'nueva' || p?.isNew) return 'NUEVA · Obra nueva';
+  return 'En comercialización';
+};
 const UNIT_TYPE = { piso: 'Piso', atico: 'Ático', duplex: 'Dúplex', bajo: 'Bajo', estudio: 'Estudio', casa: 'Casa', chalet: 'Chalet', nave: 'Nave', local: 'Local' };
 const unitKind = u => UNIT_TYPE[String(u.tipoInmueble || 'piso').toLowerCase()] || 'Vivienda';
 const isHousing = u => !['nave', 'local'].includes(String(u.tipoInmueble || 'piso').toLowerCase());
@@ -148,7 +156,7 @@ const unitPhotoSources = u => {
 // Plantilla HTML (sin JavaScript: carga instantánea y CSP estricta)
 // ---------------------------------------------------------------------------
 function pageShell({ siteUrl, url, title, description, image, jsonLdBlocks = [], body, breadcrumbs = [] }) {
-  const ogImage = image || `${siteUrl}og-deltacor.jpg?v=6`;
+  const ogImage = image || `${siteUrl}og-deltacor.jpg?v=7`;
   const crumbs = [{ name: 'Inicio', url: siteUrl }, ...breadcrumbs];
   const breadcrumbLd = {
     '@context': 'https://schema.org',
@@ -262,7 +270,7 @@ function promoFacts(p, units) {
   const rooms = units.map(u => Number(u.h)).filter(n => n > 0);
   return [
     [p.location || cityOf(p.location), 'Ubicación'],
-    [STATUS_LABEL[p.status] || p.badge || (isNewBuildPromo(p) ? 'Obra nueva' : 'Alquiler'), 'Estado'],
+    [promoStatusText(p), 'Estado'],
     p.delivery ? [p.delivery, 'Entrega'] : null,
     p.portalsLabel ? [p.portalsLabel, 'Edificio'] : null,
     units.length ? [`${units.length}`, 'Viviendas publicadas'] : null,
@@ -286,7 +294,7 @@ const unitCardHtml = (u, p, siteUrl, img) => `
  * @returns {{ urls: Array<{loc:string, priority:string}>, promoCount:number, unitCount:number }}
  */
 export function writeSeoPages({ outDir, siteUrl, catalog = null }) {
-  const promosAll = (catalog?.promos || []).filter(p => p && p.id);
+  const promosAll = (catalog?.promos || []).filter(p => p && p.id).map(modernizePromoTexts);
   const promosById = new Map(promosAll.map(p => [String(p.id), p]));
   const promos = promosAll.filter(isPromoPublic).sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0) || String(a.name).localeCompare(String(b.name)));
   const units = (catalog?.units || []).filter(u => isUnitListed(u, promosById));
@@ -320,7 +328,7 @@ export function writeSeoPages({ outDir, siteUrl, catalog = null }) {
       const n = (unitsByPromo.get(p.id) || []).length;
       return `
     <li><a href="${siteUrl}${promoPath(p)}">${img ? `<img src="${esc(img)}" alt="${esc(`${p.name}, ${p.location || ''}`)}" loading="lazy">` : ''}<div style="padding:${img ? '12px 0 0' : '0'}">
-      <b>${esc(p.name)}</b><span>${esc([p.location, STATUS_LABEL[p.status] || p.badge, n ? `${n} vivienda${n === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · '))}</span>
+      <b>${esc(p.name)}</b><span>${esc([p.location, promoStatusText(p), n ? `${n} vivienda${n === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · '))}</span>
     </div></a></li>`;
     }).join('')}</ul>` : '<p>Consulta nuestras promociones en la web.</p>'}
   ${(unitsByPromo.get(SIN_PROMO_ID) || []).length ? `<h2>${esc(STANDALONE_GROUP_NAME)}</h2>
@@ -346,7 +354,7 @@ export function writeSeoPages({ outDir, siteUrl, catalog = null }) {
     const title = seoTitle(longCore.length <= 70 ? longCore : `${p.name} · Alquiler en ${city}`);
     const description = promoDescription(p, pUnits.length);
     const body = `
-  <span class="tag">${esc(p.badge || STATUS_LABEL[p.status] || (newBuild ? 'Obra nueva' : 'Alquiler'))}</span>
+  <span class="tag">${esc(promoStatusText(p))}</span>
   <h1>${esc(p.name)} · ${esc(kindTxt)} en ${esc(city)}</h1>
   <p class="lead">${esc(p.description || p.summary || `${newBuild ? 'Promoción residencial de obra nueva' : 'Inmuebles'} en ${p.location || city}, en alquiler directo y sin intermediarios.`)}</p>
   ${img ? `<img class="hero" src="${esc(img)}" alt="${esc(`${p.name}, ${newBuild ? 'promoción de obra nueva' : 'inmuebles en alquiler'} en ${p.location || city}`)}">` : ''}

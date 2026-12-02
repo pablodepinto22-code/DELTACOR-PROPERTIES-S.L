@@ -398,3 +398,39 @@ test('navegadores que imponen fondo oscuro a html/body (Xiaomi): el contenido pi
   assert.match(hub, /<body>\n<div class="page">\n<header>[\s\S]*<\/footer>\n<\/div>\n<\/body>/);
   assert.match(hub, /\.btn\{display:inline-block;background:var\(--b1\);color:var\(--on-b1\);/);
 });
+
+test('estado «construccion»: se muestra «En preparación» (también en textos antiguos guardados)', async () => {
+  const { modernizePromoTexts, PREP_STATUS_LABEL } = await import('../src/config.js');
+  assert.equal(PREP_STATUS_LABEL, 'En preparación');
+  const p = modernizePromoTexts({ id: 'x', badge: 'EN CONSTRUCCIÓN', delivery: 'Próximamente · En construcción', summary: 'Sin cambios en construcción' });
+  assert.equal(p.badge, 'EN PREPARACIÓN');
+  assert.equal(p.delivery, 'Próximamente · En preparación');
+  assert.equal(p.summary, 'Sin cambios en construcción', 'Solo etiqueta y entrega');
+  assert.equal(modernizePromoTexts(null), null);
+  // Web, panel, portada pre-generada y páginas SEO usan el texto nuevo
+  const prerender = fs.readFileSync(path.join(ROOT, 'scripts/prerender-home.mjs'), 'utf8');
+  const seo = fs.readFileSync(path.join(ROOT, 'scripts/seo-pages.mjs'), 'utf8');
+  for (const [name, code] of [['app.js', appJs], ['admin.js', adminJs], ['prerender', prerender], ['seo-pages', seo]]) {
+    const visible = code.split('\n').filter(l => !/^\s*(\/\/|\*)/.test(l) && !/replace\(\/|en proyecto o en construcción/.test(l)).join('\n');
+    assert.doesNotMatch(visible, /En construcción|EN CONSTRUCCIÓN|· En obra/, `${name} no muestra «En construcción»`);
+  }
+  assert.match(appJs, /const p = modernizePromoTexts\(rawPromo\);/, 'Las promociones cargadas de Firestore pasan por la migración');
+  assert.match(prerender, /\.map\(modernizePromoTexts\)/);
+  assert.match(seo, /\.map\(modernizePromoTexts\)/);
+});
+
+test('imagen al compartir: versión nueva (solo logo) en todas las referencias', () => {
+  assert.doesNotMatch(html, /og-deltacor(-square)?\.jpg\?v=[0-6]\b/);
+  assert.equal((html.match(/og-deltacor(-square)?\.jpg\?v=7/g) || []).length, 9);
+  assert.doesNotMatch(html, /og:image:alt" content="[^"]*(Cadmia|Obra)/i);
+  const seo = fs.readFileSync(path.join(ROOT, 'scripts/seo-pages.mjs'), 'utf8');
+  assert.match(seo, /og-deltacor\.jpg\?v=7/);
+  // Dimensiones correctas (JPEG: marcador SOF)
+  const dims = file => {
+    const b = fs.readFileSync(path.join(ROOT, file));
+    for (let i = 2; i < b.length;) { const m = b[i + 1]; const len = b.readUInt16BE(i + 2); if (m >= 0xc0 && m <= 0xc2) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)]; i += 2 + len; }
+    return null;
+  };
+  assert.deepEqual(dims('og-deltacor.jpg'), [1200, 630]);
+  assert.deepEqual(dims('og-deltacor-square.jpg'), [600, 600]);
+});

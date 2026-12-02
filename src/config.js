@@ -148,3 +148,19 @@ export function modernizeHeroTexts(sc) {
   }
   return out;
 }
+
+// ---------------------------------------------------------------------------
+// Estado «construccion» de promociones y viviendas: se muestra como «En preparación».
+// Los textos guardados antes con «En construcción» (etiqueta y entrega de cada promoción) se muestran
+// con el texto nuevo; al guardar la promoción desde el panel quedan ya actualizados.
+// ---------------------------------------------------------------------------
+export const PREP_STATUS_LABEL = 'En preparación';
+const fixPrepText = v => (typeof v === 'string'
+  ? v.replace(/EN CONSTRUCCIÓN/g, 'EN PREPARACIÓN').replace(/En construcción/g, 'En preparación').replace(/en construcción/g, 'en preparación')
+  : v);
+export function modernizePromoTexts(p) {
+  if (!p || typeof p !== 'object') return p;
+  const out = { ...p };
+  for (const k of ['badge', 'delivery']) if (typeof out[k] === 'string') out[k] = fixPrepText(out[k]);
+  return out;
+}

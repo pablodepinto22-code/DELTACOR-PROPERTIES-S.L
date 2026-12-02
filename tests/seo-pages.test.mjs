@@ -169,3 +169,22 @@ test('orientación general: listado de pisos, casas y naves; «obra nueva» solo
   assert.deepEqual(ld.areaServed, { '@type': 'AdministrativeArea', name: 'Comunidad de Madrid' });
   assert.equal(cityOf(''), 'Madrid', 'Sin ubicación: Madrid, no Móstoles');
 });
+
+test('el estado de cada promoción es el mismo que muestra la web (no la etiqueta libre guardada)', async () => {
+  const { promoStatusText } = await import('../scripts/seo-pages.mjs');
+  assert.equal(promoStatusText({ status: 'construccion' }), 'En preparación');
+  assert.equal(promoStatusText({ status: 'activa', isNew: true, badge: 'EN CONSTRUCCIÓN' }), 'NUEVA · Obra nueva', 'Ignora una etiqueta antigua guardada');
+  assert.equal(promoStatusText({ status: 'usada' }), 'Usadas');
+  assert.equal(promoStatusText({ status: 'activa' }), 'En comercialización');
+  const out = tmp();
+  writeSeoPages({ outDir: out, siteUrl: SITE, catalog: { promos: [
+    { id: 'cadmia', name: 'Residencial Cadmia', location: 'Móstoles', status: 'activa', isNew: true, badge: 'EN CONSTRUCCIÓN', visible: true },
+    { id: 'mm', name: 'María Moliner', location: 'Móstoles', status: 'construccion', delivery: 'Próximamente · En construcción', visible: true }
+  ], units: [] } });
+  const cad = fs.readFileSync(path.join(out, 'promociones/cadmia/index.html'), 'utf8');
+  assert.match(cad, /<span class="tag">NUEVA · Obra nueva<\/span>/);
+  const mm = fs.readFileSync(path.join(out, 'promociones/mm/index.html'), 'utf8');
+  assert.match(mm, /<span class="tag">En preparación<\/span>/);
+  assert.match(mm, /Próximamente · En preparación/);
+  assert.doesNotMatch(cad + mm, /construcción/i);
+});
