@@ -12,6 +12,9 @@ export const PUBLIC_ROOT_FILES = new Set([
   'robots.txt',
   'logo-deltacor.png',
   'logo-deltacor-icon.png',
+  'favicon.ico',
+  'favicon.svg',
+  'favicon-192.png',
   'og-deltacor.jpg',
   'og-deltacor-square.jpg',
 ]);

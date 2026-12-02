@@ -533,3 +533,27 @@ test('auditoría web: galería R2 en #admin/web, Nave sin NaN, blog delete, Alza
   assert.deepEqual(missing, [], `ADMIN_BRIDGE en app.js debe exportar todo lo que consume admin.js: faltan ${missing.join(', ')}`);
 });
 
+
+test('favicon apto para Google: /favicon.ico y PNG de tamaño múltiplo de 48, sin data: URI', () => {
+  const icons = [...html.matchAll(/<link rel="icon"[^>]*>/g)].map(m => m[0]);
+  assert.ok(icons.some(l => /href="[^"]*\/favicon\.ico"/.test(l) && /sizes="48x48"/.test(l)), 'favicon.ico 48x48 enlazado');
+  assert.ok(icons.some(l => /favicon-192\.png/.test(l) && /sizes="192x192"/.test(l)), 'PNG 192x192 (múltiplo de 48)');
+  assert.ok(icons.every(l => !/href="data:/.test(l)), 'Google no lee iconos en data: URI');
+  for (const f of ['favicon.ico', 'favicon.svg', 'favicon-192.png']) assert.ok(fs.existsSync(path.join(ROOT, f)), f);
+  const png = fs.readFileSync(path.join(ROOT, 'favicon-192.png'));
+  assert.equal(png.readUInt32BE(16), 192); assert.equal(png.readUInt32BE(20), 192);
+  const build = fs.readFileSync(path.join(ROOT, 'scripts/build-static.mjs'), 'utf8');
+  for (const f of ['favicon.ico', 'favicon.svg', 'favicon-192.png']) assert.ok(build.includes(`'${f}'`), `${f} se copia a dist`);
+});
+
+test('Google muestra «DELTACOR PROPERTIES S.L.» como nombre del sitio (WebSite + og:site_name)', () => {
+  const blocks = [...html.matchAll(/<script type="application\/ld\+json">\s*([\s\S]*?)\s*<\/script>/g)].map(m => JSON.parse(m[1]));
+  const site = blocks.find(b => b['@type'] === 'WebSite');
+  assert.ok(site, 'Falta el WebSite en JSON-LD');
+  assert.equal(site.name, 'DELTACOR PROPERTIES S.L.');
+  assert.ok(site.alternateName.includes('deltacor.es'));
+  const org = blocks.find(b => b['@type'] === 'RealEstateAgent');
+  assert.equal(site.url, org.url, 'La URL del sitio es la portada del dominio');
+  assert.equal(site.publisher['@id'], org['@id']);
+  assert.match(html, /<meta property="og:site_name" content="DELTACOR PROPERTIES S\.L\.">/);
+});
