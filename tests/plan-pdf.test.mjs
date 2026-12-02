@@ -6,7 +6,11 @@ import { fileURLToPath } from 'node:url';
 import {
   isSafePlanPdfUrl,
   isPdfLinkUrl,
-  normalizePlanPdf
+  normalizePlanPdf,
+  PLAN_ZOOM_MIN,
+  PLAN_ZOOM_MAX,
+  clampPlanPan,
+  zoomPlanAroundPoint
 } from '../src/units.js';
 import {
   PHOTO_UPLOAD_VERSION,
@@ -159,4 +163,31 @@ test('planos en foto y PDF: conectados de extremo a extremo en editor, ficha, al
   assert.match(appJs, /Plano \(PDF\)/);
   assert.match(css, /\.plan-pdf-frame\{/);
   assert.match(pkg.scripts.lint, /functions\/planos\/\[\[path\]\]\.js/);
+
+  // Zoom interactivo en planos (imagen, SVG y PDF) + protección contra modal anidado en editor admin
+  assert.match(appJs, /function openPlanViewerModal\(v,/);
+  assert.match(appJs, /id="pzIn"/);
+  assert.match(appJs, /id="pzOut"/);
+  assert.match(appJs, /id="pzReset"/);
+  assert.match(appJs, /#toolbar=1&navpanes=0&view=FitH/);
+  assert.match(appJs, /data-open-plan-zoom=/);
+  assert.match(adminJs, /buildPlanSvg\(previewUnit, \{ allowZoomBtn: false \}\)/);
+  assert.match(css, /dialog\.plan-modal\{/);
+  assert.match(css, /\.plan-zoom-stage\{/);
 });
+
+test('zoom en planos: cálculo de foco, límites de escala y acotado de arrastre', () => {
+  assert.deepEqual(clampPlanPan(120, -80, 1, 800, 600), { tx: 0, ty: 0 }, 'Al 100 % no se desplaza');
+  assert.deepEqual(clampPlanPan(999, -999, 2, 800, 600), { tx: 400, ty: -300 }, 'Al 200 % el paneo queda dentro de ±mitad del visor');
+
+  // Zoom centrado en un punto fuera del centro (focalX=100, focalY=-50) al pasar de 1x a 2x → tx=-100, ty=50
+  const z2 = zoomPlanAroundPoint({ scale: 1, tx: 0, ty: 0, nextScale: 2, focalX: 100, focalY: -50, stageW: 800, stageH: 600 });
+  assert.deepEqual(z2, { scale: 2, tx: -100, ty: 50 });
+
+  // Respeta límite superior e inferior y restablece desplazamiento al volver a 1x
+  const zMax = zoomPlanAroundPoint({ scale: 2, tx: 0, ty: 0, nextScale: 10, stageW: 800, stageH: 600 });
+  assert.equal(zMax.scale, PLAN_ZOOM_MAX);
+  const zMin = zoomPlanAroundPoint({ scale: 2, tx: -120, ty: 80, nextScale: 0.4, stageW: 800, stageH: 600 });
+  assert.deepEqual(zMin, { scale: PLAN_ZOOM_MIN, tx: 0, ty: 0 });
+});
+

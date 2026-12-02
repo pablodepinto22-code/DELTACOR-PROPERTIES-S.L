@@ -1717,7 +1717,7 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
     $('uePlanStatus').textContent = statusParts.length
       ? `Plano real activo (${statusParts.join(' + ')}). Se mostrará en la ficha y en el alzado.`
       : 'Plano esquemático automático activo. Puedes subir un plano en foto y/o PDF o personalizar los textos de las estancias.';
-    $('uePlanPreview').innerHTML = buildPlanSvg(previewUnit);
+    $('uePlanPreview').innerHTML = buildPlanSvg(previewUnit, { allowZoomBtn: false });
   };
 
   const syncUnitKindUi = (fromChange = false) => {
