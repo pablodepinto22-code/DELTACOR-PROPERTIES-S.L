@@ -1811,7 +1811,7 @@ function isUnitPublic(v) {
   const p = getPromoById(v.promoId || 'cadmia');
   return Boolean(p && p.visible !== false && p.status !== 'oculta');
 }
-const normalizeUnitSt = st => ['D', 'R', 'A', 'C'].includes(st) ? st : 'D';
+const normalizeUnitSt = st => ['D', 'R', 'A', 'C', 'P'].includes(st) ? st : 'D';
 const isUnitOpenSt = st => normalizeUnitSt(st) === 'D';
 function isUnitBookable(v) {
   if (!isUnitPublic(v) || normalizeUnitSt(v.st) !== 'D') return false;
@@ -3718,7 +3718,7 @@ function openWaitlistModal(unit) {
   const preEmail = (CURRENT_USER?.email || savedChat?.email || '').trim();
   const prePhone = (savedChat?.phone || '').trim();
   const safeRef = esc(unit.ref);
-  const safeSt = ['D', 'R', 'A', 'C'].includes(unit.st) ? unit.st : 'R';
+  const safeSt = ['D', 'R', 'A', 'C', 'P'].includes(unit.st) ? unit.st : 'R';
 
   dlg.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:8px">
@@ -3884,7 +3884,9 @@ function buildPlanSvg(v) {
   </div>`;
 }
 
-const stLabel = s => ({ D: 'Disponible', R: 'Reservada', A: 'Alquilada', C: 'En preparación' }[s] || 'Disponible');
+// Botón de lista de espera: «Próximamente» aún no está libre; el resto (reservada, alquilada…) puede quedar libre
+const waitlistLabel = st => (st === 'P' ? 'Avísame cuando esté disponible' : 'Avísame si queda libre');
+const stLabel = s => ({ D: 'Disponible', R: 'Reservada', A: 'Alquilada', C: 'En preparación', P: 'Próximamente' }[s] || 'Disponible');
 const floorShortLabel = fl => Number(fl) === 0 ? 'PB' : `P${fl}`;
 const floorFullLabel = fl => Number(fl) === 0 ? 'Planta Baja' : `Planta ${fl}`;
 
@@ -3939,7 +3941,7 @@ const propertyCard = v => {
       <button type="button" class="btn g sm btn-cmp ${CMP.includes(v.ref) ? 'on' : ''}" data-cmp="${safeRef}" title="Comparar hasta 3 viviendas">${ICO('columns')}<span class="card-cmp-lbl"> Comparar</span></button>
       ${canBook
         ? `<button type="button" class="btn sm btn-apply-full" data-quick-apply="${safeRef}">Solicitar</button>`
-        : `<button type="button" class="btn g sm btn-apply-full" data-waitlist="${safeRef}" title="Apuntarme a la lista de espera si queda libre">${ICO('bell')} Avísame si queda libre</button>`}
+        : `<button type="button" class="btn g sm btn-apply-full" data-waitlist="${safeRef}" title="Apuntarme a la lista de espera">${ICO('bell')} ${waitlistLabel(v.st)}</button>`}
     </div>
   </div>
 </article>`;
@@ -4442,7 +4444,7 @@ function renderApp() {
     <div class="head" id="homePromosHead">
       <div>
         <h2>Nuestras Promociones</h2>
-        <p>Promociones activas y próximos lanzamientos gestionados directamente por Deltacor Properties.</p>
+        <p>Promociones activas y próximos lanzamientos gestionados directamente por <span class="nowrap">Deltacor Properties</span>.</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center" id="homePromosActs">
         <a class="btn g sm" href="#promociones">Ver todas las promociones →</a>
@@ -5058,6 +5060,7 @@ function renderApp() {
     const cntR = scopeUnits.filter(v => v.st === 'R').length;
     const cntA = scopeUnits.filter(v => v.st === 'A').length;
     const cntC = scopeUnits.filter(v => v.st === 'C').length;
+    const cntP = scopeUnits.filter(v => v.st === 'P').length;
     const tot = scopeUnits.length || 1;
     const pctD = (cntD / tot * 100).toFixed(1);
     const pctR = (cntR / tot * 100).toFixed(1);
@@ -5087,7 +5090,7 @@ function renderApp() {
 
     const roomPalette = { 1: '#a3d959', 2: '#84bd38', 3: '#5a8e1b', 4: '#3c4d5b', 5: '#24303a' };
     const legendHtml = alzadoColorMode === 'status'
-      ? `<span><i class="dot ok"></i>Disponible (${cntD})</span><span><i class="dot warn"></i>Reservada (${cntR})</span><span><i class="dot bad"></i>Alquilada (${cntA})</span>${cntC > 0 ? `<span><i class="dot" style="background:#546777"></i>En preparación (${cntC})</span>` : ''}`
+      ? `<span><i class="dot ok"></i>Disponible (${cntD})</span><span><i class="dot warn"></i>Reservada (${cntR})</span><span><i class="dot bad"></i>Alquilada (${cntA})</span>${cntC > 0 ? `<span><i class="dot" style="background:#546777"></i>En preparación (${cntC})</span>` : ''}${cntP > 0 ? `<span><i class="dot" style="background:#0e7490"></i>Próximamente (${cntP})</span>` : ''}`
       : alzadoColorMode === 'rooms'
         ? roomCounts.map(n => `<span><i class="dot" style="background:${roomPalette[Math.min(5, n)] || '#3c4d5b'}"></i>${n} Dormitorio${n > 1 ? 's' : ''}</span>`).join('')
         : `<span><i class="dot ok"></i>Hasta 1.050 €/mes</span><span><i class="dot" style="background:#3c4d5b"></i>1.051 – 1.350 €/mes</span><span><i class="dot" style="background:#8a5624"></i>Más de 1.350 €/mes</span>`;
@@ -5181,6 +5184,7 @@ function renderApp() {
                 <option value="R" ${alzadoFilters.st === 'R' ? 'selected' : ''}>Reservadas</option>
                 <option value="A" ${alzadoFilters.st === 'A' ? 'selected' : ''}>Alquiladas</option>
                 <option value="C" ${alzadoFilters.st === 'C' ? 'selected' : ''}>En preparación</option>
+                <option value="P" ${alzadoFilters.st === 'P' ? 'selected' : ''}>Próximamente</option>
               </select>
             </label>
             <label>Dormitorios
@@ -5365,7 +5369,7 @@ function renderApp() {
                 ? `<button type="button" class="btn sm full" data-quick-apply="${esc(cur.ref)}">Solicitar ${esc(cur.ref)} ahora →</button>`
                 : cur.active === false
                   ? `<button type="button" class="btn g sm full" disabled style="opacity:.6;cursor:not-allowed">Vivienda oculta en web</button>`
-                  : `<button type="button" class="btn g sm full" data-waitlist="${esc(cur.ref)}">${ICO('bell')} Avísame si queda libre (${esc(cur.ref)})</button>`}
+                  : `<button type="button" class="btn g sm full" data-waitlist="${esc(cur.ref)}">${ICO('bell')} ${waitlistLabel(cur.st)} (${esc(cur.ref)})</button>`}
             </div>
           </div>
         </aside>
@@ -7325,7 +7329,7 @@ function renderFicha(ref) {
         ${bookable
           ? `<button type="button" class="btn sm" id="scrollToFormBtn">Solicitar ${isNave ? 'nave' : 'vivienda'} ↓</button>`
           : unitPublic
-            ? `<button type="button" class="btn sm" data-waitlist="${safeRef}">${ICO('bell')} Avísame si queda libre</button><span class="st ${safeSt}">${stLabel(safeSt)}</span>`
+            ? `<button type="button" class="btn sm" data-waitlist="${safeRef}">${ICO('bell')} ${waitlistLabel(safeSt)}</button><span class="st ${safeSt}">${stLabel(safeSt)}</span>`
             : `<span class="st ${safeSt}">${isNave ? 'Nave' : 'Vivienda'} oculta en web</span>`}
       </div>
 

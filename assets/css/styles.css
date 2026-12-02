@@ -295,6 +295,9 @@ h1 em{color:var(--b1);font-style:normal}
 .st.R{background:var(--warn-bg);color:var(--warn-tx)}
 .st.A{background:var(--bad-bg);color:var(--bad-tx)}
 .st.C{background:var(--con-bg);color:var(--con-tx)}
+.nowrap{white-space:nowrap}
+.st.P{background:#e0f2fe;color:#075985}
+:root[data-theme="dark"] .st.P{background:#0c3a4f;color:#bae6fd}
 .st.OFF{background:var(--off-bg);color:var(--off-tx)}
 .st.NEW{background:var(--b1);color:var(--on-b1)}
 .st.U{background:#e0f2fe;color:#0369a1;border:1px solid rgba(3,105,161,.2)}
@@ -656,6 +659,7 @@ footer a{color:var(--b1);text-decoration:none;font-weight:600}
 .alz-unit.m-st-D{border-left:4px solid #84bd38}
 .alz-unit.m-st-R{border-left:4px solid #f59e0b;background:rgba(245,158,11,.07)}
 .alz-unit.m-st-A{border-left:4px solid #ef4444;background:rgba(239,68,68,.06);opacity:.62}
+.alz-unit.m-st-P{border-left:4px solid #0e7490;background:rgba(14,116,144,.07)}
 .alz-unit.m-st-C{border-left:4px solid #3c4d5b;background:rgba(60,77,91,.07);opacity:.78}
 .alz-unit.m-h-1{border-left:4px solid #a3d959}
 .alz-unit.m-h-2{border-left:4px solid #84bd38}

@@ -162,7 +162,7 @@ export function generateBulkDraftUnits({
     : computeNextStartNumber(taken, cleanPrefix);
 
   const cleanPortal = String(portal || '').trim().slice(0, 60);
-  const safeSt = ['D', 'C', 'R', 'A'].includes(st) ? st : 'D';
+  const safeSt = ['D', 'C', 'P', 'R', 'A'].includes(st) ? st : 'D';
   const hasPl = pl !== null && pl !== undefined && pl !== '' && Number.isInteger(Number(pl)) && Number(pl) >= 0 && Number(pl) <= 30;
   const hasH = h !== null && h !== undefined && h !== '' && Number.isInteger(Number(h)) && Number(h) >= (isNave ? 0 : 1) && Number(h) <= (isNave ? 20 : 10);
 
@@ -258,7 +258,7 @@ export function planPromoDeletion({ promoId, units = [], action = 'move', target
    ========================================================================== */
 
 export const UNIT_REF_RE = /^[A-Z0-9][A-Z0-9-]{1,23}$/;
-export const UNIT_STATES = ['D', 'R', 'A', 'C'];
+export const UNIT_STATES = ['D', 'R', 'A', 'C', 'P'];
 export const UNIT_ORIENTATIONS = ['Sur', 'Sureste', 'Suroeste', 'Este', 'Oeste', 'Norte', 'Noreste', 'Noroeste'];
 
 /** Genera referencias en serie: prefijo + número con al menos 2 cifras (SER-01, SER-02…). */
