@@ -13,7 +13,7 @@
 // Las reglas (promoción destacada, etiqueta, botón, estados) replican las de assets/js/app.js;
 // tests/prerender-home.test.mjs comprueba que siguen alineadas.
 import { isPromoPublic, isUnitPublic, promoPath } from './seo-pages.mjs';
-import { DEFAULT_HERO_TEXTS, modernizeHeroTexts } from '../src/config.js';
+import { DEFAULT_HERO_TEXTS, modernizeHeroTexts, modernizePromoTexts } from '../src/config.js';
 
 /** Mismos valores por defecto que app.js (los textos de portada vienen de src/config.js, compartido). */
 export const DEFAULT_HERO = {
@@ -47,7 +47,7 @@ const normalizeUnitSt = st => (['D', 'R', 'A', 'C'].includes(st) ? st : 'D');
 export function promoStatusMeta(p) {
   const st = p?.status || 'activa';
   if (st === 'oculta' || p?.visible === false) return { label: 'Oculta en web', cls: 'OFF' };
-  if (st === 'construccion') return { label: 'En construcción', cls: 'C' };
+  if (st === 'construccion') return { label: 'En preparación', cls: 'C' };
   if (st === 'usada') return { label: 'Usadas', cls: 'U' };
   if (st === 'nueva' || p?.isNew) return { label: 'NUEVA · Obra nueva', cls: 'NEW' };
   return { label: 'En comercialización', cls: 'D' };
@@ -109,7 +109,7 @@ export function renderHomeSnapshot({ catalog, covers = new Map(), promoBase = ''
     const file = coverOf(p);
     return file ? ` data-cover-of="${esc(p.id)}" data-cover-sig="${esc(coverSig(p.coverUrl))}"` : '';
   };
-  const promosAll = catalog.promos.filter(p => p && p.id && !p.deleted);
+  const promosAll = catalog.promos.filter(p => p && p.id && !p.deleted).map(modernizePromoTexts);
   const promosById = new Map(promosAll.map(p => [String(p.id), p]));
   const publicPromos = sortPromos(promosAll.filter(isPromoPublic));
   const units = (catalog.units || []).filter(u => u && !u.deleted);
@@ -169,7 +169,7 @@ export function renderHomeSnapshot({ catalog, covers = new Map(), promoBase = ''
     const active = units.filter(u => String(u.promoId || 'cadmia') === p.id && u.active !== false);
     const avail = active.filter(u => normalizeUnitSt(u.st) === 'D');
     const minRent = avail.length ? Math.min(...avail.map(u => Number(u.r) || 0)) : active.length ? Math.min(...active.map(u => Number(u.r) || 0)) : 0;
-    const sub = str(p.delivery) || (p.status === 'construccion' ? 'En construcción · Próximamente' : p.status === 'usada' ? 'Usadas · Alquiler directo' : 'Alquiler obra nueva');
+    const sub = str(p.delivery) || (p.status === 'construccion' ? 'En preparación · Próximamente' : p.status === 'usada' ? 'Usadas · Alquiler directo' : 'Alquiler obra nueva');
     return `
       <article class="promo-card ${p.isNew ? 'is-new' : ''} ${p.isFeatured ? 'is-featured' : ''}">
         <div class="promo-card-media">

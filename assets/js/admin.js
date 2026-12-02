@@ -589,7 +589,7 @@ function openPromoEditorModal(existingPromo = null, onSaved = null) {
             <option value="nueva" ${curStatus === 'nueva' ? 'selected' : ''}>Nueva · Obra nueva</option>
             <option value="activa" ${curStatus === 'activa' ? 'selected' : ''}>En comercialización</option>
             <option value="usada" ${curStatus === 'usada' ? 'selected' : ''}>Usadas</option>
-            <option value="construccion" ${curStatus === 'construccion' ? 'selected' : ''}>En construcción / Próximamente</option>
+            <option value="construccion" ${curStatus === 'construccion' ? 'selected' : ''}>En preparación / Próximamente</option>
             <option value="oculta" ${curStatus === 'oculta' ? 'selected' : ''}>Oculta / Desactivada</option>
           </select>
         </label>
@@ -1116,7 +1116,7 @@ function openBulkUnitsModal(defaultPromoId = null, onCreated = null) {
         <label>Estado inicial
           <select id="buSt">
             <option value="D" selected>Disponible</option>
-            <option value="C">En construcción</option>
+            <option value="C">En preparación</option>
             <option value="R">Reservada</option>
           </select>
         </label>
@@ -1395,7 +1395,7 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
             <option value="D" ${curSt === 'D' ? 'selected' : ''}>Disponible</option>
             <option value="R" ${curSt === 'R' ? 'selected' : ''}>Reservada</option>
             <option value="A" ${curSt === 'A' ? 'selected' : ''}>Alquilada</option>
-            <option value="C" ${curSt === 'C' ? 'selected' : ''}>En construcción</option>
+            <option value="C" ${curSt === 'C' ? 'selected' : ''}>En preparación</option>
           </select>
         </label>
       </div>
@@ -2301,7 +2301,7 @@ function renderAdmin(subTab) {
   if (S.adminTab === 'promociones') {
     body.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px">
-        <p class="m" style="margin:0">Crea nuevas promociones (activas o en construcción), elige cuál aparece en la <b>portada de Inicio</b> y controla su visibilidad en web y alzado.</p>
+        <p class="m" style="margin:0">Crea nuevas promociones (activas o en preparación), elige cuál aparece en la <b>portada de Inicio</b> y controla su visibilidad en web y alzado.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="btn g sm" type="button" id="admSyncCloudBtn">${ICO('check')} Sincronizar Firestore (45 viv. Cadmia)</button>
           <button class="btn g sm" type="button" id="admBulkAddUnitsBtn">${ICO('plus')} Crear varias viviendas</button>
@@ -2465,7 +2465,7 @@ function renderAdmin(subTab) {
           <option value="INACTIVE" ${S.adminInvVis === 'INACTIVE' ? 'selected' : ''}>Solo ocultas / desactivadas</option>
           <option value="PENDING" ${S.adminInvVis === 'PENDING' ? 'selected' : ''}>Pendientes de detalles (${pendingDraftsCount})</option>
           <option value="ST_D" ${S.adminInvVis === 'ST_D' ? 'selected' : ''}>Estado: Disponibles</option>
-          <option value="ST_C" ${S.adminInvVis === 'ST_C' ? 'selected' : ''}>Estado: En construcción</option>
+          <option value="ST_C" ${S.adminInvVis === 'ST_C' ? 'selected' : ''}>Estado: En preparación</option>
           <option value="ST_A" ${S.adminInvVis === 'ST_A' ? 'selected' : ''}>Estado: Alquiladas</option>
         </select>
         <input id="admSearch" placeholder="Buscar REF-01, nave, tipología, portal..." style="max-width:250px;margin:0">
@@ -2503,7 +2503,7 @@ function renderAdmin(subTab) {
         </span>
         <span class="inv-bulk-tool">
           <label>Estado para todas
-            <select id="bulkStAll"><option value="D">Disponible</option><option value="R">Reservada</option><option value="A">Alquilada</option><option value="C">En construcción</option></select>
+            <select id="bulkStAll"><option value="D">Disponible</option><option value="R">Reservada</option><option value="A">Alquilada</option><option value="C">En preparación</option></select>
           </label>
           <button type="button" class="btn g sm" id="bulkStApplyBtn">Aplicar</button>
         </span>
@@ -2519,7 +2519,7 @@ function renderAdmin(subTab) {
       <span class="m" style="font-size:.77rem;font-weight:700">Acciones rápidas de publicación:</span>
       <button type="button" class="btn g sm" id="bulkActivateBtn">Activar filtradas en web</button>
       <button type="button" class="btn g sm" id="bulkHideOccupiedBtn">Ocultar ocupadas (Alquiladas)</button>
-      <button type="button" class="btn g sm" id="bulkHideBuildBtn">Ocultar en construcción</button>
+      <button type="button" class="btn g sm" id="bulkHideBuildBtn">Ocultar en preparación</button>
     </div>
 
     <div class="tbl-wrap${invBulkMode ? ' bulk-wrap' : ''}">
@@ -2610,7 +2610,7 @@ function renderAdmin(subTab) {
           ${td('m2', bulkInput(v, 'm2', 'type="number" min="15" step="any" style="width:66px" aria-label="Superficie m²"'))}
           ${td('ori', `<select data-bref="${esc(v.ref)}" data-bf="ori" style="width:102px" aria-label="Orientación">${UNIT_ORIENTATIONS.map(o => `<option ${bulkVal(v, 'ori') === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`)}
           ${td('r', bulkInput(v, 'r', 'type="number" min="100" step="1" style="width:78px" aria-label="Renta mensual"'))}
-          ${td('st', `<select data-bref="${esc(v.ref)}" data-bf="st" style="width:122px" aria-label="Estado"><option value="D" ${bulkVal(v, 'st') === 'D' ? 'selected' : ''}>Disponible</option><option value="R" ${bulkVal(v, 'st') === 'R' ? 'selected' : ''}>Reservada</option><option value="A" ${bulkVal(v, 'st') === 'A' ? 'selected' : ''}>Alquilada</option><option value="C" ${bulkVal(v, 'st') === 'C' ? 'selected' : ''}>En construcción</option></select>`)}
+          ${td('st', `<select data-bref="${esc(v.ref)}" data-bf="st" style="width:122px" aria-label="Estado"><option value="D" ${bulkVal(v, 'st') === 'D' ? 'selected' : ''}>Disponible</option><option value="R" ${bulkVal(v, 'st') === 'R' ? 'selected' : ''}>Reservada</option><option value="A" ${bulkVal(v, 'st') === 'A' ? 'selected' : ''}>Alquilada</option><option value="C" ${bulkVal(v, 'st') === 'C' ? 'selected' : ''}>En preparación</option></select>`)}
           <td style="white-space:nowrap">${chk('t', vNave ? 'Patio' : 'Terraza')} ${chk('g', vNave ? 'Parking' : 'Garaje')} ${chk('tr', vNave ? 'Oficina' : 'Trastero')}</td>
           <td>${chk('active', 'Activa')}</td>
         </tr>`;
@@ -2657,7 +2657,7 @@ function renderAdmin(subTab) {
               <option value="D" ${v.st === 'D' ? 'selected' : ''}>Disponible</option>
               <option value="R" ${v.st === 'R' ? 'selected' : ''}>Reservada</option>
               <option value="A" ${v.st === 'A' ? 'selected' : ''}>Alquilada</option>
-              <option value="C" ${v.st === 'C' ? 'selected' : ''}>En construcción</option>
+              <option value="C" ${v.st === 'C' ? 'selected' : ''}>En preparación</option>
             </select>
           </td>
           <td>
@@ -2855,7 +2855,7 @@ function renderAdmin(subTab) {
       notify(`${ready.length} vivienda(s) activadas en la web pública${skipped ? ` (${skipped} omitidas por detalles pendientes)` : ''}`);
     };
     $('bulkHideOccupiedBtn').onclick = () => applyBulkVisibility(v => v.st === 'A', false, 'ocupadas ocultadas de la web');
-    $('bulkHideBuildBtn').onclick = () => applyBulkVisibility(v => v.st === 'C', false, 'en construcción ocultadas de la web');
+    $('bulkHideBuildBtn').onclick = () => applyBulkVisibility(v => v.st === 'C', false, 'en preparación ocultadas de la web');
 
     body.onchange = e => {
       if (e.target.dataset.st) {
