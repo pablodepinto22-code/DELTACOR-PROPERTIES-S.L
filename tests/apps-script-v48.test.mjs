@@ -378,6 +378,18 @@ test('public upsert forces canonical headers, En revisión, sanitizes formulas, 
   assert.equal(rlBlocked.ok, false);
   assert.equal(rlBlocked.error, 'rate_limited');
   assert.equal(rlBlocked.reason, 'identity_window_limit');
+
+  // Public upsert for standalone unit auto-creates only the fixed "Viviendas independientes" sheet
+  const standaloneRes = h.callPost({
+    action: 'upsert',
+    id: 'SOL-IND001',
+    sheetName: 'Viviendas independientes',
+    row: ['SOL-IND001', '02/12/2026', 'Carlos', 'DNI: 11111111H', 'carlos@ejemplo.es', 'En revisión', '600222333']
+  });
+  assert.equal(standaloneRes.ok, true);
+  assert.deepEqual(standaloneRes.sheets, ['Viviendas independientes']);
+  assert.ok(h.ss.getSheetByName('Viviendas independientes'), 'Standalone sheet must be auto-created for standalone candidacies');
+  assert.equal(h.ss.getSheetByName('Viviendas independientes')._grid[1][0], 'SOL-IND001');
 });
 
 test('public subscribe_alert prevents overwriting existing subscribers and fails closed on cache error', () => {

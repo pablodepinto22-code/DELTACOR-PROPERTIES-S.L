@@ -25,12 +25,15 @@
 
 /*.png
   Cache-Control: public, max-age=86400
+  Cross-Origin-Resource-Policy: cross-origin
 
 /*.jpg
   Cache-Control: public, max-age=86400
+  Cross-Origin-Resource-Policy: cross-origin
 
 /*.webp
   Cache-Control: public, max-age=604800
+  Cross-Origin-Resource-Policy: cross-origin
 
 /assets/css/*
   Content-Type: text/css; charset=utf-8
@@ -42,6 +45,7 @@
 
 /assets/demo/*
   Cache-Control: public, max-age=604800
+  Cross-Origin-Resource-Policy: cross-origin
 
 # Solo el dominio propio: las direcciones *.pages.dev (producción y vistas previas de cada PR) no se
 # indexan en Google. La producción en pages.dev además redirige a deltacor.es (script del <head>);

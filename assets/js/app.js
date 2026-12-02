@@ -852,7 +852,7 @@ async function sendStatusChangeEmail(sol, { ref = '', status = '', prop = null, 
   }
   const unitRef = String(ref || (Array.isArray(sol.selecciones) ? sol.selecciones.map(x => x.ref).join(', ') : '')).trim();
   const unitInfo = prop
-    ? `${Number(prop.h)} hab · ${floorFullLabel(prop.pl)} · ${eur(prop.r)}/mes`
+    ? [unitRoomsShort(prop), floorFullLabel(prop.pl), `${eur(prop.r)}/mes`].filter(Boolean).join(' · ')
     : '';
   const promoName = (prop ? getPromoById(prop.promoId || 'cadmia')?.name : '') || getSolPromoLabel(sol);
   const rentgerUrl = (prop?.rentgerUrl && isSafeHttpUrl(prop.rentgerUrl)) ? prop.rentgerUrl : '';
@@ -978,17 +978,29 @@ const checkRateLimit = (key, cooldownMs = 15000) => {
 function isStaleHostingBase(savedBase) {
   try {
     const saved = new URL(savedBase);
-    const isOldHost = /(^|\.)github\.io$/i.test(saved.hostname);
+    const isOldHost = /(^|\.)(github\.io|pages\.dev)$/i.test(saved.hostname);
     return isOldHost && location.protocol === 'https:' && saved.hostname.toLowerCase() !== location.hostname.toLowerCase();
   } catch (_) {
     return false;
   }
 }
 
+function normalizeBaseUrl(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  try {
+    const u = new URL(s);
+    if (!u.pathname || u.pathname === '/') return `${u.origin}/`;
+    return s;
+  } catch (_) {
+    return s;
+  }
+}
+
 const getCfg = () => {
   const saved = safeGetJson(localStorage, 'inv-cfg', {});
-  const liveBase = location.href.split('#')[0].split('?')[0];
-  const savedBase = String(saved.baseUrl || '').trim();
+  const liveBase = normalizeBaseUrl(location.href.split('#')[0].split('?')[0]);
+  const savedBase = normalizeBaseUrl(saved.baseUrl);
   const baseUrl = (!savedBase || /\/ivencor\b/i.test(savedBase) || !isSafeHttpUrl(savedBase) || isStaleHostingBase(savedBase)) ? liveBase : savedBase;
   const googleSheetUrl = isSafeHttpUrl(saved.googleSheetUrl, ['docs.google.com']) ? saved.googleSheetUrl : DEFAULT_CFG.googleSheetUrl;
   const appsScriptUrl = isSafeHttpUrl(saved.appsScriptUrl, ['script.google.com']) ? saved.appsScriptUrl : DEFAULT_CFG.appsScriptUrl;
@@ -1044,7 +1056,7 @@ async function sendContactMessage(contact, web3Fields) {
 
 const saveCfg = (c) => {
   const clean = {
-    baseUrl: isSafeHttpUrl(c?.baseUrl) ? String(c.baseUrl).trim() : DEFAULT_CFG.baseUrl,
+    baseUrl: isSafeHttpUrl(c?.baseUrl) ? normalizeBaseUrl(c.baseUrl) : normalizeBaseUrl(DEFAULT_CFG.baseUrl),
     googleSheetUrl: isSafeHttpUrl(c?.googleSheetUrl, ['docs.google.com']) ? String(c.googleSheetUrl).trim() : '',
     appsScriptUrl: isSafeHttpUrl(c?.appsScriptUrl, ['script.google.com']) ? String(c.appsScriptUrl).trim() : '',
     web3formsKey: resolveWeb3FormsKey(c?.web3formsKey)
@@ -3315,8 +3327,8 @@ function updateUserHeader() {
   }
 }
 
-function openAuthModal(defaultEmail = '') {
-  let isSignup = false;
+function openAuthModal(defaultEmail = '', { startInSignup = false } = {}) {
+  let isSignup = Boolean(startInSignup);
   const draw = () => {
     $('dlg').classList.remove('wide');
     $('dlg').innerHTML = `
@@ -3719,16 +3731,20 @@ function openWaitlistModal(unit) {
   const prePhone = (savedChat?.phone || '').trim();
   const safeRef = esc(unit.ref);
   const safeSt = ['D', 'R', 'A', 'C', 'P'].includes(unit.st) ? unit.st : 'R';
+  const standalone = isStandaloneUnit(unit);
+  const origin = unitOrigin(unit);
+  const placeTxt = unitPlaceLabel(unit, floorFullLabel);
+  const inOriginTxt = standalone ? '' : ` en ${origin}`;
 
   dlg.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:8px">
       <div>
         <h3>Lista de espera · ${safeRef}</h3>
-        <p class="m" style="margin-top:2px">${esc(promo.name)} · ${esc(unit.nombre || (unit.h + ' habitaciones'))} (${eur(unit.r)}/mes · ${stLabel(safeSt)})</p>
+        <p class="m" style="margin-top:2px">${esc(origin)} · ${esc(unit.nombre || unitRoomsShort(unit))} (${eur(unit.r)}/mes · ${stLabel(safeSt)})</p>
       </div>
       <button type="button" class="icon-btn" data-close-dlg aria-label="Cerrar">✕</button>
     </div>
-    <p class="m" style="margin-bottom:12px">Si esta vivienda vuelve a quedar disponible —o se libera una unidad similar en ${esc(promo.name)}— te avisaremos por correo de forma prioritaria.</p>
+    <p class="m" style="margin-bottom:12px">Si esta vivienda vuelve a quedar disponible —o se libera una unidad similar${esc(inOriginTxt)}— te avisaremos por correo de forma prioritaria.</p>
     <form id="waitlistForm" novalidate>
       <input type="text" name="wl_hp" class="hp-field" tabindex="-1" autocomplete="off" aria-hidden="true">
       <div class="row">
@@ -3736,7 +3752,7 @@ function openWaitlistModal(unit) {
         <label>Email de aviso *<input id="wlEmail" type="email" required maxlength="160" value="${esc(preEmail)}" placeholder="tu@email.com"></label>
       </div>
       <label>Teléfono (opcional, para aviso rápido)<input id="wlPhone" type="tel" maxlength="24" value="${esc(prePhone)}" placeholder="600 000 000"></label>
-      <label class="ck" style="margin-top:8px"><input type="checkbox" id="wlSimilar" checked><span>Avísame también si queda libre ${isNaveUnit(unit) ? 'otra nave similar' : 'otra vivienda similar'} (${esc(unitRoomsShort(unit))} en ${esc(promo.name)})</span></label>
+      <label class="ck" style="margin-top:8px"><input type="checkbox" id="wlSimilar" checked><span>Avísame también si queda libre ${isNaveUnit(unit) ? 'otra nave similar' : 'otra vivienda similar'} (${esc(unitRoomsShort(unit))}${esc(inOriginTxt)})</span></label>
       <label class="ck" style="margin-top:6px"><input type="checkbox" id="wlRgpd" required><span>Acepto recibir este aviso puntual de disponibilidad conforme a la <a href="#privacidad" data-close-dlg style="color:var(--b1)">Política de Privacidad</a>.</span></label>
       <div id="wlErr" class="m" style="color:var(--bad-tx);margin-top:6px" hidden></div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap">
@@ -3786,22 +3802,22 @@ function openWaitlistModal(unit) {
     try {
       safeSetItem(sessionStorage, 'inv-chat-user-v1', JSON.stringify({ name, email, phone }));
     } catch {}
-    const waitlistUnitInfo = `${unit.ref} · ${promo.name} · ${unit.portal}, ${floorFullLabel(unit.pl)} · ${unitRoomsShort(unit)} · ${eur(unit.r)}/mes (Estado actual: ${stLabel(safeSt)})`;
+    const waitlistUnitInfo = [unit.ref, origin, placeTxt, unitRoomsShort(unit), `${eur(unit.r)}/mes (Estado actual: ${stLabel(safeSt)})`].filter(Boolean).join(' · ');
     const res = await sendContactMessage({
       tipo: 'lista_espera',
       nombre: name,
       email,
       telefono: phone || '',
-      referencia: `${unit.ref} · ${promo.name}`,
+      referencia: `${unit.ref} · ${origin}`,
       mensaje: `Quiere apuntarse a la lista de espera de ${waitlistUnitInfo}.\n${similar ? 'También quiere aviso de viviendas similares disponibles.' : 'Solo le interesa esta referencia exacta.'}`,
       origen: 'Lista de espera'
     }, {
-      subject: `Lista de espera [${unit.ref}] · ${promo.name} - ${name}`,
+      subject: `Lista de espera [${unit.ref}] · ${origin} - ${name}`,
       name,
       email,
       replyto: email,
       telefono: phone || 'No indicado',
-      vivienda_solicitada: `${unit.ref} · ${promo.name} · ${unit.portal}, ${floorFullLabel(unit.pl)} · ${unitRoomsShort(unit)} · ${eur(unit.r)}/mes (Estado actual: ${stLabel(safeSt)})`,
+      vivienda_solicitada: waitlistUnitInfo,
       avisar_similares: similar ? 'Sí, avisar también de viviendas similares disponibles' : 'Solo esta referencia exacta',
       origen: 'Lista de espera · Deltacor Properties'
     });
@@ -3887,8 +3903,8 @@ function buildPlanSvg(v) {
 // Botón de lista de espera: «Próximamente» aún no está libre; el resto (reservada, alquilada…) puede quedar libre
 const waitlistLabel = st => (st === 'P' ? 'Avísame cuando esté disponible' : 'Avísame si queda libre');
 const stLabel = s => ({ D: 'Disponible', R: 'Reservada', A: 'Alquilada', C: 'En preparación', P: 'Próximamente' }[s] || 'Disponible');
-const floorShortLabel = fl => Number(fl) === 0 ? 'PB' : `P${fl}`;
-const floorFullLabel = fl => Number(fl) === 0 ? 'Planta Baja' : `Planta ${fl}`;
+const floorShortLabel = fl => (fl === null || fl === undefined || fl === '' || Number.isNaN(Number(fl))) ? '' : (Number(fl) === 0 ? 'PB' : `P${Number(fl)}`);
+const floorFullLabel = fl => (fl === null || fl === undefined || fl === '' || Number.isNaN(Number(fl))) ? '' : (Number(fl) === 0 ? 'Planta Baja' : `Planta ${Number(fl)}`);
 
 const propertyCard = v => {
   const photos = getUnitPhotos(v);
@@ -3954,6 +3970,18 @@ function renderUniqueForm(preselectedRef = null) {
   SEL = SEL.filter(r => V.some(v => v.ref === r && isUnitBookable(v))).slice(0, MAX_SEL_UNITS);
   if (preselectedRef) addUnitsToSelection(preselectedRef);
   const avail = V.filter(isUnitBookable);
+  if (!avail.length) {
+    return `
+    <div style="padding:18px;border-radius:6px;background:var(--card2);border:1px solid var(--line)">
+      <span class="st C" style="margin-bottom:8px">SIN VIVIENDAS DISPONIBLES AHORA</span>
+      <h4 style="margin:4px 0 6px;font-size:1.02rem">Actualmente no hay viviendas abiertas para nueva candidatura</h4>
+      <p class="m" style="margin:0 0 14px;font-size:.86rem">En cuanto liberemos nuevas unidades o próximas promociones abriremos el formulario de candidatura. Mientras tanto puedes apuntarte a los avisos prioritarios o escribirnos mediante la consulta rápida.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a class="btn sm" href="#promociones">${ICO('bell')} Apuntarme a avisos prioritarios</a>
+        <a class="btn g sm" href="#viviendas">Ver catálogo publicado</a>
+      </div>
+    </div>`;
+  }
   const preEmail = CURRENT_USER && CURRENT_USER.role === 'candidate' ? CURRENT_USER.email : '';
   const preName = CURRENT_USER && CURRENT_USER.role === 'candidate' ? CURRENT_USER.name : '';
 
@@ -4234,7 +4262,9 @@ function bindUniqueForm(hostRoot = document) {
     const submitBtn = fm.querySelector('button[type="submit"]');
     if (submitBtn?.disabled) return;
 
-    const habs = [...fm.querySelectorAll('input[name="hab"]:checked')].map(c => Number(c.value));
+    const habs = [...fm.querySelectorAll('input[name="hab"]:checked')]
+      .map(c => (c.value === 'nave' ? 'Nave' : String(Number(c.value))))
+      .filter(v => v && v !== 'NaN');
     const resolvedDocType = ['DNI', 'NIE', 'Pasaporte'].includes(elDocType.value) ? elDocType.value : 'DNI';
     const cleanDoc = normalizeDocNumber(elDni.value, resolvedDocType).slice(0, 20);
     const payload = {
@@ -4361,9 +4391,9 @@ function bindUniqueForm(hostRoot = document) {
 /* ==========================================================================
    VISTAS PRINCIPALES
    ========================================================================== */
-function heroUnitsBtnLabel(n) {
+function heroUnitsBtnLabel(n, avail = n) {
   if (n > 1) return `Explorar las ${n} viviendas`;
-  if (n === 1) return 'Ver la vivienda disponible';
+  if (n === 1) return avail > 0 ? 'Ver la vivienda disponible' : 'Ver vivienda publicada';
   return 'Avísame de nuevas viviendas';
 }
 // Lleva al bloque "Entérate antes que nadie" visible en la vista actual
@@ -4372,10 +4402,10 @@ function scrollToAlertBox() {
   if (box) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
   return Boolean(box);
 }
-function syncHeroUnitsBtn(n) {
+function syncHeroUnitsBtn(n, avail = n) {
   const btn = $('heroBtnUnits');
   if (!btn) return;
-  btn.textContent = heroUnitsBtnLabel(n);
+  btn.textContent = heroUnitsBtnLabel(n, avail);
   btn.onclick = n > 0 ? null : e => { if (scrollToAlertBox()) e.preventDefault(); };
 }
 
@@ -4398,6 +4428,7 @@ function readPrerenderedHome() {
     tag: text('heroTag'),
     title: text('heroTitle'),
     desc: text('heroDesc'),
+    btnText: text('heroBtnUnits'),
     // HTML generado y escapado en el build, servido por la propia web (no procede de datos del usuario)
     visualHtml: visual && visual.querySelector('#heroFacadeClick img') ? visual.innerHTML : '',
     promosHtml: promos ? promos.innerHTML : ''
@@ -4414,6 +4445,7 @@ function renderApp() {
   HOME_AWAITING_CLOUD = Boolean(pre) && !PUBLIC_SYNC_DONE;
   // Red lenta o caída: como mucho 8 s con la portada pre-generada (sus datos son reales, del último build)
   if (HOME_AWAITING_CLOUD) setTimeout(() => { if (releasePrerenderedHome()) refreshAllPropertyViews(); }, 8000);
+  const initPubUnits = getPublicUnits();
 
   $('app').innerHTML = `
   <!-- 1. INICIO -->
@@ -4424,7 +4456,7 @@ function renderApp() {
         <h1 id="heroTitle">${heroTitleHtml(pre?.title || DEFAULT_HERO_TEXTS.heroTitle)}</h1>
         <p id="heroDesc">${esc(pre?.desc || DEFAULT_HERO_TEXTS.heroSubtitle)}</p>
         <div class="cta">
-          <a class="btn" id="heroBtnUnits" href="#viviendas">${heroUnitsBtnLabel(getPublicUnits().length)}</a>
+          <a class="btn" id="heroBtnUnits" href="#viviendas">${esc(pre?.btnText || heroUnitsBtnLabel(initPubUnits.length, initPubUnits.filter(isUnitBookable).length))}</a>
           <a class="btn g" href="#promociones">${ICO('building')} Ver promociones</a>
           <a class="btn g" href="#alzado">Alzado interactivo</a>
         </div>
@@ -4976,14 +5008,17 @@ function renderApp() {
       root.innerHTML = `
         <div class="alz-toolbar">${promoSelectorHtml}</div>
         <div class="panel" style="text-align:center;padding:36px 24px">
-          <h3 style="margin-bottom:8px">Alzado automático · ${esc(curPromo.name)}</h3>
-          <p class="m" style="max-width:560px;margin:0 auto 14px">${hiddenCount > 0 && isAdmin
-            ? `Esta promoción tiene ${hiddenCount} vivienda${hiddenCount === 1 ? '' : 's'} desactivada${hiddenCount === 1 ? '' : 's'} o en una promoción oculta.`
-            : `Todavía no hay viviendas activas en <b>${esc(curPromo.name)}</b>. El alzado interactivo se construye automáticamente por portales y plantas a medida que añades viviendas a esta promoción.`}</p>
+          <h3 style="margin-bottom:8px">${isAdmin ? `Alzado automático · ${esc(curPromo.name)}` : `Próximamente · ${esc(curPromo.name)}`}</h3>
+          <p class="m" style="max-width:560px;margin:0 auto 14px">${isAdmin
+            ? (hiddenCount > 0
+              ? `Esta promoción tiene ${hiddenCount} vivienda${hiddenCount === 1 ? '' : 's'} desactivada${hiddenCount === 1 ? '' : 's'} o en una promoción oculta.`
+              : `Todavía no hay viviendas activas en <b>${esc(curPromo.name)}</b>. El alzado interactivo se construye automáticamente por portales y plantas a medida que añades viviendas a esta promoción.`)
+            : `Todavía no hay viviendas publicadas en <b>${esc(curPromo.name)}</b>. Apúntate a la lista prioritaria y te avisaremos antes que a nadie cuando abran las solicitudes.`}</p>
           <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
             ${isAdmin && hiddenCount > 0 ? `<button type="button" class="btn g sm" id="alzShowHiddenEmptyBtn">Mostrar viviendas ocultas (${hiddenCount})</button>` : ''}
             ${isAdmin ? `<button type="button" class="btn g sm" id="alzBulkUnitsBtn">${ICO('plus')} Crear varias viviendas</button>` : ''}
             ${isAdmin ? `<button type="button" class="btn sm" id="alzAddFirstBtn">${ICO('plus')} Añadir primera vivienda a ${esc(curPromo.name)}</button>` : ''}
+            ${!isAdmin ? `<a class="btn sm" href="#promociones">${ICO('bell')} Avisarme de novedades</a><a class="btn g sm" href="#viviendas">Ver catálogo publicado</a>` : ''}
           </div>
         </div>`;
       root.onclick = e => {
@@ -5066,6 +5101,7 @@ function renderApp() {
     const pctR = (cntR / tot * 100).toFixed(1);
     const pctA = (cntA / tot * 100).toFixed(1);
     const pctC = (cntC / tot * 100).toFixed(1);
+    const pctP = (cntP / tot * 100).toFixed(1);
 
     const activeFilterCount =
       (alzadoFilters.st !== 'ALL' ? 1 : 0) +
@@ -5219,11 +5255,12 @@ function renderApp() {
             <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center">${legendHtml}</div>
             <span class="st ${matchedUnits.length ? 'D' : 'R'}">${matchedUnits.length} de ${scopeUnits.length} viviendas resaltadas${alzadoFilters.fl !== null ? ' · ' + floorFullLabel(alzadoFilters.fl) : ''}</span>
           </div>
-          <div class="alz-occ-bar" title="Disponibles ${pctD}% · Reservadas ${pctR}% · Alquiladas ${pctA}%${cntC ? ` · En preparación ${pctC}%` : ''}">
+          <div class="alz-occ-bar" title="Disponibles ${pctD}% · Reservadas ${pctR}% · Alquiladas ${pctA}%${cntC ? ` · En preparación ${pctC}%` : ''}${cntP ? ` · Próximamente ${pctP}%` : ''}">
             <div class="seg-d" style="width:${pctD}%"></div>
             <div class="seg-r" style="width:${pctR}%"></div>
             <div class="seg-a" style="width:${pctA}%"></div>
             <div class="seg-c" style="width:${pctC}%"></div>
+            <div class="seg-p" style="width:${pctP}%"></div>
           </div>
         </div>
       </div>
@@ -5528,7 +5565,7 @@ function renderApp() {
       }
     }
     if ($('heroDesc') && !HOME_AWAITING_CLOUD) $('heroDesc').textContent = sc.heroSubtitle;
-    if (!HOME_AWAITING_CLOUD) syncHeroUnitsBtn(pubUnits.length);
+    if (!HOME_AWAITING_CLOUD) syncHeroUnitsBtn(pubUnits.length, pubUnits.filter(isUnitBookable).length);
     if ($('promoTitle')) {
       const pname = featuredPromo?.name || sc.promoName;
       $('promoTitle').textContent = `${pname} · Nueva obra, galería y calidades`;
@@ -5896,7 +5933,7 @@ function renderApp() {
     const portals = [...new Set(featUnits.map(v => String(v.portal || 'Portal A').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
 
     if ($('heroTag')) $('heroTag').textContent = sc.heroTag;
-    syncHeroUnitsBtn(pubUnits.length);
+    syncHeroUnitsBtn(pubUnits.length, dispNow.length);
     if ($('homeStats')) {
       // Solo se muestran cifras con valor: un "0" en portada transmite abandono
       const tiles = [];
@@ -6696,8 +6733,8 @@ function renderSolicitudCards(email, opts = {}) {
           <div class="sol-unit-top">
             <div>
               <a href="#ficha/${encodeURIComponent(item.ref)}" style="font-weight:800;color:var(--tx);text-decoration:none">${esc(item.ref)}</a>
-              ${promo ? `<span class="m" style="font-size:.76rem"> · ${esc(promo.name)}</span>` : ''}
-              ${prop ? `<div class="m" style="font-size:.78rem;margin-top:2px">${esc(unitRoomsShort(prop))} · ${floorFullLabel(prop.pl)} · ${eur(prop.r)}/mes</div>` : ''}
+              ${prop ? `<span class="m" style="font-size:.76rem"> · ${esc(unitOrigin(prop))}</span>` : (promo ? `<span class="m" style="font-size:.76rem"> · ${esc(promo.name)}</span>` : '')}
+              ${prop ? `<div class="m" style="font-size:.78rem;margin-top:2px">${esc([unitRoomsShort(prop), floorFullLabel(prop.pl), `${eur(prop.r)}/mes`].filter(Boolean).join(' · '))}</div>` : ''}
             </div>
             <span class="st ${badgeClass}">${esc(solStatusLabel(st))}</span>
           </div>
@@ -7013,16 +7050,17 @@ function renderMiSolicitud(subTab = 'solicitudes') {
     return;
   }
 
+  const hasSessionReceipts = getSessionReceipts().length > 0;
   sec.innerHTML = `
   <div class="head">
     <div>
       <span class="tag" style="margin-bottom:8px">ÁREA DE CLIENTES</span>
       <h2>Área de clientes · ${subTitle}</h2>
       <p>${activeSub === 'visitas'
-        ? 'Para programar tu visita, inicia sesión con el <b>mismo correo de tu candidatura</b> (con Google o con contraseña). Si enviaste la candidatura sin cuenta, crea una con ese correo.'
+        ? 'Para programar tu visita, inicia sesión con el <b>mismo correo de tu candidatura</b> (con Google o con contraseña). Si enviaste la candidatura sin cuenta, créala en segundos con ese correo.'
         : activeSub === 'historial'
-        ? 'Inicia sesión con tu cuenta o verifica tu correo y código para consultar las solicitudes que ya pasaron (cerradas, formalizadas o archivadas).'
-        : 'Inicia sesión con tu cuenta o consulta directamente el estado de tu solicitud activa con tu correo y código de verificación.'}</p>
+        ? 'Por protección de datos (RGPD), inicia sesión con el <b>mismo correo de tu candidatura</b> para consultar las solicitudes cerradas, formalizadas o archivadas desde cualquier dispositivo.'
+        : 'Por protección de datos (RGPD), inicia sesión con el <b>mismo correo de tu candidatura</b> para consultar el estado actualizado en tiempo real y gestionar tus visitas.'}</p>
     </div>
   </div>
   ${buildTabsHtml()}
@@ -7049,18 +7087,25 @@ function renderMiSolicitud(subTab = 'solicitudes') {
     </div>
 
     <div class="panel">
-      <h3>${activeSub === 'historial' ? 'Consultar historial verificado' : 'Consulta rápida verificada'}</h3>
-      <p class="m" style="margin:6px 0 12px">Por tu privacidad (RGPD), introduce tu correo junto con la referencia de solicitud (<b>SOL-...</b>) o los <b>últimos 4 caracteres de tu DNI/NIE</b>:</p>
-      <div style="display:grid;gap:10px">
-        <label style="margin:0">Correo electrónico
-          <input id="quickLookupEmail" type="email" maxlength="160" autocomplete="email" placeholder="nombre@correo.com">
-        </label>
-        <label style="margin:0">Referencia (SOL-...) o últimos 4 caracteres del DNI/NIE
-          <input id="quickLookupCode" type="text" maxlength="24" autocomplete="off" placeholder="Ej. SOL-A1B2C3 o 5678Z" style="text-transform:uppercase">
-        </label>
-        <button type="button" class="btn g" id="quickLookupBtn" style="width:100%">${activeSub === 'historial' ? 'Consultar historial' : 'Consultar estado'}</button>
-      </div>
-      <div id="ls" style="margin-top:16px"></div>
+      <h3>¿Primera vez o consultas desde otro dispositivo?</h3>
+      <p class="m" style="margin:6px 0 12px">Por tu privacidad (RGPD), el estado actualizado de tu candidatura, tus citas de visita y tu historial solo son accesibles tras verificar tu cuenta con el <b>mismo correo</b> que indicaste en el formulario.</p>
+      <button type="button" class="btn g" id="pageCreateAccountBtn" style="width:100%">Crear cuenta de candidato</button>
+      <p class="m" style="font-size:.8rem;margin:10px 0 0">Si usas Gmail o Google Workspace, también puedes acceder directamente con <b>Continuar con Google</b>.</p>
+      ${activeSub === 'solicitudes' ? `
+      <details id="sessionReceiptBox" ${hasSessionReceipts ? 'open' : ''} style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line)">
+        <summary style="cursor:pointer;font-weight:700;font-size:.9rem">Ver justificante enviado en esta sesión</summary>
+        <p class="m" style="font-size:.82rem;margin:8px 0 12px">Solo muestra candidaturas enviadas desde esta pestaña antes de cerrarla. Para ver cambios de estado o acceder desde otro dispositivo, inicia sesión o crea tu cuenta arriba.</p>
+        <div style="display:grid;gap:10px">
+          <label style="margin:0">Correo electrónico
+            <input id="quickLookupEmail" type="email" maxlength="160" autocomplete="email" placeholder="nombre@correo.com">
+          </label>
+          <label style="margin:0">Referencia (SOL-...) o últimos 4 caracteres del DNI/NIE
+            <input id="quickLookupCode" type="text" maxlength="24" autocomplete="off" placeholder="Ej. SOL-A1B2C3 o 5678Z" style="text-transform:uppercase">
+          </label>
+          <button type="button" class="btn g" id="quickLookupBtn" style="width:100%">Ver justificante de esta sesión</button>
+        </div>
+        <div id="ls" style="margin-top:14px"></div>
+      </details>` : ''}
     </div>
   </div>`;
 
@@ -7076,6 +7121,12 @@ function renderMiSolicitud(subTab = 'solicitudes') {
       else renderMiSolicitud(activeSub);
     }).finally(() => { if (gBtn) gBtn.disabled = false; });
   };
+
+  if ($('pageCreateAccountBtn')) {
+    $('pageCreateAccountBtn').onclick = () => {
+      openAuthModal($('pLoginEmail')?.value?.trim() || '', { startInSignup: true });
+    };
+  }
 
   if ($('pForgotPassBtn')) {
     $('pForgotPassBtn').onclick = async () => {
@@ -7120,32 +7171,38 @@ function renderMiSolicitud(subTab = 'solicitudes') {
     else renderMiSolicitud(activeSub);
   };
 
-  $('quickLookupBtn').onclick = async () => {
-    const em = $('quickLookupEmail')?.value.trim().toLowerCase() || '';
-    const code = $('quickLookupCode')?.value.trim().toUpperCase() || '';
-    if (!em || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) {
-      notify('Introduce un correo electrónico válido');
-      $('quickLookupEmail')?.focus();
-      return;
-    }
-    if (code.length < 4) {
-      notify('Introduce tu referencia SOL-... o los últimos 4 caracteres de tu DNI/NIE');
-      $('quickLookupCode')?.focus();
-      return;
-    }
-    if (fbAuth.currentUser && fbAuth.currentUser.emailVerified === true) {
-      try {
-        const q = query(collection(fbDb, 'solicitudes'), where('email', '==', em));
-        const snap = await getDocs(q);
-        const remote = snap.docs.map(d => d.data()).filter(s => s && !s.deleted);
-        if (remote.length) {
-          SOLS = [...remote, ...SOLS.filter(s => s && !s.deleted && String(s.email || '').trim().toLowerCase() !== em)];
+  if ($('quickLookupBtn')) {
+    $('quickLookupBtn').onclick = () => {
+      const em = $('quickLookupEmail')?.value.trim().toLowerCase() || '';
+      const code = $('quickLookupCode')?.value.trim().toUpperCase() || '';
+      if (!em || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) {
+        notify('Introduce un correo electrónico válido');
+        $('quickLookupEmail')?.focus();
+        return;
+      }
+      if (code.length < 4) {
+        notify('Introduce tu referencia SOL-... o los últimos 4 caracteres de tu DNI/NIE');
+        $('quickLookupCode')?.focus();
+        return;
+      }
+      if (renderSeq !== CLIENT_AREA_RENDER_SEQ || !sec.classList.contains('on')) return;
+      const out = $('ls');
+      if (!out) return;
+      const { active, past } = getUserSolicitudesBuckets(em, code);
+      if (active.length || past.length) {
+        out.innerHTML = renderSolicitudCards(em, { verificationCode: code, mode: 'solicitudes' });
+      } else {
+        out.innerHTML = `
+          <div class="panel" style="background:var(--card2)">
+            <p class="m" style="margin:0 0 10px">No hay ningún justificante guardado en esta pestaña para <b>${esc(em)}</b> con ese código. Si enviaste tu candidatura en otro momento o dispositivo, inicia sesión o crea tu cuenta con ese mismo correo para consultar el estado real.</p>
+            <button type="button" class="btn sm g" id="quickSignupHintBtn">Crear cuenta con ${esc(em)}</button>
+          </div>`;
+        if ($('quickSignupHintBtn')) {
+          $('quickSignupHintBtn').onclick = () => openAuthModal(em, { startInSignup: true });
         }
-      } catch (_) {}
-    }
-    if (renderSeq !== CLIENT_AREA_RENDER_SEQ || !sec.classList.contains('on')) return;
-    if ($('ls')) $('ls').innerHTML = renderSolicitudCards(em, { verificationCode: code, mode: activeSub });
-  };
+      }
+    };
+  }
 }
 
 /* ==========================================================================
@@ -7378,8 +7435,12 @@ function renderFicha(ref) {
 
   <div class="panel" style="margin-top:24px" id="ficha-form-anchor">
     <div style="margin-bottom:14px">
-      <h3>Solicitar ${bookable ? `${isNave ? 'la nave' : 'la vivienda'} ${safeRef}` : 'otras unidades disponibles'}</h3>
-      <p class="m">${bookable ? `Hemos pre-marcado automáticamente <b>${safeRef}</b> en tu candidatura. Puedes añadir todas las demás referencias que te interesen.` : `${isNave ? 'La nave' : 'La vivienda'} ${safeRef} no admite nuevas solicitudes actualmente, pero puedes elegir cualquier otra unidad disponible en el selector o apuntarte a la lista de espera arriba.`}</p>
+      <h3>${bookable ? `Solicitar ${isNave ? 'la nave' : 'la vivienda'} ${safeRef}` : (V.some(isUnitBookable) ? 'Solicitar otras unidades disponibles' : `¿Te interesa ${isNave ? 'una nave' : 'una vivienda'} similar?`)}</h3>
+      <p class="m">${bookable
+        ? `Hemos pre-marcado automáticamente <b>${safeRef}</b> en tu candidatura. Puedes añadir todas las demás referencias que te interesen.`
+        : (V.some(isUnitBookable)
+          ? `${isNave ? 'La nave' : 'La vivienda'} ${safeRef} no admite nuevas solicitudes actualmente, pero puedes elegir cualquier otra unidad disponible en el selector o apuntarte a la lista de espera arriba.`
+          : `${isNave ? 'La nave' : 'La vivienda'} ${safeRef} no admite nuevas solicitudes actualmente y no hay otras unidades libres en este momento. Puedes apuntarte a su lista de espera arriba o activar nuestros avisos prioritarios.`)}</p>
     </div>
     ${renderUniqueForm(bookable ? v.ref : null)}
   </div>
@@ -7594,7 +7655,7 @@ const ADMIN_BRIDGE = {
     get previewRef() { return previewRef; }, set previewRef(v) { previewRef = v; },
     get sheetFlushTimer() { return sheetFlushTimer; }, set sheetFlushTimer(v) { sheetFlushTimer = v; }
   },
-  $, DEFAULT_SITE_CONTENT, DEMO_PHOTOS, FIRESTORE_PROMO_IDS, ICO, SHEET_PENDING_QUEUE, bookVisitSlot, buildPlanSvg, cancelVisitBooking, ceeShort, certPdfHref, checkAppsScriptVersion, closeSolVisitInvites, closeVisitInvite, cloudAddAdmin, cloudDeleteBlog, cloudDeletePromo, cloudDeleteSubscriber, cloudDeleteUnit, cloudKeepClientHistory, cloudRemoveAdmin, cloudSaveBlog, cloudSaveConfig, cloudSavePromo, cloudSaveSiteContent, cloudSaveSol, cloudSaveSubscriber, cloudSaveUnit, cloudSeedAll, commitFirestoreOpsBatched, copyTextToClipboard, downloadQrPng, downloadQrSvg, enqueueSheetOp, ensureVisitInvite, eur, fbAuth, fbDb, floorShortLabel, fmtPct, formatWaPhone, getActiveSols, getAllPromoUnits, getArchivedSols, getAutoEmailEnabled, getCfg, getClientInviteFor, getNextUnitRef, getPendingSheetSols, getPromoById, getPromoCover, getPromoPhotos, getPromoStatusMeta, getPublicPromos, getSlotById, getSolPromoLabel, getSolSheetNames, getUnitCustomPhotos, hasLiveSyncForVisits, isPromoPublic, isUnitBookable, isUnitOpenSt, isValidDocKey, isVerifiedAdmin, loadAppsScriptTemplate, loadVisitsForAdmin, makeQrSvg, mergeSiteContent, normalizePromo, notify, postToAppsScript, queueSheetUpsert, reconcileVisitStatuses, refreshAllPropertyViews, renderScriptVersionBanner, reportCloudWriteError, safeShowModal, saveFavs, savePromos, saveSiteContent, saveV, sendStatusChangeEmail, setAutoEmailEnabled, setFeaturedPromo, solToSheetRow, solvencyPct, sortPromos, stLabel, stripUndefinedDeep, syncFavUi, syncToGoogleSheets, trackBgOp, unitCertInfo, unitDistLabel, unitOrigin, unitPlaceLabel, updateMailQuotaBadge, updateSheetSyncBadge, visitDocData, visitGroupInfo, visitGroupsForAdmin, visitsLoadErrorHtml
+  $, DEFAULT_SITE_CONTENT, DEMO_PHOTOS, FIRESTORE_PROMO_IDS, ICO, SHEET_PENDING_QUEUE, bookVisitSlot, buildPlanSvg, cancelVisitBooking, ceeShort, certPdfHref, checkAppsScriptVersion, closeSolVisitInvites, closeVisitInvite, cloudAddAdmin, cloudDeleteBlog, cloudDeletePromo, cloudDeleteSubscriber, cloudDeleteUnit, cloudKeepClientHistory, cloudRemoveAdmin, cloudSaveBlog, cloudSaveConfig, cloudSavePromo, cloudSaveSiteContent, cloudSaveSol, cloudSaveSubscriber, cloudSaveUnit, cloudSeedAll, commitFirestoreOpsBatched, copyTextToClipboard, downloadQrPng, downloadQrSvg, enqueueSheetOp, ensureVisitInvite, eur, fbAuth, fbDb, floorShortLabel, fmtPct, formatWaPhone, getActiveSols, getAllPromoUnits, getArchivedSols, getAutoEmailEnabled, getCfg, getClientInviteFor, getNextUnitRef, getPendingSheetSols, getPromoById, getPromoCover, getPromoPhotos, getPromoStatusMeta, getPublicPromos, getSlotById, getSolPromoLabel, getSolSheetNames, getUnitCustomPhotos, hasLiveSyncForVisits, isPromoPublic, isUnitBookable, isUnitOpenSt, isValidDocKey, isVerifiedAdmin, loadAppsScriptTemplate, loadVisitsForAdmin, makeQrSvg, mergeSiteContent, normalizePromo, notify, postToAppsScript, queueSheetUpsert, reconcileVisitStatuses, refreshAllPropertyViews, renderScriptVersionBanner, reportCloudWriteError, safeShowModal, saveFavs, savePromos, saveSiteContent, saveV, sendStatusChangeEmail, setAutoEmailEnabled, setFeaturedPromo, solToSheetRow, solvencyPct, sortPromos, stLabel, stripUndefinedDeep, syncFavUi, syncToGoogleSheets, trackBgOp, unitCertInfo, unitDistLabel, unitOrigin, unitPlaceLabel, unitRoomsShort, updateMailQuotaBadge, updateSheetSyncBadge, visitDocData, visitGroupInfo, visitGroupsForAdmin, visitsLoadErrorHtml
 };
 
 let _adminMod = null;
@@ -8345,7 +8406,7 @@ function initFloatingChat() {
       const reqIncome = minIncomeForRent(unit.r);
       const pm2 = unit.m2 > 0 ? (unit.r / unit.m2).toFixed(1) : '0.0';
       const rows = [
-        { label: 'Vivienda', value: `${unitPlaceLabel(unit)} · ${unit.h} hab · ${unit.m2} m²` },
+        { label: isNaveUnit(unit) ? 'Nave' : 'Vivienda', value: [unitPlaceLabel(unit), unitRoomsShort(unit), `${unit.m2} m²`].filter(Boolean).join(' · ') },
         { label: unit.g ? 'Renta mensual (garaje incl.)' : 'Renta mensual', value: `${eur(unit.r)}/mes (${pm2} €/m²)`, em: true },
         { label: 'Firma (1.er mes + fianza + garantía)', value: eur(entrada) },
         { label: 'Coste anual (12 meses)', value: eur(unit.r * 12) },
@@ -8893,7 +8954,7 @@ function initFloatingChat() {
     const activeUnit = linkedRef ? V.find(v => v.ref === linkedRef) : null;
     const unitTag = activeUnit ? ` [${activeUnit.ref}]` : '';
     const unitDetails = activeUnit
-      ? `${activeUnit.ref} · ${getPromoById(activeUnit.promoId).name} · ${activeUnit.portal}, ${floorFullLabel(activeUnit.pl)} · ${unitRoomsShort(activeUnit)} · ${eur(activeUnit.r)}/mes`
+      ? [activeUnit.ref, unitOrigin(activeUnit), unitPlaceLabel(activeUnit, floorFullLabel), unitRoomsShort(activeUnit), `${eur(activeUnit.r)}/mes`].filter(Boolean).join(' · ')
       : 'Consulta general Deltacor Properties';
 
     history.push({ role: 'user', text: message, time: formatNow() });

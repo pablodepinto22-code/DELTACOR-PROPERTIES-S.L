@@ -1748,11 +1748,14 @@ function doPost(e) {
       if (existingArchiveSh && findRowsById_(existingArchiveSh, id).length > 0) {
         return jsonOut_({ ok: false, version: SCRIPT_VERSION, action: 'upsert', error: 'duplicate_solicitud' });
       }
-      // Solo escribe en hojas de promoción YA EXISTENTES (nunca crea hojas ni escribe en Archivo/Suscriptores)
+      // Solo escribe en hojas de promoción YA EXISTENTES (salvo la pestaña fija de independientes)
       var reqNames = resolveTargetSheetNames_(ss, data, DEFAULT_ARCHIVE_SHEET);
       var pubSheets = [];
       for (var rn = 0; rn < reqNames.length; rn++) {
         var foundSh = findSheetByNameInsensitive_(ss, reqNames[rn]);
+        if (!foundSh && String(reqNames[rn] || '').toLowerCase() === 'viviendas independientes') {
+          foundSh = getOrCreateSheet_(ss, 'Viviendas independientes', DEFAULT_HEADERS, false, DEFAULT_ARCHIVE_SHEET);
+        }
         if (foundSh && !isProtectedSheetName_(foundSh.getName(), DEFAULT_ARCHIVE_SHEET)) {
           if (pubSheets.indexOf(foundSh) === -1) pubSheets.push(foundSh);
         }

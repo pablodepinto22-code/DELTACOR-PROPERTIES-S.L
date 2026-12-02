@@ -80,3 +80,17 @@ test('edición masiva: borradores — no se activan incompletos y dejan de ser b
   assert.equal(still.updatedUnits[0].needsDetails, true);
   assert.equal(still.updatedUnits[0].active, false, 'Un borrador incompleto sigue oculto');
 });
+
+test('edición masiva: permite portal vacío en viviendas independientes (sin promoción)', async () => {
+  const { SIN_PROMO_ID } = await import('../src/units.js');
+  const standalone = unit('DELTA-02', { promoId: SIN_PROMO_ID, portal: '', ubicacion: 'Calle Mayor 12, Madrid' });
+  const plan = planBulkUnitEdit({
+    units: [standalone],
+    promoIds: new Set(['cadmia', SIN_PROMO_ID]),
+    edits: [{ origRef: 'DELTA-02', fields: { r: 950, portal: '', active: true } }]
+  });
+  assert.deepEqual(plan.errors, []);
+  assert.equal(plan.updatedUnits[0].r, 950);
+  assert.equal(plan.updatedUnits[0].portal, '');
+});
+

@@ -323,7 +323,7 @@ export function planBulkUnitEdit({ units = [], edits = [], promoIds = new Set() 
     }
     if (f.portal !== undefined) {
       const portal = String(f.portal || '').trim();
-      if (!portal) errors.push(`${label}: indica el ${nave ? 'módulo / nave' : 'portal / bloque'}`);
+      if (!portal && !isStandaloneUnit(next)) errors.push(`${label}: indica el ${nave ? 'módulo / nave' : 'portal / bloque'}`);
       next.portal = portal.slice(0, 60);
     }
     if (f.pl !== undefined) {

@@ -154,3 +154,26 @@ test('textos de portada antiguos sin personalizar (solo obra nueva en Móstoles)
   assert.doesNotMatch(DEFAULT_HERO_TEXTS.heroTag + DEFAULT_HERO_TEXTS.heroTitle, /obra nueva|Móstoles/i);
   assert.match(DEFAULT_HERO_TEXTS.heroSubtitle, /pisos, casas y naves/i);
 });
+
+test('portada pre-generada: botón no promete vivienda disponible si la única publicada está alquilada, y excluye borradores', async () => {
+  const { SIN_PROMO_ID } = await import('../src/units.js');
+  assert.equal(heroUnitsBtnLabel(1, 1), 'Ver la vivienda disponible');
+  assert.equal(heroUnitsBtnLabel(1, 0), 'Ver vivienda publicada');
+  assert.equal(heroUnitsBtnLabel(0, 0), 'Avísame de nuevas viviendas');
+
+  const snap = renderHomeSnapshot({
+    catalog: {
+      promos: [
+        { id: 'cadmia', name: 'Residencial Cadmia', location: 'Móstoles', status: 'activa', visible: true, order: 1 }
+      ],
+      units: [
+        { ref: 'DELTA-02', promoId: SIN_PROMO_ID, active: true, st: 'A', h: 3, m2: 95, r: 934 },
+        { ref: 'DRAFT-01', promoId: 'cadmia', active: true, needsDetails: true, st: 'D', h: 2, m2: 70, r: 900 }
+      ]
+    }
+  });
+  assert.match(snap, /id="heroBtnUnits" href="#viviendas">Ver vivienda publicada<\/a>/);
+  assert.match(snap, /Viviendas en preparación/, 'Un borrador con needsDetails no debe contarse en las tarjetas');
+  assert.doesNotMatch(snap, /<div><b>1<\/b><span>Disponibles<\/span><\/div>/);
+});
+

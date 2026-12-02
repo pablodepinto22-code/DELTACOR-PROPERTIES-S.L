@@ -611,6 +611,7 @@ footer a{color:var(--b1);text-decoration:none;font-weight:600}
 .alz-occ-bar .seg-r{background:#f59e0b;transition:width .3s}
 .alz-occ-bar .seg-a{background:#ef4444;transition:width .3s}
 .alz-occ-bar .seg-c{background:#3c4d5b;transition:width .3s}
+.alz-occ-bar .seg-p{background:#0e7490;transition:width .3s}
 
 .alz-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(330px,.85fr);gap:20px;align-items:start}
 @media(max-width:980px){.alz-layout{grid-template-columns:1fr}}

@@ -14,6 +14,7 @@
 // tests/prerender-home.test.mjs comprueba que siguen alineadas.
 import { isPromoPublic, isUnitPublic, promoPath } from './seo-pages.mjs';
 import { DEFAULT_HERO_TEXTS, modernizeHeroTexts, modernizePromoTexts } from '../src/config.js';
+import { SIN_PROMO_ID } from '../src/units.js';
 
 /** Mismos valores por defecto que app.js (los textos de portada vienen de src/config.js, compartido). */
 export const DEFAULT_HERO = {
@@ -52,9 +53,9 @@ export function promoStatusMeta(p) {
   if (st === 'nueva' || p?.isNew) return { label: 'NUEVA · Obra nueva', cls: 'NEW' };
   return { label: 'En comercialización', cls: 'D' };
 }
-export function heroUnitsBtnLabel(n) {
+export function heroUnitsBtnLabel(n, avail = n) {
   if (n > 1) return `Explorar las ${n} viviendas`;
-  if (n === 1) return 'Ver la vivienda disponible';
+  if (n === 1) return avail > 0 ? 'Ver la vivienda disponible' : 'Ver vivienda publicada';
   return 'Avísame de nuevas viviendas';
 }
 const sortPromos = list => [...list].sort((a, b) =>
@@ -114,6 +115,11 @@ export function renderHomeSnapshot({ catalog, covers = new Map(), promoBase = ''
   const publicPromos = sortPromos(promosAll.filter(isPromoPublic));
   const units = (catalog.units || []).filter(u => u && !u.deleted);
   const publicUnits = units.filter(u => isUnitPublic(u, promosById));
+  const bookableUnits = publicUnits.filter(u => {
+    if (normalizeUnitSt(u.st) !== 'D') return false;
+    if (String(u.promoId || '') === SIN_PROMO_ID) return true;
+    return promosById.get(String(u.promoId || 'cadmia'))?.status !== 'construccion';
+  });
   const featured = featuredPromoOf(publicPromos);
 
   // ---- Titular
@@ -123,7 +129,7 @@ export function renderHomeSnapshot({ catalog, covers = new Map(), promoBase = ''
         <h1 id="heroTitle">${heroTitleHtml(sc.heroTitle)}</h1>
         <p id="heroDesc">${esc(str(sc.heroSubtitle) || DEFAULT_HERO.desc)}</p>
         <div class="cta">
-          <a class="btn" id="heroBtnUnits" href="#viviendas">${esc(heroUnitsBtnLabel(publicUnits.length))}</a>
+          <a class="btn" id="heroBtnUnits" href="#viviendas">${esc(heroUnitsBtnLabel(publicUnits.length, bookableUnits.length))}</a>
           <a class="btn g" href="#promociones">Ver promociones</a>
           <a class="btn g" href="#alzado">Alzado interactivo</a>
         </div>
@@ -166,7 +172,7 @@ export function renderHomeSnapshot({ catalog, covers = new Map(), promoBase = ''
   // ---- Promociones (misma tarjeta que la web pública, con enlace a la página de cada promoción)
   const cards = publicPromos.map(p => {
     const meta = promoStatusMeta(p);
-    const active = units.filter(u => String(u.promoId || 'cadmia') === p.id && u.active !== false);
+    const active = units.filter(u => String(u.promoId || 'cadmia') === p.id && u.active !== false && u.needsDetails !== true);
     const avail = active.filter(u => normalizeUnitSt(u.st) === 'D');
     const minRent = avail.length ? Math.min(...avail.map(u => Number(u.r) || 0)) : active.length ? Math.min(...active.map(u => Number(u.r) || 0)) : 0;
     const sub = str(p.delivery) || (p.status === 'construccion' ? 'En preparación · Próximamente' : p.status === 'usada' ? 'Usadas · Alquiler directo' : 'Alquiler obra nueva');
