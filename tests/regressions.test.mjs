@@ -545,3 +545,15 @@ test('favicon apto para Google: /favicon.ico y PNG de tamaño múltiplo de 48, s
   const build = fs.readFileSync(path.join(ROOT, 'scripts/build-static.mjs'), 'utf8');
   for (const f of ['favicon.ico', 'favicon.svg', 'favicon-192.png']) assert.ok(build.includes(`'${f}'`), `${f} se copia a dist`);
 });
+
+test('Google muestra «DELTACOR PROPERTIES S.L.» como nombre del sitio (WebSite + og:site_name)', () => {
+  const blocks = [...html.matchAll(/<script type="application\/ld\+json">\s*([\s\S]*?)\s*<\/script>/g)].map(m => JSON.parse(m[1]));
+  const site = blocks.find(b => b['@type'] === 'WebSite');
+  assert.ok(site, 'Falta el WebSite en JSON-LD');
+  assert.equal(site.name, 'DELTACOR PROPERTIES S.L.');
+  assert.ok(site.alternateName.includes('deltacor.es'));
+  const org = blocks.find(b => b['@type'] === 'RealEstateAgent');
+  assert.equal(site.url, org.url, 'La URL del sitio es la portada del dominio');
+  assert.equal(site.publisher['@id'], org['@id']);
+  assert.match(html, /<meta property="og:site_name" content="DELTACOR PROPERTIES S\.L\.">/);
+});
