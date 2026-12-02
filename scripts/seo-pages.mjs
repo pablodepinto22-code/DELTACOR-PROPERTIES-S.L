@@ -254,13 +254,20 @@ export function organizationJsonLd(siteUrl) {
   };
 }
 
-const promoDescription = (p, nUnits) => {
+const unitStatusTag = st => ({ R: 'Reservada', C: 'En preparación', P: 'Próximamente' })[String(st || 'D')] || '';
+
+const promoDescription = (p, nUnits, nAvail = nUnits) => {
   const city = cityOf(p.location);
+  const availPart = nAvail
+    ? `${nAvail} vivienda${nAvail === 1 ? '' : 's'} disponible${nAvail === 1 ? '' : 's'}.`
+    : nUnits
+      ? `${nUnits} vivienda${nUnits === 1 ? '' : 's'} publicada${nUnits === 1 ? '' : 's'}.`
+      : 'Apúntate para recibir aviso de nuevas viviendas.';
   const parts = [
     `${p.name}: ${isNewBuildPromo(p) ? 'promoción de obra nueva' : 'inmuebles'} en alquiler en ${p.location || city}.`,
     p.summary && !/^promoci[oó]n residencial/i.test(p.summary) ? `${p.summary}.` : '',
     p.delivery ? `${p.delivery}.` : '',
-    nUnits ? `${nUnits} vivienda${nUnits === 1 ? '' : 's'} disponible${nUnits === 1 ? '' : 's'}.` : 'Apúntate para recibir aviso de nuevas viviendas.'
+    availPart
   ];
   return clip(parts.filter(Boolean).join(' ').replace(/\.\./g, '.'), 158);
 };
@@ -279,12 +286,15 @@ function promoFacts(p, units) {
   ].filter(Boolean);
 }
 
-const unitCardHtml = (u, p, siteUrl, img) => `
+const unitCardHtml = (u, p, siteUrl, img) => {
+  const stTag = unitStatusTag(u.st);
+  return `
     <li><a href="${siteUrl}${unitPath(u)}">${img ? `<img src="${esc(img)}" alt="${esc(`${unitKind(u)} ${u.ref} en ${p?.name || ''}`)}" loading="lazy">` : ''}<div style="padding:${img ? '12px 0 0' : '0'}">
       <b>${esc(u.nombre || `${unitKind(u)} ${u.ref}`)}</b>
-      <span>${esc([u.ref, u.h ? `${u.h} hab.` : '', u.b ? `${u.b} baño${Number(u.b) === 1 ? '' : 's'}` : '', u.m2 ? `${u.m2} m²` : ''].filter(Boolean).join(' · '))}</span><br>
+      <span>${esc([u.ref, u.h ? `${u.h} hab.` : '', u.b ? `${u.b} baño${Number(u.b) === 1 ? '' : 's'}` : '', u.m2 ? `${u.m2} m²` : '', stTag].filter(Boolean).join(' · '))}</span><br>
       ${Number(u.r) > 0 ? `<b style="margin-top:6px">${eur(u.r)}/mes</b>` : ''}
     </div></a></li>`;
+};
 
 // ---------------------------------------------------------------------------
 // Generación
@@ -346,13 +356,15 @@ export function writeSeoPages({ outDir, siteUrl, catalog = null }) {
   promos.forEach(p => {
     const url = `${siteUrl}${promoPath(p)}`;
     const pUnits = (unitsByPromo.get(p.id) || []).sort((a, b) => String(a.ref).localeCompare(String(b.ref), 'es', { numeric: true }));
+    const pAvail = pUnits.filter(u => String(u.st || 'D') === 'D' && p.status !== 'construccion');
     const city = cityOf(p.location);
     const img = promoCovers.get(p.id);
     const newBuild = isNewBuildPromo(p);
     const kindTxt = newBuild ? 'Obra nueva en alquiler' : 'Inmuebles en alquiler';
     const longCore = `${p.name} · ${kindTxt} en ${city}`;
     const title = seoTitle(longCore.length <= 70 ? longCore : `${p.name} · Alquiler en ${city}`);
-    const description = promoDescription(p, pUnits.length);
+    const description = promoDescription(p, pUnits.length, pAvail.length);
+    const unitsHeading = pUnits.length && !pAvail.length ? 'Viviendas de la promoción' : 'Viviendas disponibles';
     const body = `
   <span class="tag">${esc(promoStatusText(p))}</span>
   <h1>${esc(p.name)} · ${esc(kindTxt)} en ${esc(city)}</h1>
@@ -360,7 +372,7 @@ export function writeSeoPages({ outDir, siteUrl, catalog = null }) {
   ${img ? `<img class="hero" src="${esc(img)}" alt="${esc(`${p.name}, ${newBuild ? 'promoción de obra nueva' : 'inmuebles en alquiler'} en ${p.location || city}`)}">` : ''}
   <ul class="facts">${promoFacts(p, pUnits).map(([v, k]) => `<li><b>${esc(v)}</b><span>${esc(k)}</span></li>`).join('')}</ul>
   <div class="cta"><a class="btn" href="${siteUrl}#viviendas">Ver viviendas y planos</a><a class="btn g" href="${siteUrl}#contacto">Solicitar vivienda</a><a class="btn g" href="${siteUrl}#condiciones">Condiciones de alquiler</a></div>
-  <h2>Viviendas disponibles</h2>
+  <h2>${unitsHeading}</h2>
   ${pUnits.length ? `<ul class="cards">${pUnits.map(u => unitCardHtml(u, p, siteUrl, '')).join('')}</ul>`
     : `<p>Todavía no hay viviendas publicadas en esta promoción. <a href="${siteUrl}#inicio">Apúntate a la lista prioritaria</a> y te avisaremos antes que a nadie.</p>`}
   <p style="margin-top:24px"><a href="${hubUrl}">← Todas las promociones</a></p>`;
@@ -408,7 +420,7 @@ export function writeSeoPages({ outDir, siteUrl, catalog = null }) {
       u.h ? [`${u.h}`, 'Habitaciones'] : null,
       u.b ? [`${u.b}`, 'Baños'] : null,
       u.m2 ? [`${u.m2} m²`, 'Superficie'] : null,
-      u.pl !== undefined && u.pl !== null && u.pl !== '' ? [`${u.pl}ª`, 'Planta'] : null,
+      u.pl !== undefined && u.pl !== null && u.pl !== '' ? [Number(u.pl) === 0 ? 'Bajo' : `${u.pl}ª`, 'Planta'] : null,
       u.portal ? [u.portal, 'Portal'] : null,
       u.ori ? [u.ori, 'Orientación'] : null,
       (() => { const ce = resolveEnergyCert(u, p); return ce.pending ? ['Pendiente', 'Certificado energético'] : [`${ce.letter || '—'}${ce.cert?.provisional ? ' (provisional)' : ''}`, 'Certificado energético']; })(),

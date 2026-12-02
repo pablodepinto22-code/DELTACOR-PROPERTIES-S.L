@@ -188,3 +188,24 @@ test('el estado de cada promoción es el mismo que muestra la web (no la etiquet
   assert.match(mm, /Próximamente · En preparación/);
   assert.doesNotMatch(cad + mm, /construcción/i);
 });
+
+test('páginas SEO: planta baja muestra «Bajo» (no «0ª») y viviendas no libres indican su estado real', () => {
+  const out = tmp();
+  writeSeoPages({ outDir: out, siteUrl: SITE, catalog: { promos: [
+    { id: 'cadmia', name: 'Residencial Cadmia', location: 'Móstoles', status: 'activa', visible: true }
+  ], units: [
+    { ref: 'CAD-00', promoId: 'cadmia', active: true, st: 'R', tipoInmueble: 'piso', pl: 0, h: 2, b: 1, m2: 68, r: 920 },
+    { ref: 'CAD-01', promoId: 'cadmia', active: true, st: 'P', tipoInmueble: 'piso', pl: 2, h: 3, b: 2, m2: 90, r: 1150 }
+  ] } });
+  const promoHtml = fs.readFileSync(path.join(out, 'promociones/cadmia/index.html'), 'utf8');
+  assert.match(promoHtml, /<h2>Viviendas de la promoción<\/h2>/);
+  assert.doesNotMatch(promoHtml, /<h2>Viviendas disponibles<\/h2>/);
+  assert.match(promoHtml, /Reservada/);
+  assert.match(promoHtml, /Próximamente/);
+  assert.match(promoHtml, /2 viviendas publicadas/);
+
+  const bajoHtml = fs.readFileSync(path.join(out, 'viviendas/cad-00/index.html'), 'utf8');
+  assert.match(bajoHtml, /<li><b>Bajo<\/b><span>Planta<\/span><\/li>/);
+  assert.doesNotMatch(bajoHtml, /<b>0ª<\/b>/);
+});
+

@@ -467,3 +467,69 @@ test('«Deltacor Properties» no se parte en dos líneas en el texto de promocio
   for (const code of [appJs, prerender]) assert.match(code, /gestionados directamente por <span class="nowrap">Deltacor Properties<\/span>\./);
   assert.match(css, /\.nowrap\{white-space:nowrap\}/);
 });
+
+test('auditoría web: galería R2 en #admin/web, Nave sin NaN, blog delete, Alzado seg-p, CORP y ADMIN_BRIDGE', () => {
+  // 1. #admin/web preserva URLs https:// de R2 al guardar (no solo data:)
+  assert.match(adminJs, /isSafeImageSrc\(promoDraft\[i\]\.src\)/);
+  assert.doesNotMatch(adminJs, /String\(promoDraft\[i\]\.src \|\| ''\)\.startsWith\('data:'\)/);
+
+  // 2. Checkbox "Nave" en formulario de candidatura no convierte 'nave' con Number() -> NaN
+  assert.match(appJs, /c\.value === 'nave' \? 'Nave' : String\(Number\(c\.value\)\)/);
+
+  // 3. Modal de borrado de blog lee post.title (no post.t)
+  assert.match(adminJs, /Se eliminará definitivamente <b>\$\{esc\(post\.title \|\| 'este artículo'\)\}<\/b>/);
+  assert.doesNotMatch(adminJs, /post\.t \|\|/);
+
+  // 4. Alzado: segmento seg-p para Próximamente y estado vacío amigable para visitantes
+  assert.match(css, /\.alz-occ-bar \.seg-p\{background:#0e7490/);
+  assert.match(appJs, /<div class="seg-p" style="width:\$\{pctP\}%"><\/div>/);
+  assert.match(appJs, /Todavía no hay viviendas publicadas en <b>\$\{esc\(curPromo\.name\)\}<\/b>/);
+
+  // 5. Formulario de candidatura con 0 viviendas disponibles muestra aviso accionable
+  assert.match(appJs, /SIN VIVIENDAS DISPONIBLES AHORA/);
+
+  // 6. Área de clientes sin sesión: CTA honesto RGPD sin consulta Firestore muerta
+  assert.match(appJs, /id="pageCreateAccountBtn"/);
+  assert.match(appJs, /id="sessionReceiptBox"/);
+  assert.doesNotMatch(appJs, /if \(fbAuth\.currentUser && fbAuth\.currentUser\.emailVerified === true\)[\s\S]{0,300}collection\(fbDb, 'solicitudes'\)/);
+
+  // 7. Base URL de correo detecta github.io y pages.dev y añade barra final
+  assert.match(appJs, /\(github\\\.io\|pages\\\.dev\)/);
+  assert.match(appJs, /function normalizeBaseUrl\(/);
+
+  // 8. Renombrado de referencias migra visitInvites/visitSlots con merge: true (sin type: 'update')
+  assert.match(adminJs, /async function migrateRenamedVisitInvites\(renames\)/);
+  assert.match(adminJs, /trackBgOp\(migrateRenamedVisitInvites\(renames\)\)/);
+  assert.doesNotMatch(adminJs, /type:\s*'update'/);
+
+  // 9. Borrado de promoción y unidad limpia PDFs CEE en R2
+  assert.match(adminJs, /orphanCertKeys[\s\S]{0,120}deleteCertPdfObject/);
+  assert.match(adminJs, /deleteCertPdfObject\(unit\.energyCert\.pdf\.key\)/);
+
+  // 10. Difusión a suscriptores distingue cuota/permisos/rate-limit
+  assert.match(adminJs, /mail_quota_exceeded/);
+  assert.match(adminJs, /mail_permission_required/);
+
+  // 11. _headers permite cross-origin para imágenes y OG
+  const headersFile = fs.readFileSync(path.join(ROOT, '_headers'), 'utf8');
+  for (const pathRule of ['/*.png', '/*.jpg', '/*.webp', '/assets/demo/*']) {
+    const idx = headersFile.indexOf(pathRule);
+    assert.ok(idx !== -1, `_headers debe definir ${pathRule}`);
+    const block = headersFile.slice(idx, idx + 220);
+    assert.match(block, /Cross-Origin-Resource-Policy: cross-origin/, `${pathRule} debe llevar CORP cross-origin`);
+  }
+
+  // 12. package.json lint verifica functions/fotos/[[path]].js
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  assert.match(pkg.scripts.lint, /functions\/fotos\/\[\[path\]\]\.js/);
+
+  // 13. Paridad exacta de ADMIN_BRIDGE entre app.js y admin.js
+  const appBridgeMatch = appJs.match(/const ADMIN_BRIDGE = \{[\s\S]*?\},\s*([\s\S]*?)\n\};/);
+  const adminBridgeMatch = adminJs.match(/export function initAdminBridge\(ctx\)\s*\{\s*S = ctx\.state;\s*\(\{\s*([\s\S]*?)\s*\} = ctx\);/);
+  assert.ok(appBridgeMatch && adminBridgeMatch, 'ADMIN_BRIDGE e initAdminBridge deben existir');
+  const exported = new Set(appBridgeMatch[1].split(',').map(s => s.trim()).filter(Boolean));
+  const consumed = adminBridgeMatch[1].split(',').map(s => s.trim()).filter(Boolean);
+  const missing = consumed.filter(k => !exported.has(k));
+  assert.deepEqual(missing, [], `ADMIN_BRIDGE en app.js debe exportar todo lo que consume admin.js: faltan ${missing.join(', ')}`);
+});
+

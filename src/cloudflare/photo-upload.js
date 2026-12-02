@@ -336,12 +336,13 @@ export async function handlePhotoGet(request, env = {}, key) {
 
   const etag = object.httpEtag || (object.etag ? `"${object.etag}"` : '');
   if (etag && request.headers.get('If-None-Match') === etag) {
-    return new Response(null, { status: 304, headers: { ...BASE_HEADERS, ETag: etag } });
+    return new Response(null, { status: 304, headers: { ...BASE_HEADERS, 'Cross-Origin-Resource-Policy': 'cross-origin', ETag: etag } });
   }
   return new Response(object.body, {
     status: 200,
     headers: {
       ...BASE_HEADERS,
+      'Cross-Origin-Resource-Policy': 'cross-origin',
       'Content-Type': contentType,
       'Cache-Control': 'public, max-age=31536000, immutable',
       'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",

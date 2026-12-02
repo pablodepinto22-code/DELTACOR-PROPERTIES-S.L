@@ -178,10 +178,12 @@ test('las fotos se sirven solo con claves válidas, tipo fijo, nosniff, CSP sand
   assert.equal(ok.headers.get('X-Content-Type-Options'), 'nosniff');
   assert.match(ok.headers.get('Content-Security-Policy'), /sandbox/);
   assert.match(ok.headers.get('Cache-Control'), /immutable/);
+  assert.equal(ok.headers.get('Cross-Origin-Resource-Policy'), 'cross-origin');
 
   const etag = ok.headers.get('ETag');
   const notModified = await handlePhotoGet(new Request(`${SITE}/${key}`, { headers: { 'If-None-Match': etag } }), { PHOTOS: r2 }, key);
   assert.equal(notModified.status, 304);
+  assert.equal(notModified.headers.get('Cross-Origin-Resource-Policy'), 'cross-origin');
 
   for (const bad of ['fotos/../secreto.txt', 'otra/2026/11/x.jpg', 'fotos/2026/11/hola.php', `${key}.html`, '']) {
     assert.equal((await handlePhotoGet(new Request(SITE), { PHOTOS: r2 }, bad)).status, 404, bad);
@@ -195,6 +197,7 @@ test('las fotos se sirven solo con claves válidas, tipo fijo, nosniff, CSP sand
   const parts = key.split('/').slice(1);
   const viaFn = await photoFn.onRequestGet({ request: new Request(`${SITE}/${key}`), env: { PHOTOS: r2 }, params: { path: parts } });
   assert.equal(viaFn.status, 200);
+  assert.equal(viaFn.headers.get('Cross-Origin-Resource-Policy'), 'cross-origin');
 });
 
 test('URL pública: dominio propio del bucket (PHOTOS_PUBLIC_BASE) o la propia web', () => {
@@ -205,3 +208,4 @@ test('URL pública: dominio propio del bucket (PHOTOS_PUBLIC_BASE) o la propia w
   assert.equal(isSameOriginRequest(new Request(`${SITE}/x`, { headers: { Origin: SITE } })), true);
   assert.equal(isSameOriginRequest(new Request(`${SITE}/x`, { headers: { Origin: 'https://deltacor.es.evil.com' } })), false);
 });
+

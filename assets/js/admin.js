@@ -40,6 +40,7 @@ import {
 } from "../../src/solicitations.js";
 import {
   INVITE_STATES,
+  inviteIdFor,
   buildDaySlots,
   groupSlotsByDate,
   formatVisitDate,
@@ -63,16 +64,18 @@ import {
   SIN_PROMO_ID,
   STANDALONE_GROUP_NAME,
   isStandaloneUnit,
+  visitGroupIdFor,
+  isStandaloneVisitGroup,
   UNIT_ORIENTATIONS
 } from "../../src/units.js";
 
 // Puente de estado y servicios compartido con assets/js/app.js (sin import circular)
 let S;
-let $, DEFAULT_SITE_CONTENT, DEMO_PHOTOS, FIRESTORE_PROMO_IDS, ICO, SHEET_PENDING_QUEUE, bookVisitSlot, buildPlanSvg, cancelVisitBooking, ceeShort, certPdfHref, checkAppsScriptVersion, closeSolVisitInvites, closeVisitInvite, cloudAddAdmin, cloudDeleteBlog, cloudDeletePromo, cloudDeleteSubscriber, cloudDeleteUnit, cloudKeepClientHistory, cloudRemoveAdmin, cloudSaveBlog, cloudSaveConfig, cloudSavePromo, cloudSaveSiteContent, cloudSaveSol, cloudSaveSubscriber, cloudSaveUnit, cloudSeedAll, commitFirestoreOpsBatched, copyTextToClipboard, downloadQrPng, downloadQrSvg, enqueueSheetOp, ensureVisitInvite, eur, fbAuth, fbDb, floorShortLabel, fmtPct, formatWaPhone, getActiveSols, getAllPromoUnits, getArchivedSols, getAutoEmailEnabled, getCfg, getClientInviteFor, getNextUnitRef, getPendingSheetSols, getPromoById, getPromoCover, getPromoPhotos, getPromoStatusMeta, getPublicPromos, getSlotById, getSolPromoLabel, getSolSheetNames, getUnitCustomPhotos, hasLiveSyncForVisits, isPromoPublic, isUnitBookable, isUnitOpenSt, isValidDocKey, isVerifiedAdmin, loadAppsScriptTemplate, loadVisitsForAdmin, makeQrSvg, mergeSiteContent, normalizePromo, notify, postToAppsScript, queueSheetUpsert, reconcileVisitStatuses, refreshAllPropertyViews, renderScriptVersionBanner, reportCloudWriteError, safeShowModal, saveFavs, savePromos, saveSiteContent, saveV, sendStatusChangeEmail, setAutoEmailEnabled, setFeaturedPromo, solToSheetRow, solvencyPct, sortPromos, stLabel, stripUndefinedDeep, syncFavUi, syncToGoogleSheets, trackBgOp, unitCertInfo, unitDistLabel, unitOrigin, unitPlaceLabel, updateMailQuotaBadge, updateSheetSyncBadge, visitDocData, visitGroupInfo, visitGroupsForAdmin, visitsLoadErrorHtml;
+let $, DEFAULT_SITE_CONTENT, DEMO_PHOTOS, FIRESTORE_PROMO_IDS, ICO, SHEET_PENDING_QUEUE, bookVisitSlot, buildPlanSvg, cancelVisitBooking, ceeShort, certPdfHref, checkAppsScriptVersion, closeSolVisitInvites, closeVisitInvite, cloudAddAdmin, cloudDeleteBlog, cloudDeletePromo, cloudDeleteSubscriber, cloudDeleteUnit, cloudKeepClientHistory, cloudRemoveAdmin, cloudSaveBlog, cloudSaveConfig, cloudSavePromo, cloudSaveSiteContent, cloudSaveSol, cloudSaveSubscriber, cloudSaveUnit, cloudSeedAll, commitFirestoreOpsBatched, copyTextToClipboard, downloadQrPng, downloadQrSvg, enqueueSheetOp, ensureVisitInvite, eur, fbAuth, fbDb, floorShortLabel, fmtPct, formatWaPhone, getActiveSols, getAllPromoUnits, getArchivedSols, getAutoEmailEnabled, getCfg, getClientInviteFor, getNextUnitRef, getPendingSheetSols, getPromoById, getPromoCover, getPromoPhotos, getPromoStatusMeta, getPublicPromos, getSlotById, getSolPromoLabel, getSolSheetNames, getUnitCustomPhotos, hasLiveSyncForVisits, isPromoPublic, isUnitBookable, isUnitOpenSt, isValidDocKey, isVerifiedAdmin, loadAppsScriptTemplate, loadVisitsForAdmin, makeQrSvg, mergeSiteContent, normalizePromo, notify, postToAppsScript, queueSheetUpsert, reconcileVisitStatuses, refreshAllPropertyViews, renderScriptVersionBanner, reportCloudWriteError, safeShowModal, saveFavs, savePromos, saveSiteContent, saveV, sendStatusChangeEmail, setAutoEmailEnabled, setFeaturedPromo, solToSheetRow, solvencyPct, sortPromos, stLabel, stripUndefinedDeep, syncFavUi, syncToGoogleSheets, trackBgOp, unitCertInfo, unitDistLabel, unitOrigin, unitPlaceLabel, unitRoomsShort, updateMailQuotaBadge, updateSheetSyncBadge, visitDocData, visitGroupInfo, visitGroupsForAdmin, visitsLoadErrorHtml;
 
 export function initAdminBridge(ctx) {
   S = ctx.state;
-  ({ $, DEFAULT_SITE_CONTENT, DEMO_PHOTOS, FIRESTORE_PROMO_IDS, ICO, SHEET_PENDING_QUEUE, bookVisitSlot, buildPlanSvg, cancelVisitBooking, ceeShort, certPdfHref, checkAppsScriptVersion, closeSolVisitInvites, closeVisitInvite, cloudAddAdmin, cloudDeleteBlog, cloudDeletePromo, cloudDeleteSubscriber, cloudDeleteUnit, cloudKeepClientHistory, cloudRemoveAdmin, cloudSaveBlog, cloudSaveConfig, cloudSavePromo, cloudSaveSiteContent, cloudSaveSol, cloudSaveSubscriber, cloudSaveUnit, cloudSeedAll, commitFirestoreOpsBatched, copyTextToClipboard, downloadQrPng, downloadQrSvg, enqueueSheetOp, ensureVisitInvite, eur, fbAuth, fbDb, floorShortLabel, fmtPct, formatWaPhone, getActiveSols, getAllPromoUnits, getArchivedSols, getAutoEmailEnabled, getCfg, getClientInviteFor, getNextUnitRef, getPendingSheetSols, getPromoById, getPromoCover, getPromoPhotos, getPromoStatusMeta, getPublicPromos, getSlotById, getSolPromoLabel, getSolSheetNames, getUnitCustomPhotos, hasLiveSyncForVisits, isPromoPublic, isUnitBookable, isUnitOpenSt, isValidDocKey, isVerifiedAdmin, loadAppsScriptTemplate, loadVisitsForAdmin, makeQrSvg, mergeSiteContent, normalizePromo, notify, postToAppsScript, queueSheetUpsert, reconcileVisitStatuses, refreshAllPropertyViews, renderScriptVersionBanner, reportCloudWriteError, safeShowModal, saveFavs, savePromos, saveSiteContent, saveV, sendStatusChangeEmail, setAutoEmailEnabled, setFeaturedPromo, solToSheetRow, solvencyPct, sortPromos, stLabel, stripUndefinedDeep, syncFavUi, syncToGoogleSheets, trackBgOp, unitCertInfo, unitDistLabel, unitOrigin, unitPlaceLabel, updateMailQuotaBadge, updateSheetSyncBadge, visitDocData, visitGroupInfo, visitGroupsForAdmin, visitsLoadErrorHtml } = ctx);
+  ({ $, DEFAULT_SITE_CONTENT, DEMO_PHOTOS, FIRESTORE_PROMO_IDS, ICO, SHEET_PENDING_QUEUE, bookVisitSlot, buildPlanSvg, cancelVisitBooking, ceeShort, certPdfHref, checkAppsScriptVersion, closeSolVisitInvites, closeVisitInvite, cloudAddAdmin, cloudDeleteBlog, cloudDeletePromo, cloudDeleteSubscriber, cloudDeleteUnit, cloudKeepClientHistory, cloudRemoveAdmin, cloudSaveBlog, cloudSaveConfig, cloudSavePromo, cloudSaveSiteContent, cloudSaveSol, cloudSaveSubscriber, cloudSaveUnit, cloudSeedAll, commitFirestoreOpsBatched, copyTextToClipboard, downloadQrPng, downloadQrSvg, enqueueSheetOp, ensureVisitInvite, eur, fbAuth, fbDb, floorShortLabel, fmtPct, formatWaPhone, getActiveSols, getAllPromoUnits, getArchivedSols, getAutoEmailEnabled, getCfg, getClientInviteFor, getNextUnitRef, getPendingSheetSols, getPromoById, getPromoCover, getPromoPhotos, getPromoStatusMeta, getPublicPromos, getSlotById, getSolPromoLabel, getSolSheetNames, getUnitCustomPhotos, hasLiveSyncForVisits, isPromoPublic, isUnitBookable, isUnitOpenSt, isValidDocKey, isVerifiedAdmin, loadAppsScriptTemplate, loadVisitsForAdmin, makeQrSvg, mergeSiteContent, normalizePromo, notify, postToAppsScript, queueSheetUpsert, reconcileVisitStatuses, refreshAllPropertyViews, renderScriptVersionBanner, reportCloudWriteError, safeShowModal, saveFavs, savePromos, saveSiteContent, saveV, sendStatusChangeEmail, setAutoEmailEnabled, setFeaturedPromo, solToSheetRow, solvencyPct, sortPromos, stLabel, stripUndefinedDeep, syncFavUi, syncToGoogleSheets, trackBgOp, unitCertInfo, unitDistLabel, unitOrigin, unitPlaceLabel, unitRoomsShort, updateMailQuotaBadge, updateSheetSyncBadge, visitDocData, visitGroupInfo, visitGroupsForAdmin, visitsLoadErrorHtml } = ctx);
 }
 
 // Valida el archivo (tipo, extensión, tamaño, magic bytes y dimensiones) y lo carga como imagen
@@ -1013,6 +1016,15 @@ function openDeletePromoModal(promo, onDeleted = null) {
       }
     }
     await cloudDeletePromo(promo.id, promo);
+    const orphanCertKeys = [
+      promo.energyCert?.pdf?.source === 'r2' ? promo.energyCert.pdf.key : '',
+      ...(plan.mode === 'delete'
+        ? plan.deletedUnits.map(u => (u.energyCert?.pdf?.source === 'r2' ? u.energyCert.pdf.key : ''))
+        : [])
+    ].filter(Boolean);
+    if (orphanCertKeys.length) {
+      trackBgOp(Promise.all([...new Set(orphanCertKeys)].map(deleteCertPdfObject)));
+    }
     if (S.activeCatalogPromo === promo.id) S.activeCatalogPromo = 'ALL';
     if (S.activeAlzadoPromo === promo.id) S.activeAlzadoPromo = targetId;
     if (S.adminInvPromo === promo.id) S.adminInvPromo = 'ALL';
@@ -2069,6 +2081,7 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
 
     unitCertCommitted = true;
     unitCertEd.commit({ keepPdf: ceeMode === 'own' });
+    if (standalone) ensureStandaloneSheet();
     closeModal();
     if (isDraft) {
       const remDrafts = getAllPromoUnits(promoId).filter(u => u.needsDetails).length;
@@ -2079,9 +2092,75 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
   };
 }
 
+let standaloneSheetEnsured = false;
+function ensureStandaloneSheet() {
+  if (standaloneSheetEnsured || !getCfg().appsScriptUrl) return;
+  standaloneSheetEnsured = true;
+  enqueueSheetOp('ensure_promo_sheet', sanitizeSheetName(STANDALONE_GROUP_NAME), {});
+}
+
+/**
+ * Migra en Firestore (y en memoria) las invitaciones de visita abiertas cuya vivienda se renombró,
+ * actualizando también el enlace inviteId en el hueco reservado si procede.
+ */
+async function migrateRenamedVisitInvites(renames) {
+  if (!renames || !renames.size || !isVerifiedAdmin()) return;
+  if (!S.VISITS_LOADED) {
+    try { await loadVisitsForAdmin({ reconcile: false }); } catch (_) { return; }
+  }
+  const mapRef = r => renames.get(String(r || '').toUpperCase()) || r;
+  const affected = S.VISIT_INVITES.filter(inv => inv && isInviteOpen(inv) && renames.has(String(inv.ref || '').toUpperCase()));
+  if (!affected.length) return;
+  const ops = [];
+  const nextInvites = [];
+  const oldIds = new Set();
+  const slotUpdates = [];
+  for (const inv of affected) {
+    const nextRef = String(mapRef(inv.ref)).toUpperCase();
+    const nextId = inviteIdFor(inv.solId, nextRef);
+    const prop = S.V.find(v => String(v.ref || '').toUpperCase() === nextRef) || null;
+    const promo = prop ? getPromoById(prop.promoId || 'cadmia') : null;
+    const nextPromoId = (prop && isStandaloneUnit(prop) && isStandaloneVisitGroup(inv.promoId))
+      ? visitGroupIdFor(prop)
+      : inv.promoId;
+    const nextUnitLabel = [nextRef, prop ? unitOrigin(prop) : promo?.name, prop?.portal].filter(Boolean).join(' · ');
+    const migrated = {
+      ...inv,
+      id: nextId,
+      ref: nextRef,
+      promoId: nextPromoId,
+      unitLabel: nextUnitLabel || nextRef,
+      updatedAt: Timestamp.now()
+    };
+    if (isValidDocKey(nextId)) {
+      ops.push({ type: 'set', ref: doc(fbDb, 'visitInvites', nextId), data: stripUndefinedDeep(migrated) });
+      if (inv.id && inv.id !== nextId && isValidDocKey(inv.id)) {
+        ops.push({ type: 'delete', ref: doc(fbDb, 'visitInvites', inv.id) });
+      }
+      if (inv.slotId && inv.id !== nextId && isValidDocKey(inv.slotId)) {
+        const sl = getSlotById(inv.slotId);
+        if (sl && sl.booked && sl.inviteId === inv.id) {
+          ops.push({ type: 'set', merge: true, ref: doc(fbDb, 'visitSlots', inv.slotId), data: { inviteId: nextId } });
+          slotUpdates.push({ slot: sl, nextId });
+        }
+      }
+      oldIds.add(inv.id);
+      nextInvites.push(migrated);
+    }
+  }
+  if (!ops.length) return;
+  try {
+    await commitFirestoreOpsBatched(ops);
+    S.VISIT_INVITES = [...S.VISIT_INVITES.filter(i => !oldIds.has(i.id)), ...nextInvites];
+    slotUpdates.forEach(({ slot, nextId }) => { slot.inviteId = nextId; });
+  } catch (err) {
+    reportCloudWriteError('la actualización de visitas tras renombrar referencias', err);
+  }
+}
+
 /**
  * Propaga cambios de referencia (antigua → nueva) a candidaturas (Firestore + Sheets si no están
- * archivadas) y a favoritas/comparador/selección de este navegador. Devuelve cuántas candidaturas cambian.
+ * archivadas), visitas abiertas y a favoritas/comparador/selección de este navegador. Devuelve cuántas candidaturas cambian.
  */
 function propagateUnitRefRenames(renames) {
   if (!renames || !renames.size) return 0;
@@ -2096,6 +2175,7 @@ function propagateUnitRefRenames(renames) {
     if (!sol.archived) enqueueSheetOp('upsert', sol);
     updated++;
   });
+  trackBgOp(migrateRenamedVisitInvites(renames));
   if (S.FAVS.some(x => renames.has(String(x).toUpperCase()))) { S.FAVS = S.FAVS.map(mapRef); saveFavs(); }
   S.CMP = S.CMP.map(mapRef);
   S.SEL = S.SEL.map(mapRef);
@@ -2112,9 +2192,10 @@ function openDeleteUnitModal(unit, onDeleted = null) {
   const dlg = $('dlg');
   dlg.oncancel = null;
   dlg.classList.remove('wide');
+  const placeSummary = [String(unit.portal || '').trim() || (isStandaloneUnit(unit) ? String(unit.ubicacion || '').trim() : ''), `${eur(unit.r)}/mes`].filter(Boolean).join(', ');
   dlg.innerHTML = `
     <h3>Eliminar vivienda ${esc(unit.ref)}</h3>
-    <p class="m" style="margin-top:6px">Se eliminará <b>${esc(unit.ref)} · ${esc(unit.nombre || '')}</b> (${esc(unit.portal)}, ${eur(unit.r)}/mes) del catálogo y de Firestore.</p>
+    <p class="m" style="margin-top:6px">Se eliminará <b>${esc(unit.ref)} · ${esc(unit.nombre || '')}</b> (${esc(placeSummary)}) del catálogo y de Firestore.</p>
     <label class="confirm-check" style="background:var(--bad-bg);color:var(--bad-tx);padding:9px 10px;border-radius:4px;border:1px solid rgba(239,68,68,.3)">
       <input type="checkbox" id="delUnitVerifyChk">
       <span>Confirmo que deseo eliminar esta vivienda del inventario.</span>
@@ -2137,6 +2218,9 @@ function openDeleteUnitModal(unit, onDeleted = null) {
     }
     dlg.close();
     trackBgOp(cloudDeleteUnit(unit.ref, unit));
+    if (unit.energyCert?.pdf?.source === 'r2' && unit.energyCert.pdf.key) {
+      trackBgOp(deleteCertPdfObject(unit.energyCert.pdf.key));
+    }
     if (window.syncFavUi) syncFavUi();
     if (window.syncCmpUi) syncCmpUi();
     if (window.renderCompareBar) renderCompareBar();
@@ -2643,13 +2727,16 @@ function renderAdmin(subTab) {
         const m2Txt = Number(v.m2) > 0 ? `${Number(v.m2)} m²` : '<span style="color:var(--warn-tx)">m² pend.</span>';
         const distTxt = (isPending && !vNave && !Number(v.h) && !Number(v.b)) ? '<span style="color:var(--warn-tx)">Distribución pend.</span>' : esc(unitDistLabel(v));
         const rentVal = Number(v.r) > 0 ? String(Number(v.r)) : '';
+        const placeRowTxt = isStandaloneUnit(v)
+          ? ([String(v.ubicacion || '').trim() || 'Ubicación pend.', String(v.portal || '').trim()].filter(Boolean).join(' · '))
+          : String(v.portal || 'Portal pend.');
         return `
         <tr style="${isAct ? '' : 'opacity:.82'}">
           <td><b>${esc(v.ref)}</b></td>
           <td>
             <div style="font-size:.7rem;font-weight:800;color:var(--b1);text-transform:uppercase;letter-spacing:.04em">${esc(pr.name)}${vNave ? ' <span class="st NAVE" style="font-size:.58rem;padding:1px 5px;margin-left:4px">NAVE</span>' : ''}${isPending ? ' <span class="st R" style="font-size:.58rem;padding:1px 6px;margin-left:4px">PENDIENTE DETALLES</span>' : ''}</div>
             ${v.nombre ? `<b>${esc(v.nombre)}</b>` : '<span class="m" style="font-style:italic">Sin nombre (completar detalles)</span>'}
-            <div class="m" style="font-size:.74rem">${esc(v.portal || 'Portal pend.')} · ${plTxt} · ${esc(v.ori || 'Sur')} · CEE ${esc(ceeShort(v))}${v.ceeMode === 'own' ? ' (individual)' : unitCertInfo(v).source === 'promo' ? ' (global)' : ''}</div>
+            <div class="m" style="font-size:.74rem">${esc(placeRowTxt)} · ${plTxt} · ${esc(v.ori || 'Sur')} · CEE ${esc(ceeShort(v))}${v.ceeMode === 'own' ? ' (individual)' : unitCertInfo(v).source === 'promo' ? ' (global)' : ''}</div>
           </td>
           <td>
             ${distTxt} · ${m2Txt}
@@ -2792,6 +2879,7 @@ function renderAdmin(subTab) {
         S.V.sort((a, b2) => String(a.ref || '').localeCompare(String(b2.ref || ''), 'es', { numeric: true }));
         saveV();
         const solsUpdated = propagateUnitRefRenames(plan.renames);
+        if (plan.updatedUnits.some(isStandaloneUnit)) ensureStandaloneSheet();
         invBulkDraft.clear();
         refreshAdminHeaderCounts();
         refreshAllPropertyViews();
@@ -3130,7 +3218,7 @@ function renderAdmin(subTab) {
               return `
               <div class="sol-sel-row ${cls}">
                 <div>
-                  <b>${esc(sel.ref)}</b> ${prop ? `(${Number(prop.h)} hab · ${eur(prop.r)}/mes)` : ''} ·
+                  <b>${esc(sel.ref)}</b> ${prop ? `(${esc(unitRoomsShort(prop))} · ${eur(prop.r)}/mes)` : ''} ·
                   ${prop && safeIngresos > 0
                     ? `<span class="solv-badge ${cumple ? 'ok' : 'bad'}" title="Renta sobre ingresos netos (máximo ${SOLVENCY_MAX_RENT_PCT}%)">${cumple ? ICO('check') : ICO('warn')} ${fmtPct(solvencyPct(prop.r, safeIngresos))} de sus ingresos${cumple ? '' : ' · requiere aval o cotitular'}</span>`
                     : (prop ? `<span class="solv-badge warn">${ICO('warn')} Sin ingresos indicados</span>` : '')}
@@ -3200,7 +3288,7 @@ function renderAdmin(subTab) {
         <p class="m" style="margin-top:6px">Al confirmar, esta candidatura saldrá de <b>Candidaturas</b> y pasará a la pestaña <b>Archivo</b> (y a la hoja <b>Archivo</b> en Google Sheets).</p>
         <div class="confirm-box">
           <b>${esc(sol.nombre)}</b> · ${esc(sol.id)}<br>
-          <span class="m">Vivienda: <b>${esc(sel.ref)}</b>${prop ? ` (${Number(prop.h)} hab · ${eur(prop.r)}/mes)` : ''}</span><br>
+          <span class="m">Vivienda: <b>${esc(sel.ref)}</b>${prop ? ` (${esc(unitRoomsShort(prop))} · ${eur(prop.r)}/mes)` : ''}</span><br>
           <span class="m">Administrador: <b>${esc(S.CURRENT_USER.email)}</b></span>
         </div>
         ${prop && prop.st !== 'A' ? `
@@ -3419,7 +3507,8 @@ function renderAdmin(subTab) {
         const sol = S.SOLS.find(x => x.id === sendMailBtn.dataset.sendStatusMail);
         if (!sol) return;
         const sels = Array.isArray(sol.selecciones) ? sol.selecciones : [];
-        const focusSel = sels.find(x => normSolStatus(x.estado) === 'Aprobado') || sels[0] || null;
+        const focusPriority = ['Vendido', SOL_STATES.VISIT_SCHEDULED, SOL_STATES.VISIT_TO_SCHEDULE, 'Aprobado'];
+        const focusSel = focusPriority.reduce((found, st) => found || sels.find(x => normSolStatus(x.estado) === st), null) || sels[0] || null;
         const prop = focusSel ? (S.V.find(v => v.ref === focusSel.ref) || null) : null;
         const prevHtml = sendMailBtn.innerHTML;
         sendMailBtn.disabled = true;
@@ -4258,7 +4347,8 @@ function renderAdmin(subTab) {
         const prog = $('sbProgress');
         sendBtn.disabled = true;
         prog.hidden = false;
-        let sent = 0, failed = 0;
+        let sent = 0;
+        let stopErr = '';
         const replyTo = String(S.SITE_CONTENT.officeEmail || '').trim();
         for (let i = 0; i < recipients.length; i++) {
           const r = recipients[i];
@@ -4275,13 +4365,17 @@ function renderAdmin(subTab) {
           });
           if (res.ok && res.data?.sent) sent++;
           else {
-            failed++;
-            if (res.error === 'mail_quota_exceeded' || res.error === 'script_permission_required' || String(res.error || '').startsWith('unknown_action')) break;
+            const errCode = String(res.error || res.data?.error || '');
+            if (['mail_quota_exceeded', 'mail_permission_required', 'mail_rate_limited', 'script_permission_required'].includes(errCode) || errCode.startsWith('unknown_action')) {
+              stopErr = errCode;
+              break;
+            }
           }
         }
+        const pending = recipients.length - sent;
         dlg.close();
-        notify(failed
-          ? `Enviados ${sent} aviso(s); ${failed} pendiente(s) (verifica Apps Script v5.0 y cuota diaria).`
+        notify(pending
+          ? `Enviados ${sent} aviso(s); ${pending} pendiente(s)${stopErr === 'mail_rate_limited' ? ' (límite horario de envíos alcanzado)' : ' (verifica Apps Script v5.0 y cuota diaria)'}.`
           : `¡Enviados ${sent} aviso(s) prioritarios correctamente!`);
       };
     };
@@ -4548,7 +4642,7 @@ function renderAdmin(subTab) {
           dlg.classList.remove('wide');
           dlg.innerHTML = `
             <h3>Eliminar artículo</h3>
-            <p class="m" style="margin-top:6px">Se eliminará definitivamente <b>${esc(post.t || 'este artículo')}</b> de la web y de Firestore.</p>
+            <p class="m" style="margin-top:6px">Se eliminará definitivamente <b>${esc(post.title || 'este artículo')}</b> de la web y de Firestore.</p>
             <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px">
               <button type="button" class="btn g sm" id="delBlogCancelBtn">Cancelar</button>
               <button type="button" class="btn bad sm" id="delBlogConfirmBtn">Eliminar artículo</button>
@@ -4921,7 +5015,7 @@ function renderAdmin(subTab) {
           $(`scPPUrl_${i}`).focus();
           return;
         }
-        promoDraft[i].src = typedUrl ? typedUrl : (String(promoDraft[i].src || '').startsWith('data:') ? promoDraft[i].src : '');
+        promoDraft[i].src = typedUrl ? typedUrl : (isSafeImageSrc(promoDraft[i].src) ? promoDraft[i].src : '');
         promoDraft[i].caption = $(`scPPCap_${i}`).value.trim() || DEFAULT_SITE_CONTENT.promoPhotos[i].caption;
       }
 
