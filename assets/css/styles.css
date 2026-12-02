@@ -419,6 +419,25 @@ input.invalid{border-color:#dc2626}
 .plan-pdf-meta{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
 .plan-pdf-name{font-size:.8rem;font-weight:700;color:var(--tx);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .plan-pdf-acts{display:flex;gap:6px;flex-wrap:wrap}
+dialog.plan-modal{max-width:1080px;width:96vw}
+.plan-zoom-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:6px;background:var(--card2);border:1px solid var(--line);margin-bottom:10px}
+.plan-zoom-group{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.plan-zoom-btn{min-width:34px;min-height:32px;padding:4px 10px;justify-content:center;font-weight:800;font-size:.9rem}
+.plan-zoom-lvl{min-width:52px;text-align:center;font-size:.82rem;font-weight:800;font-variant-numeric:tabular-nums;color:var(--tx)}
+.plan-zoom-tabs{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:3px}
+.plan-zoom-tab{border:0;background:transparent;color:var(--mut);font:700 .78rem/1 'Plus Jakarta Sans',sans-serif;padding:6px 10px;border-radius:4px;cursor:pointer}
+.plan-zoom-tab.on{background:var(--b1);color:#fff}
+.plan-zoom-stage{position:relative;width:100%;height:min(66vh,620px);border:1px solid var(--line);border-radius:6px;background:#f7f9f5;overflow:hidden;display:grid;place-items:center;touch-action:none;user-select:none;-webkit-user-select:none;cursor:zoom-in}
+:root[data-theme="dark"] .plan-zoom-stage{background:#182026}
+.plan-zoom-stage.is-zoomed{cursor:grab}
+.plan-zoom-stage.is-dragging{cursor:grabbing}
+.plan-zoom-stage.is-pdf{display:block;overflow:auto;touch-action:pan-x pan-y;cursor:default;background:#fff}
+.plan-zoom-content{width:100%;height:100%;display:flex;align-items:center;justify-content:center;padding:10px;transform-origin:center center;will-change:transform}
+.plan-zoom-content img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;display:block;pointer-events:none;background:#fff;border-radius:4px}
+.plan-zoom-content svg{width:min(100%,840px);max-height:100%;height:auto;display:block;pointer-events:none}
+.plan-zoom-pdf-frame{display:block;border:0;background:#fff;min-width:100%;min-height:100%}
+.plan-zoom-hint{font-size:.76rem;color:var(--mut);margin:8px 0 0;text-align:center}
+.alz-plan-clickable{cursor:zoom-in}
 .gallery-overlay{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:center;pointer-events:none}
 .gallery-bar{padding:11px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);background:var(--card)}
 .gallery-bar small{color:var(--mut);font-family:ui-monospace,monospace;font-size:.74rem}
@@ -1232,11 +1251,12 @@ footer a{color:var(--b1);text-decoration:none;font-weight:600}
   .photo-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 
   /* Native Bottom-Sheet Modals on Phone */
-  dialog,dialog.wide{
+  dialog,dialog.wide,dialog.plan-modal{
     width:100%;max-width:100%;max-height:92dvh;
     margin:auto 0 0 0;border-radius:16px 16px 0 0;border-left:0;border-right:0;border-bottom:0;
     padding:12px 15px calc(20px + env(safe-area-inset-bottom,0px));
   }
+  .plan-zoom-stage{height:min(54dvh,440px)}
   dialog::before{
     content:"";display:block;width:40px;height:4px;border-radius:99px;
     background:var(--line);margin:0 auto 12px;

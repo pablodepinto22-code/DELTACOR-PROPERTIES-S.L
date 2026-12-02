@@ -584,6 +584,44 @@ export function normalizePlanPdf(pdf) {
   };
 }
 
+export const PLAN_ZOOM_MIN = 1;
+export const PLAN_ZOOM_MAX = 4;
+
+/** Limita el desplazamiento (tx, ty) para que el plano ampliado no se pierda fuera del visor. */
+export function clampPlanPan(tx, ty, scale, stageW, stageH) {
+  const s = Math.max(PLAN_ZOOM_MIN, Number(scale) || PLAN_ZOOM_MIN);
+  if (s <= 1.001) return { tx: 0, ty: 0 };
+  const maxX = Math.max(0, (Math.max(0, Number(stageW) || 0) * (s - 1)) / 2);
+  const maxY = Math.max(0, (Math.max(0, Number(stageH) || 0) * (s - 1)) / 2);
+  return {
+    tx: Math.max(-maxX, Math.min(maxX, Number(tx) || 0)),
+    ty: Math.max(-maxY, Math.min(maxY, Number(ty) || 0))
+  };
+}
+
+/** Calcula nuevo zoom y desplazamiento centrados en el punto (focalX, focalY) respecto al centro del visor. */
+export function zoomPlanAroundPoint({
+  scale = 1,
+  tx = 0,
+  ty = 0,
+  nextScale = 1,
+  focalX = 0,
+  focalY = 0,
+  stageW = 0,
+  stageH = 0,
+  minScale = PLAN_ZOOM_MIN,
+  maxScale = PLAN_ZOOM_MAX
+} = {}) {
+  const cur = Math.max(minScale, Math.min(maxScale, Number(scale) || minScale));
+  const target = Math.max(minScale, Math.min(maxScale, Math.round((Number(nextScale) || minScale) * 100) / 100));
+  if (target <= minScale + 0.001) return { scale: minScale, tx: 0, ty: 0 };
+  const ratio = target / cur;
+  const rawTx = focalX - (focalX - (Number(tx) || 0)) * ratio;
+  const rawTy = focalY - (focalY - (Number(ty) || 0)) * ratio;
+  const clamped = clampPlanPan(rawTx, rawTy, target, stageW, stageH);
+  return { scale: target, tx: clamped.tx, ty: clamped.ty };
+}
+
 /**
  * Certificado normalizado. Devuelve null si no hay ningún dato (así no se guardan objetos vacíos).
  * Campos: calificación de consumo y de emisiones (A–G), valores numéricos opcionales, nº de registro,
