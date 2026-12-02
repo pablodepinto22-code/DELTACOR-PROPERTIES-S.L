@@ -89,6 +89,7 @@ import {
   CEE_LETTERS,
   normalizeEnergyCert,
   normalizeCertPdf,
+  normalizePlanPdf,
   resolveEnergyCert,
   SIN_PROMO_ID,
   STANDALONE_PROMO,
@@ -1605,10 +1606,14 @@ function seedViviendas() {
 /* isSafeImageSrc importada desde src/security.js */
 
 
-/** Enlace a un PDF para abrir/descargar en la web (rutas /certificados/... del propio sitio). */
+/** Enlace a un PDF para abrir/descargar en la web (rutas /certificados/... o /planos/... del propio sitio). */
 const certPdfHref = pdf => {
   if (!pdf?.url) return '';
   return /^https:\/\//i.test(pdf.url) ? pdf.url : `${location.origin}/${String(pdf.url).replace(/^\.?\//, '')}`;
+};
+const planPdfHref = certPdfHref;
+const isSameOriginHref = href => {
+  try { return Boolean(href) && new URL(href, location.origin).origin === location.origin; } catch { return false; }
 };
 
 
@@ -3848,9 +3853,41 @@ let adminTab = 'promociones';
 
 function buildPlanSvg(v) {
   if (!v) return '';
-  if (v.customPlanUrl && isSafeImageSrc(v.customPlanUrl)) {
-    return `<div class="custom-plan-box" style="display:flex;flex-direction:column;align-items:center;gap:6px;width:100%">
+  const hasImg = Boolean(v.customPlanUrl && isSafeImageSrc(v.customPlanUrl));
+  const pdf = normalizePlanPdf(v.planPdf);
+  const pdfUrl = pdf ? planPdfHref(pdf) : '';
+  const pdfBar = pdfUrl ? `
+      <div class="plan-pdf-bar">
+        <div class="plan-pdf-meta">
+          <span class="cert-pdf-ico" aria-hidden="true">PDF</span>
+          <span class="plan-pdf-name" title="${esc(pdf.name)}">${esc(pdf.name)}</span>
+        </div>
+        <div class="plan-pdf-acts">
+          <a class="btn sm" href="${esc(pdfUrl)}" target="_blank" rel="noopener">${ICO('file')} Ver PDF</a>
+          <a class="btn g sm" href="${esc(pdfUrl)}" download="${esc(pdf.name)}" target="_blank" rel="noopener">${ICO('download')} Descargar</a>
+        </div>
+      </div>` : '';
+  if (hasImg) {
+    return `<div class="custom-plan-box" style="display:flex;flex-direction:column;align-items:center;gap:8px;width:100%">
       <img src="${esc(v.customPlanUrl)}" alt="Plano técnico ${esc(v.ref)}" loading="lazy" decoding="async" style="width:100%;max-width:560px;max-height:390px;object-fit:contain;background:#ffffff;border:1px solid #cbd5e1;border-radius:4px;padding:6px;display:block;margin:auto">
+      ${pdfBar}
+      ${v.planNote ? `<div class="m" style="font-size:.78rem;text-align:center">${esc(v.planNote)}</div>` : ''}
+    </div>`;
+  }
+  if (pdfUrl) {
+    const canEmbed = isSameOriginHref(pdfUrl);
+    return `<div class="custom-plan-box ${canEmbed ? 'is-pdf-only' : ''}" style="display:flex;flex-direction:column;align-items:center;gap:8px;width:100%">
+      ${canEmbed
+        ? `<iframe class="plan-pdf-frame" src="${esc(pdfUrl)}#toolbar=0&navpanes=0&view=FitH" title="Plano técnico ${esc(v.ref)} (PDF)" loading="lazy"></iframe>${pdfBar}`
+        : `<div class="plan-pdf-card">
+            <span class="cert-pdf-ico" aria-hidden="true">PDF</span>
+            <b style="font-size:.94rem">Plano técnico · ${esc(v.ref || '')}</b>
+            <span class="m" style="font-size:.8rem;overflow-wrap:anywhere">${esc(pdf.name)}</span>
+            <div class="plan-pdf-acts" style="justify-content:center">
+              <a class="btn sm" href="${esc(pdfUrl)}" target="_blank" rel="noopener">${ICO('file')} Abrir plano (PDF)</a>
+              <a class="btn g sm" href="${esc(pdfUrl)}" download="${esc(pdf.name)}" target="_blank" rel="noopener">${ICO('download')} Descargar</a>
+            </div>
+          </div>`}
       ${v.planNote ? `<div class="m" style="font-size:.78rem;text-align:center">${esc(v.planNote)}</div>` : ''}
     </div>`;
   }
@@ -5132,7 +5169,7 @@ function renderApp() {
         : `<span><i class="dot ok"></i>Hasta 1.050 €/mes</span><span><i class="dot" style="background:#3c4d5b"></i>1.051 – 1.350 €/mes</span><span><i class="dot" style="background:#8a5624"></i>Más de 1.350 €/mes</span>`;
 
     const colsCls = visiblePortals.length === 1 ? 'cols-1' : visiblePortals.length === 2 ? 'cols-2' : visiblePortals.length === 3 ? 'cols-3' : 'cols-4';
-    const hasCustomPlan = Boolean(cur.customPlanUrl && isSafeImageSrc(cur.customPlanUrl));
+    const hasCustomPlan = Boolean((cur.customPlanUrl && isSafeImageSrc(cur.customPlanUrl)) || normalizePlanPdf(cur.planPdf));
     const salonM2Show = Number(cur.planSalonM2) > 0 ? Number(cur.planSalonM2) : Math.round(cur.m2 * 0.34);
 
     const curIsNave = isNaveUnit(cur);
@@ -7294,6 +7331,9 @@ function renderFicha(ref) {
   const waText = encodeURIComponent(`Deltacor Properties · ${promo.name} (${v.ref} · ${v.nombre || unitRoomsShort(v)}): ${v.m2} m², ${eur(v.r)}/mes -> ${shareUrl}`);
 
   const planSvg = buildPlanSvg(v);
+  const planImgOk = Boolean(v.customPlanUrl && isSafeImageSrc(v.customPlanUrl));
+  const planPdf = normalizePlanPdf(v.planPdf);
+  const planPdfUrl = planPdf ? planPdfHref(planPdf) : '';
   const isFav = FAVS.includes(v.ref);
   const certInfo = unitCertInfo(v);
   const elevator = resolveElevator(v);
@@ -7342,10 +7382,12 @@ function renderFicha(ref) {
           <button type="button" class="thumb-btn ${idx === 0 ? 'on' : ''}" data-slide="${idx}" title="${esc(ph.caption)}">
             <img src="${esc(ph.src)}" alt="${esc(ph.caption)}" loading="lazy" decoding="async">
           </button>`).join('')}
-        <button type="button" class="thumb-btn plan-tb" data-slide="plan" title="Ver plano arquitectónico">
-          ${v.customPlanUrl && isSafeImageSrc(v.customPlanUrl)
+        <button type="button" class="thumb-btn plan-tb" data-slide="plan" title="${planPdf ? 'Ver plano técnico (PDF)' : 'Ver plano arquitectónico'}">
+          ${planImgOk
             ? `<img src="${esc(v.customPlanUrl)}" alt="Plano ${safeRef}" loading="lazy" decoding="async" style="opacity:.88">`
-            : `<span>${ICO('ruler')}<br>Plano</span>`}
+            : planPdf
+              ? `<span>${ICO('file')}<br>Plano PDF</span>`
+              : `<span>${ICO('ruler')}<br>Plano</span>`}
         </button>
       </div>
     </div>
@@ -7382,6 +7424,7 @@ function renderFicha(ref) {
 
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">
         <button type="button" class="btn g sm btn-fav ${isFav ? 'on' : ''}" data-fav="${safeRef}" aria-pressed="${isFav}" title="${isFav ? 'Quitar de favoritas' : 'Guardar en favoritas'}">${ICO('heart')}<span class="fav-lbl">${isFav ? ' Guardada' : ' Favorita'}</span></button>
+        ${planPdfUrl ? `<a class="btn g sm" href="${esc(planPdfUrl)}" target="_blank" rel="noopener">${ICO('file')} Plano (PDF)</a>` : ''}
         <button type="button" class="btn g sm" id="dlCeeBtn">${ICO('file')} Certificado Energético (${certInfo.pending ? 'pendiente' : esc(certInfo.letter || 'ver')})</button>
         ${bookable
           ? `<button type="button" class="btn sm" id="scrollToFormBtn">Solicitar ${isNave ? 'nave' : 'vivienda'} ↓</button>`
@@ -7500,12 +7543,17 @@ function renderFicha(ref) {
     [...$('galThumbs').children].forEach(b => b.classList.toggle('on', String(b.dataset.slide) === String(s)));
     if (s === 'plan') {
       currentSlide = 'plan';
-      $('galMain').innerHTML = `<div class="plan-wrap">${planSvg}</div><div class="gallery-overlay"><span class="ref-badge">${safeRef} · PLANO TÉCNICO</span><span class="st ${safeSt}">${stLabel(safeSt)}</span></div><span class="gallery-counter" id="galCounter">Plano</span>`;
-      const hasCustomPlan = Boolean(v.customPlanUrl && isSafeImageSrc(v.customPlanUrl));
+      const isPdfOnly = Boolean(!planImgOk && planPdfUrl && isSameOriginHref(planPdfUrl));
+      $('galMain').innerHTML = `<div class="plan-wrap ${isPdfOnly ? 'has-pdf-only' : ''}">${planSvg}</div><div class="gallery-overlay"><span class="ref-badge">${safeRef} · PLANO TÉCNICO</span><span class="st ${safeSt}">${stLabel(safeSt)}</span></div><span class="gallery-counter" id="galCounter">${planPdf && !planImgOk ? 'Plano PDF' : 'Plano'}</span>`;
+      const hasCustomPlan = Boolean(planImgOk || planPdf);
       $('galCaption').textContent = v.planNote
         ? `Plano Técnico · ${v.ref} — ${v.planNote}`
         : `${hasCustomPlan ? 'Plano Técnico Oficial' : 'Plano Arquitectónico Orientativo'} · ${v.ref} (${v.m2} m²)`;
-      $('galFile').textContent = hasCustomPlan ? `plano_${v.ref.toLowerCase()}_personalizado` : `plano_${v.ref.toLowerCase()}_${isNave ? 'nave' : `${v.h}hab`}.svg`;
+      $('galFile').textContent = planPdf
+        ? planPdf.name
+        : hasCustomPlan
+          ? `plano_${v.ref.toLowerCase()}_personalizado`
+          : `plano_${v.ref.toLowerCase()}_${isNave ? 'nave' : `${v.h}hab`}.svg`;
     } else {
       currentSlide = Number(s);
       const ph = photos[currentSlide] || photos[0];
@@ -7527,8 +7575,11 @@ function renderFicha(ref) {
           <h3>Plano Técnico · ${safeRef} (${isNave ? 'Nave' : `${Number(v.h)} Hab`} · ${Number(v.m2)} m²)</h3>
           <button type="button" class="icon-btn" data-close-dlg aria-label="Cerrar">✕</button>
         </div>
-        <div style="margin:14px 0;text-align:center">${planSvg}</div>
-        <div style="text-align:right"><button type="button" class="btn sm" data-close-dlg>Cerrar</button></div>`;
+        <div class="dlg-plan-wrap" style="margin:14px 0;text-align:center">${planSvg}</div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+          ${planPdfUrl ? `<a class="btn g sm" href="${esc(planPdfUrl)}" target="_blank" rel="noopener">${ICO('file')} Abrir PDF en pestaña nueva</a>` : ''}
+          <button type="button" class="btn sm" data-close-dlg>Cerrar</button>
+        </div>`;
       safeShowModal($('dlg'));
     } else {
       openPhotoLightbox(photos, currentSlide);
@@ -7552,8 +7603,9 @@ function renderFicha(ref) {
       setSlide(slideOrder[nextPos]);
     }
   };
-  $('galMain').onclick = () => {
+  $('galMain').onclick = e => {
     if (galSwiped) { galSwiped = false; return; }
+    if (e.target.closest('a, button, iframe')) return;
     openFull();
   };
   $('openLightboxBtn').onclick = openFull;
@@ -7655,7 +7707,7 @@ const ADMIN_BRIDGE = {
     get previewRef() { return previewRef; }, set previewRef(v) { previewRef = v; },
     get sheetFlushTimer() { return sheetFlushTimer; }, set sheetFlushTimer(v) { sheetFlushTimer = v; }
   },
-  $, DEFAULT_SITE_CONTENT, DEMO_PHOTOS, FIRESTORE_PROMO_IDS, ICO, SHEET_PENDING_QUEUE, bookVisitSlot, buildPlanSvg, cancelVisitBooking, ceeShort, certPdfHref, checkAppsScriptVersion, closeSolVisitInvites, closeVisitInvite, cloudAddAdmin, cloudDeleteBlog, cloudDeletePromo, cloudDeleteSubscriber, cloudDeleteUnit, cloudKeepClientHistory, cloudRemoveAdmin, cloudSaveBlog, cloudSaveConfig, cloudSavePromo, cloudSaveSiteContent, cloudSaveSol, cloudSaveSubscriber, cloudSaveUnit, cloudSeedAll, commitFirestoreOpsBatched, copyTextToClipboard, downloadQrPng, downloadQrSvg, enqueueSheetOp, ensureVisitInvite, eur, fbAuth, fbDb, floorShortLabel, fmtPct, formatWaPhone, getActiveSols, getAllPromoUnits, getArchivedSols, getAutoEmailEnabled, getCfg, getClientInviteFor, getNextUnitRef, getPendingSheetSols, getPromoById, getPromoCover, getPromoPhotos, getPromoStatusMeta, getPublicPromos, getSlotById, getSolPromoLabel, getSolSheetNames, getUnitCustomPhotos, hasLiveSyncForVisits, isPromoPublic, isUnitBookable, isUnitOpenSt, isValidDocKey, isVerifiedAdmin, loadAppsScriptTemplate, loadVisitsForAdmin, makeQrSvg, mergeSiteContent, normalizePromo, notify, postToAppsScript, queueSheetUpsert, reconcileVisitStatuses, refreshAllPropertyViews, renderScriptVersionBanner, reportCloudWriteError, safeShowModal, saveFavs, savePromos, saveSiteContent, saveV, sendStatusChangeEmail, setAutoEmailEnabled, setFeaturedPromo, solToSheetRow, solvencyPct, sortPromos, stLabel, stripUndefinedDeep, syncFavUi, syncToGoogleSheets, trackBgOp, unitCertInfo, unitDistLabel, unitOrigin, unitPlaceLabel, unitRoomsShort, updateMailQuotaBadge, updateSheetSyncBadge, visitDocData, visitGroupInfo, visitGroupsForAdmin, visitsLoadErrorHtml
+  $, DEFAULT_SITE_CONTENT, DEMO_PHOTOS, FIRESTORE_PROMO_IDS, ICO, SHEET_PENDING_QUEUE, bookVisitSlot, buildPlanSvg, cancelVisitBooking, ceeShort, certPdfHref, checkAppsScriptVersion, closeSolVisitInvites, closeVisitInvite, cloudAddAdmin, cloudDeleteBlog, cloudDeletePromo, cloudDeleteSubscriber, cloudDeleteUnit, cloudKeepClientHistory, cloudRemoveAdmin, cloudSaveBlog, cloudSaveConfig, cloudSavePromo, cloudSaveSiteContent, cloudSaveSol, cloudSaveSubscriber, cloudSaveUnit, cloudSeedAll, commitFirestoreOpsBatched, copyTextToClipboard, downloadQrPng, downloadQrSvg, enqueueSheetOp, ensureVisitInvite, eur, fbAuth, fbDb, floorShortLabel, fmtPct, formatWaPhone, getActiveSols, getAllPromoUnits, getArchivedSols, getAutoEmailEnabled, getCfg, getClientInviteFor, getNextUnitRef, getPendingSheetSols, getPromoById, getPromoCover, getPromoPhotos, getPromoStatusMeta, getPublicPromos, getSlotById, getSolPromoLabel, getSolSheetNames, getUnitCustomPhotos, hasLiveSyncForVisits, isPromoPublic, isUnitBookable, isUnitOpenSt, isValidDocKey, isVerifiedAdmin, loadAppsScriptTemplate, loadVisitsForAdmin, makeQrSvg, mergeSiteContent, normalizePromo, notify, planPdfHref, postToAppsScript, queueSheetUpsert, reconcileVisitStatuses, refreshAllPropertyViews, renderScriptVersionBanner, reportCloudWriteError, safeShowModal, saveFavs, savePromos, saveSiteContent, saveV, sendStatusChangeEmail, setAutoEmailEnabled, setFeaturedPromo, solToSheetRow, solvencyPct, sortPromos, stLabel, stripUndefinedDeep, syncFavUi, syncToGoogleSheets, trackBgOp, unitCertInfo, unitDistLabel, unitOrigin, unitPlaceLabel, unitRoomsShort, updateMailQuotaBadge, updateSheetSyncBadge, visitDocData, visitGroupInfo, visitGroupsForAdmin, visitsLoadErrorHtml
 };
 
 let _adminMod = null;

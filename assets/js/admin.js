@@ -61,6 +61,8 @@ import {
   CEE_LETTERS,
   normalizeEnergyCert,
   normalizeCertPdf,
+  normalizePlanPdf,
+  isPdfLinkUrl,
   SIN_PROMO_ID,
   STANDALONE_GROUP_NAME,
   isStandaloneUnit,
@@ -71,11 +73,11 @@ import {
 
 // Puente de estado y servicios compartido con assets/js/app.js (sin import circular)
 let S;
-let $, DEFAULT_SITE_CONTENT, DEMO_PHOTOS, FIRESTORE_PROMO_IDS, ICO, SHEET_PENDING_QUEUE, bookVisitSlot, buildPlanSvg, cancelVisitBooking, ceeShort, certPdfHref, checkAppsScriptVersion, closeSolVisitInvites, closeVisitInvite, cloudAddAdmin, cloudDeleteBlog, cloudDeletePromo, cloudDeleteSubscriber, cloudDeleteUnit, cloudKeepClientHistory, cloudRemoveAdmin, cloudSaveBlog, cloudSaveConfig, cloudSavePromo, cloudSaveSiteContent, cloudSaveSol, cloudSaveSubscriber, cloudSaveUnit, cloudSeedAll, commitFirestoreOpsBatched, copyTextToClipboard, downloadQrPng, downloadQrSvg, enqueueSheetOp, ensureVisitInvite, eur, fbAuth, fbDb, floorShortLabel, fmtPct, formatWaPhone, getActiveSols, getAllPromoUnits, getArchivedSols, getAutoEmailEnabled, getCfg, getClientInviteFor, getNextUnitRef, getPendingSheetSols, getPromoById, getPromoCover, getPromoPhotos, getPromoStatusMeta, getPublicPromos, getSlotById, getSolPromoLabel, getSolSheetNames, getUnitCustomPhotos, hasLiveSyncForVisits, isPromoPublic, isUnitBookable, isUnitOpenSt, isValidDocKey, isVerifiedAdmin, loadAppsScriptTemplate, loadVisitsForAdmin, makeQrSvg, mergeSiteContent, normalizePromo, notify, postToAppsScript, queueSheetUpsert, reconcileVisitStatuses, refreshAllPropertyViews, renderScriptVersionBanner, reportCloudWriteError, safeShowModal, saveFavs, savePromos, saveSiteContent, saveV, sendStatusChangeEmail, setAutoEmailEnabled, setFeaturedPromo, solToSheetRow, solvencyPct, sortPromos, stLabel, stripUndefinedDeep, syncFavUi, syncToGoogleSheets, trackBgOp, unitCertInfo, unitDistLabel, unitOrigin, unitPlaceLabel, unitRoomsShort, updateMailQuotaBadge, updateSheetSyncBadge, visitDocData, visitGroupInfo, visitGroupsForAdmin, visitsLoadErrorHtml;
+let $, DEFAULT_SITE_CONTENT, DEMO_PHOTOS, FIRESTORE_PROMO_IDS, ICO, SHEET_PENDING_QUEUE, bookVisitSlot, buildPlanSvg, cancelVisitBooking, ceeShort, certPdfHref, checkAppsScriptVersion, closeSolVisitInvites, closeVisitInvite, cloudAddAdmin, cloudDeleteBlog, cloudDeletePromo, cloudDeleteSubscriber, cloudDeleteUnit, cloudKeepClientHistory, cloudRemoveAdmin, cloudSaveBlog, cloudSaveConfig, cloudSavePromo, cloudSaveSiteContent, cloudSaveSol, cloudSaveSubscriber, cloudSaveUnit, cloudSeedAll, commitFirestoreOpsBatched, copyTextToClipboard, downloadQrPng, downloadQrSvg, enqueueSheetOp, ensureVisitInvite, eur, fbAuth, fbDb, floorShortLabel, fmtPct, formatWaPhone, getActiveSols, getAllPromoUnits, getArchivedSols, getAutoEmailEnabled, getCfg, getClientInviteFor, getNextUnitRef, getPendingSheetSols, getPromoById, getPromoCover, getPromoPhotos, getPromoStatusMeta, getPublicPromos, getSlotById, getSolPromoLabel, getSolSheetNames, getUnitCustomPhotos, hasLiveSyncForVisits, isPromoPublic, isUnitBookable, isUnitOpenSt, isValidDocKey, isVerifiedAdmin, loadAppsScriptTemplate, loadVisitsForAdmin, makeQrSvg, mergeSiteContent, normalizePromo, notify, planPdfHref, postToAppsScript, queueSheetUpsert, reconcileVisitStatuses, refreshAllPropertyViews, renderScriptVersionBanner, reportCloudWriteError, safeShowModal, saveFavs, savePromos, saveSiteContent, saveV, sendStatusChangeEmail, setAutoEmailEnabled, setFeaturedPromo, solToSheetRow, solvencyPct, sortPromos, stLabel, stripUndefinedDeep, syncFavUi, syncToGoogleSheets, trackBgOp, unitCertInfo, unitDistLabel, unitOrigin, unitPlaceLabel, unitRoomsShort, updateMailQuotaBadge, updateSheetSyncBadge, visitDocData, visitGroupInfo, visitGroupsForAdmin, visitsLoadErrorHtml;
 
 export function initAdminBridge(ctx) {
   S = ctx.state;
-  ({ $, DEFAULT_SITE_CONTENT, DEMO_PHOTOS, FIRESTORE_PROMO_IDS, ICO, SHEET_PENDING_QUEUE, bookVisitSlot, buildPlanSvg, cancelVisitBooking, ceeShort, certPdfHref, checkAppsScriptVersion, closeSolVisitInvites, closeVisitInvite, cloudAddAdmin, cloudDeleteBlog, cloudDeletePromo, cloudDeleteSubscriber, cloudDeleteUnit, cloudKeepClientHistory, cloudRemoveAdmin, cloudSaveBlog, cloudSaveConfig, cloudSavePromo, cloudSaveSiteContent, cloudSaveSol, cloudSaveSubscriber, cloudSaveUnit, cloudSeedAll, commitFirestoreOpsBatched, copyTextToClipboard, downloadQrPng, downloadQrSvg, enqueueSheetOp, ensureVisitInvite, eur, fbAuth, fbDb, floorShortLabel, fmtPct, formatWaPhone, getActiveSols, getAllPromoUnits, getArchivedSols, getAutoEmailEnabled, getCfg, getClientInviteFor, getNextUnitRef, getPendingSheetSols, getPromoById, getPromoCover, getPromoPhotos, getPromoStatusMeta, getPublicPromos, getSlotById, getSolPromoLabel, getSolSheetNames, getUnitCustomPhotos, hasLiveSyncForVisits, isPromoPublic, isUnitBookable, isUnitOpenSt, isValidDocKey, isVerifiedAdmin, loadAppsScriptTemplate, loadVisitsForAdmin, makeQrSvg, mergeSiteContent, normalizePromo, notify, postToAppsScript, queueSheetUpsert, reconcileVisitStatuses, refreshAllPropertyViews, renderScriptVersionBanner, reportCloudWriteError, safeShowModal, saveFavs, savePromos, saveSiteContent, saveV, sendStatusChangeEmail, setAutoEmailEnabled, setFeaturedPromo, solToSheetRow, solvencyPct, sortPromos, stLabel, stripUndefinedDeep, syncFavUi, syncToGoogleSheets, trackBgOp, unitCertInfo, unitDistLabel, unitOrigin, unitPlaceLabel, unitRoomsShort, updateMailQuotaBadge, updateSheetSyncBadge, visitDocData, visitGroupInfo, visitGroupsForAdmin, visitsLoadErrorHtml } = ctx);
+  ({ $, DEFAULT_SITE_CONTENT, DEMO_PHOTOS, FIRESTORE_PROMO_IDS, ICO, SHEET_PENDING_QUEUE, bookVisitSlot, buildPlanSvg, cancelVisitBooking, ceeShort, certPdfHref, checkAppsScriptVersion, closeSolVisitInvites, closeVisitInvite, cloudAddAdmin, cloudDeleteBlog, cloudDeletePromo, cloudDeleteSubscriber, cloudDeleteUnit, cloudKeepClientHistory, cloudRemoveAdmin, cloudSaveBlog, cloudSaveConfig, cloudSavePromo, cloudSaveSiteContent, cloudSaveSol, cloudSaveSubscriber, cloudSaveUnit, cloudSeedAll, commitFirestoreOpsBatched, copyTextToClipboard, downloadQrPng, downloadQrSvg, enqueueSheetOp, ensureVisitInvite, eur, fbAuth, fbDb, floorShortLabel, fmtPct, formatWaPhone, getActiveSols, getAllPromoUnits, getArchivedSols, getAutoEmailEnabled, getCfg, getClientInviteFor, getNextUnitRef, getPendingSheetSols, getPromoById, getPromoCover, getPromoPhotos, getPromoStatusMeta, getPublicPromos, getSlotById, getSolPromoLabel, getSolSheetNames, getUnitCustomPhotos, hasLiveSyncForVisits, isPromoPublic, isUnitBookable, isUnitOpenSt, isValidDocKey, isVerifiedAdmin, loadAppsScriptTemplate, loadVisitsForAdmin, makeQrSvg, mergeSiteContent, normalizePromo, notify, planPdfHref, postToAppsScript, queueSheetUpsert, reconcileVisitStatuses, refreshAllPropertyViews, renderScriptVersionBanner, reportCloudWriteError, safeShowModal, saveFavs, savePromos, saveSiteContent, saveV, sendStatusChangeEmail, setAutoEmailEnabled, setFeaturedPromo, solToSheetRow, solvencyPct, sortPromos, stLabel, stripUndefinedDeep, syncFavUi, syncToGoogleSheets, trackBgOp, unitCertInfo, unitDistLabel, unitOrigin, unitPlaceLabel, unitRoomsShort, updateMailQuotaBadge, updateSheetSyncBadge, visitDocData, visitGroupInfo, visitGroupsForAdmin, visitsLoadErrorHtml } = ctx);
 }
 
 // Valida el archivo (tipo, extensión, tamaño, magic bytes y dimensiones) y lo carga como imagen
@@ -217,23 +219,27 @@ async function prepareImageForUpload(file, maxWidth = 1200, quality = 0.78, kind
    En Firestore solo se guardan los metadatos y el enlace del PDF (nunca su contenido).
    -------------------------------------------------------------------------- */
 const CERT_PDF_MAX_BYTES = 15 * 1024 * 1024;
-let certUploadStatusPromise = null;
+let pdfUploadCapsPromise = null;
 
-function checkCertUploadAvailable() {
-  if (!certUploadStatusPromise) {
-    certUploadStatusPromise = fetch(PHOTO_UPLOAD_ENDPOINT, { cache: 'no-store', credentials: 'same-origin' })
+function checkPdfUploadCaps() {
+  if (!pdfUploadCapsPromise) {
+    pdfUploadCapsPromise = fetch(PHOTO_UPLOAD_ENDPOINT, { cache: 'no-store', credentials: 'same-origin' })
       .then(async res => {
-        if (!String(res.headers.get('content-type') || '').includes('application/json')) return false;
+        if (!String(res.headers.get('content-type') || '').includes('application/json')) return { pdf: false, planPdf: false };
         const data = await res.json().catch(() => null);
-        return Boolean(res.ok && data && data.ok === true && data.service === 'deltacor-photo-upload' && data.pdf === true);
+        const ok = Boolean(res.ok && data && data.ok === true && data.service === 'deltacor-photo-upload');
+        return { pdf: Boolean(ok && data.pdf === true), planPdf: Boolean(ok && data.planPdf === true) };
       })
       .catch(() => {
-        setTimeout(() => { certUploadStatusPromise = null; }, 0);
-        return false;
+        setTimeout(() => { pdfUploadCapsPromise = null; }, 0);
+        return { pdf: false, planPdf: false };
       });
   }
-  return certUploadStatusPromise;
+  return pdfUploadCapsPromise;
 }
+
+const checkCertUploadAvailable = async () => (await checkPdfUploadCaps()).pdf;
+const checkPlanPdfUploadAvailable = async () => (await checkPdfUploadCaps()).planPdf;
 
 const formatFileSize = n => (n >= 1048576 ? `${(n / 1048576).toLocaleString('es-ES', { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
@@ -257,26 +263,44 @@ const CERT_UPLOAD_ERRORS = {
   forbidden_origin: 'Subida rechazada por seguridad (origen no permitido).'
 };
 
-async function uploadCertPdf(file) {
-  if (!isVerifiedAdmin() || !fbAuth.currentUser) throw new Error('Solo un administrador verificado puede subir certificados.');
+async function uploadPdfDocument(file, { kind, checkAvailable, normalize, authErr }) {
+  if (!isVerifiedAdmin() || !fbAuth.currentUser) throw new Error(authErr);
   const invalid = await validateCertPdfFile(file);
   if (invalid) throw new Error(invalid);
-  if (!await checkCertUploadAvailable()) {
+  if (!await checkAvailable()) {
     throw new Error('La subida de PDF usa el almacenamiento en la nube (Cloudflare R2), que se activa al publicar la web en Cloudflare. Mientras tanto puedes pegar un enlace https al PDF.');
   }
   const fd = new FormData();
   fd.append('file', file, file.name);
   fd.append('idToken', await fbAuth.currentUser.getIdToken());
-  fd.append('kind', 'certificado');
+  fd.append('kind', kind);
   const res = await fetch(PHOTO_UPLOAD_ENDPOINT, { method: 'POST', body: fd, credentials: 'same-origin' });
   const data = await res.json().catch(() => null);
   if (!res.ok || !data || !data.ok) throw new Error(CERT_UPLOAD_ERRORS[data?.error] || `No se pudo subir el PDF (error ${res.status}).`);
   // Mismo origen → ruta relativa a la raíz (funciona igual tras recargar y con cualquier dominio)
   let url = String(data.url || '');
   if (url.startsWith(`${location.origin}/`)) url = url.slice(location.origin.length);
-  const pdf = normalizeCertPdf({ url, key: data.key, name: data.name || file.name, size: data.bytes || file.size, uploadedAt: new Date().toISOString(), uploadedBy: data.uploadedBy || S.CURRENT_USER?.email || '', source: 'r2' });
+  const pdf = normalize({ url, key: data.key, name: data.name || file.name, size: data.bytes || file.size, uploadedAt: new Date().toISOString(), uploadedBy: data.uploadedBy || S.CURRENT_USER?.email || '', source: 'r2' });
   if (!pdf) throw new Error('El servidor devolvió un enlace no válido para el PDF.');
   return pdf;
+}
+
+function uploadCertPdf(file) {
+  return uploadPdfDocument(file, {
+    kind: 'certificado',
+    checkAvailable: checkCertUploadAvailable,
+    normalize: normalizeCertPdf,
+    authErr: 'Solo un administrador verificado puede subir certificados.'
+  });
+}
+
+function uploadPlanPdf(file) {
+  return uploadPdfDocument(file, {
+    kind: 'plano_pdf',
+    checkAvailable: checkPlanPdfUploadAvailable,
+    normalize: normalizePlanPdf,
+    authErr: 'Solo un administrador verificado puede subir planos en PDF.'
+  });
 }
 
 /** Borra del almacenamiento un PDF que ya no se usa (sustituido, eliminado o subido y no guardado). */
@@ -1019,7 +1043,10 @@ function openDeletePromoModal(promo, onDeleted = null) {
     const orphanCertKeys = [
       promo.energyCert?.pdf?.source === 'r2' ? promo.energyCert.pdf.key : '',
       ...(plan.mode === 'delete'
-        ? plan.deletedUnits.map(u => (u.energyCert?.pdf?.source === 'r2' ? u.energyCert.pdf.key : ''))
+        ? plan.deletedUnits.flatMap(u => [
+            u.energyCert?.pdf?.source === 'r2' ? u.energyCert.pdf.key : '',
+            u.planPdf?.source === 'r2' ? u.planPdf.key : ''
+          ])
         : [])
     ].filter(Boolean);
     if (orphanCertKeys.length) {
@@ -1500,19 +1527,20 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
           <div>
             <b style="font-size:.86rem">${ICO('ruler')} Plano técnico del inmueble</b>
-            <div class="m" style="font-size:.76rem">Sube el plano real (JPG/PNG/WebP), pega una URL o personaliza las estancias del plano automático.</div>
+            <div class="m" style="font-size:.76rem">Sube el plano real en <b>imagen (JPG/PNG/WebP)</b> y/o <b>PDF</b> (máx. 15 MB), pega una URL o personaliza las estancias del plano automático.</div>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <label class="btn sm" style="margin:0;cursor:pointer">
-              ${ICO('download')} Subir plano
-              <input type="file" id="uePlanFile" accept="image/*" hidden>
+              ${ICO('download')} Subir foto o PDF
+              <input type="file" id="uePlanFile" accept="image/jpeg,image/png,image/webp,application/pdf,.pdf" multiple hidden>
             </label>
+            <button type="button" class="btn g sm" id="uePlanImgRemoveBtn" hidden>Quitar imagen</button>
             <button type="button" class="btn g sm" id="uePlanReset">Usar plano automático</button>
           </div>
         </div>
 
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">
-          <input type="url" id="uePlanUrl" value="${esc(existingUnit?.customPlanUrl && !String(existingUnit.customPlanUrl).startsWith('data:') ? existingUnit.customPlanUrl : '')}" placeholder="https://... (URL de imagen del plano real, opcional)" style="flex:2;min-width:220px;margin:0;padding:7px 10px;font-size:.8rem">
+          <input type="url" id="uePlanUrl" value="${esc(existingUnit?.customPlanUrl && !String(existingUnit.customPlanUrl).startsWith('data:') ? existingUnit.customPlanUrl : '')}" placeholder="https://... (URL de imagen o PDF del plano, opcional)" style="flex:2;min-width:220px;margin:0;padding:7px 10px;font-size:.8rem">
           <input type="text" id="uePlanNote" value="${esc(existingUnit?.planNote || '')}" placeholder="Nota / pie del plano (ej. Superficie útil 78 m² + terraza 12 m²)" style="flex:2;min-width:200px;margin:0;padding:7px 10px;font-size:.8rem">
         </div>
 
@@ -1528,6 +1556,7 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
           </label>
         </div>
 
+        <div class="cert-pdf" id="uePlanPdfBox" aria-live="polite" hidden></div>
         <div id="uePlanStatus" class="m" style="font-size:.77rem;margin-top:8px"></div>
         <div id="uePlanPreview" style="margin-top:10px;padding:10px;background:var(--card);border:1px solid var(--line);border-radius:6px;text-align:center"></div>
       </div>
@@ -1544,6 +1573,26 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
   unitCertEd.bind();
   let unitCertCommitted = false;
   dlg.addEventListener('close', () => { if (!unitCertCommitted) unitCertEd.rollback(); }, { once: true });
+  let planPdf = normalizePlanPdf(existingUnit?.planPdf);
+  const persistedPlanPdfKey = planPdf?.source === 'r2' ? planPdf.key : '';
+  const uploadedPlanPdfKeys = [];
+  let planPdfBusy = false;
+  let planPdfChanged = false;
+  let unitPlanPdfCommitted = false;
+  const commitPlanPdf = async finalPdf => {
+    const keepKey = finalPdf?.source === 'r2' ? finalPdf.key : '';
+    const stale = uploadedPlanPdfKeys.filter(k => k && k !== keepKey);
+    if (persistedPlanPdfKey && persistedPlanPdfKey !== keepKey) stale.push(persistedPlanPdfKey);
+    uploadedPlanPdfKeys.length = 0;
+    planPdfChanged = false;
+    if (stale.length) await Promise.all([...new Set(stale)].map(deleteCertPdfObject));
+  };
+  const rollbackPlanPdf = async () => {
+    const stale = [...new Set(uploadedPlanPdfKeys)].filter(k => k && k !== persistedPlanPdfKey);
+    uploadedPlanPdfKeys.length = 0;
+    if (stale.length) await Promise.all(stale.map(deleteCertPdfObject));
+  };
+  dlg.addEventListener('close', () => { if (!unitPlanPdfCommitted) rollbackPlanPdf(); }, { once: true });
   const syncCeeMode = () => {
     const mode = dlg.querySelector('input[name="ueCeeMode"]:checked')?.value || 'promo';
     const promoNow = getPromoById($('uePromo')?.value || 'cadmia');
@@ -1600,11 +1649,48 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
 
   const getTotalInlineBytes = () => estimateInlinePhotoBytes(unitPhotos) + (customPlanUrl.startsWith('data:') ? customPlanUrl.length : 0);
 
+  const renderPlanPdfBox = () => {
+    const box = $('uePlanPdfBox');
+    if (!box) return;
+    if (planPdfBusy) {
+      box.hidden = false;
+      box.innerHTML = `<div class="cert-pdf-row"><span class="cert-spinner" aria-hidden="true"></span><b>Subiendo plano en PDF…</b></div>`;
+      return;
+    }
+    if (!planPdf) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    const href = planPdfHref(planPdf);
+    box.hidden = false;
+    box.innerHTML = `
+      <div class="cert-pdf-row">
+        <span class="cert-pdf-ico" aria-hidden="true">PDF</span>
+        <div class="cert-pdf-info"><b>${esc(planPdf.name)}</b><small>${planPdf.source === 'link' ? 'Enlace externo' : `Plano PDF subido${planPdf.size ? ` · ${formatFileSize(planPdf.size)}` : ''}`}${planPdfChanged ? ' · <em>se guardará al pulsar Guardar</em>' : ''}</small></div>
+      </div>
+      <div class="cert-pdf-actions">
+        <a class="btn sm" href="${esc(href)}" target="_blank" rel="noopener">Ver PDF</a>
+        <a class="btn g sm" href="${esc(href)}" download="${esc(planPdf.name)}" target="_blank" rel="noopener">Descargar</a>
+        <button type="button" class="btn g sm" id="uePlanPdfRemoveBtn" style="color:var(--bad-tx)">Quitar PDF</button>
+      </div>`;
+    if ($('uePlanPdfRemoveBtn')) {
+      $('uePlanPdfRemoveBtn').onclick = () => {
+        planPdf = null;
+        planPdfChanged = true;
+        renderPlanPreview();
+        notify('PDF del plano retirado (se aplicará al guardar)');
+      };
+    }
+  };
+
   const renderPlanPreview = () => {
     const tipoInmueble = $('ueTipo').value === 'nave' ? 'nave' : 'piso';
     const isNave = tipoInmueble === 'nave';
     const rawH = $('ueHabs').value.trim();
     const rawB = $('ueBanos').value.trim();
+    const validImgUrl = customPlanUrl && isSafeImageSrc(customPlanUrl) ? customPlanUrl : '';
+    const validPdf = normalizePlanPdf(planPdf);
     const previewUnit = {
       ref: $('ueRef').value.trim().toUpperCase() || baseRef,
       tipoInmueble,
@@ -1615,17 +1701,22 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
       t: $('ueTerraza').checked,
       g: $('ueGaraje').checked,
       tr: $('ueTrastero').checked,
-      customPlanUrl: customPlanUrl && isSafeImageSrc(customPlanUrl) ? customPlanUrl : '',
+      customPlanUrl: validImgUrl,
+      planPdf: validPdf,
       planNote: $('uePlanNote').value.trim(),
       planSalonM2: Number($('uePlanSalonM2').value) || 0,
       planLeftLabel: $('uePlanLeftLabel').value.trim(),
       planSuiteLabel: $('uePlanSuiteLabel').value.trim()
     };
-    const isCustom = Boolean(previewUnit.customPlanUrl);
-    const planKb = customPlanUrl.startsWith('data:') ? Math.round(customPlanUrl.length / 1024) : 0;
-    $('uePlanStatus').textContent = isCustom
-      ? (planKb > 0 ? `Plano real subido desde tu dispositivo (${planKb} KB optimizados). Se mostrará en la ficha y en el alzado.` : 'Plano real cargado desde enlace URL. Se mostrará en la ficha y en el alzado.')
-      : 'Plano esquemático automático activo. Puedes subir un plano real o personalizar los textos de las estancias.';
+    if ($('uePlanImgRemoveBtn')) $('uePlanImgRemoveBtn').hidden = !validImgUrl;
+    renderPlanPdfBox();
+    const planKb = validImgUrl.startsWith('data:') ? Math.round(validImgUrl.length / 1024) : 0;
+    const statusParts = [];
+    if (validImgUrl) statusParts.push(planKb > 0 ? `imagen subida (${planKb} KB optimizados)` : 'imagen cargada');
+    if (validPdf) statusParts.push(`PDF «${validPdf.name}»`);
+    $('uePlanStatus').textContent = statusParts.length
+      ? `Plano real activo (${statusParts.join(' + ')}). Se mostrará en la ficha y en el alzado.`
+      : 'Plano esquemático automático activo. Puedes subir un plano en foto y/o PDF o personalizar los textos de las estancias.';
     $('uePlanPreview').innerHTML = buildPlanSvg(previewUnit);
   };
 
@@ -1787,34 +1878,75 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
   }
 
   $('uePlanFile').onchange = async e => {
-    const f = e.target.files?.[0];
+    const files = Array.from(e.target.files || []);
     e.target.value = '';
-    if (!f) return;
+    if (!files.length) return;
     showErr('');
-    $('uePlanStatus').textContent = 'Optimizando imagen del plano…';
-    try {
-      const dataUrl = await prepareImageForUpload(f, 1400, 0.82, 'plano');
-      const withoutCurrentPlan = estimateInlinePhotoBytes(unitPhotos);
-      if (withoutCurrentPlan + dataUrl.length > 760000) {
-        showErr('El plano junto con las fotos supera el límite (~750 KB por vivienda). Puedes reducir fotos o enlazar el plano por URL.');
-        renderPlanPreview();
-        return;
+    let imgAdded = false;
+    let pdfAdded = false;
+    for (const f of files) {
+      const isPdf = /\.pdf$/i.test(f.name || '') || String(f.type || '').toLowerCase() === 'application/pdf';
+      if (isPdf) {
+        planPdfBusy = true;
+        renderPlanPdfBox();
+        $('uePlanStatus').textContent = 'Subiendo plano en PDF…';
+        try {
+          const up = await uploadPlanPdf(f);
+          if (up.key) uploadedPlanPdfKeys.push(up.key);
+          planPdf = up;
+          planPdfChanged = true;
+          pdfAdded = true;
+        } catch (err) {
+          showErr(err.message || 'No se pudo subir el PDF del plano');
+        } finally {
+          planPdfBusy = false;
+        }
+      } else {
+        $('uePlanStatus').textContent = 'Optimizando imagen del plano…';
+        try {
+          const dataUrl = await prepareImageForUpload(f, 1400, 0.82, 'plano');
+          const withoutCurrentPlan = estimateInlinePhotoBytes(unitPhotos);
+          if (dataUrl.startsWith('data:') && withoutCurrentPlan + dataUrl.length > 760000) {
+            showErr('El plano junto con las fotos supera el límite (~750 KB por vivienda). Puedes reducir fotos o enlazar el plano por URL.');
+            continue;
+          }
+          customPlanUrl = dataUrl;
+          $('uePlanUrl').value = dataUrl.startsWith('data:') ? '' : dataUrl;
+          imgAdded = true;
+        } catch (err) {
+          showErr(err.message || 'No se pudo cargar la imagen del plano');
+        }
       }
-      customPlanUrl = dataUrl;
-      $('uePlanUrl').value = '';
-      renderPlanPreview();
-      notify('Plano cargado en la vista previa');
-    } catch (err) {
-      showErr(err.message || 'No se pudo cargar la imagen del plano');
-      renderPlanPreview();
     }
+    renderPlanPreview();
+    if (imgAdded && pdfAdded) notify('Imagen y PDF del plano cargados en la vista previa');
+    else if (pdfAdded) notify('Plano en PDF cargado en la vista previa');
+    else if (imgAdded) notify('Imagen del plano cargada en la vista previa');
   };
+
+  const makeLinkPlanPdf = val => normalizePlanPdf({
+    url: val,
+    name: (() => { try { return decodeURIComponent(new URL(val, location.origin).pathname.split('/').pop() || ''); } catch { return ''; } })() || 'plano-tecnico.pdf',
+    source: 'link',
+    uploadedAt: new Date().toISOString(),
+    uploadedBy: S.CURRENT_USER?.email || ''
+  });
 
   let uePlanTimer = 0;
   $('uePlanUrl').oninput = () => {
     const val = $('uePlanUrl').value.trim();
     if (!val) {
       if (!customPlanUrl.startsWith('data:')) customPlanUrl = '';
+    } else if (isPdfLinkUrl(val)) {
+      const linkPdf = makeLinkPlanPdf(val);
+      if (linkPdf) {
+        planPdf = linkPdf;
+        planPdfChanged = true;
+        $('uePlanUrl').value = customPlanUrl && !customPlanUrl.startsWith('data:') ? customPlanUrl : '';
+        renderPlanPreview();
+        notify('Enlace PDF del plano añadido');
+        return;
+      }
     } else if (isSafeImageSrc(val)) {
       customPlanUrl = val;
     }
@@ -1822,8 +1954,19 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
     uePlanTimer = setTimeout(renderPlanPreview, 220);
   };
 
+  if ($('uePlanImgRemoveBtn')) {
+    $('uePlanImgRemoveBtn').onclick = () => {
+      customPlanUrl = '';
+      $('uePlanUrl').value = '';
+      renderPlanPreview();
+      notify('Imagen del plano retirada');
+    };
+  }
+
   $('uePlanReset').onclick = () => {
     customPlanUrl = '';
+    planPdf = null;
+    planPdfChanged = true;
     $('uePlanUrl').value = '';
     renderPlanPreview();
     notify('Restaurado al plano esquemático automático');
@@ -1878,7 +2021,9 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
     const tr = $('ueTrastero').checked;
     const desc = $('ueDesc').value.trim();
     const planUrlInput = $('uePlanUrl').value.trim();
-    const finalPlanUrl = planUrlInput ? planUrlInput : customPlanUrl;
+    const inputIsPdf = Boolean(planUrlInput && isPdfLinkUrl(planUrlInput));
+    const finalPlanUrl = inputIsPdf ? customPlanUrl : (planUrlInput ? planUrlInput : customPlanUrl);
+    const finalPlanPdf = inputIsPdf ? makeLinkPlanPdf(planUrlInput) : normalizePlanPdf(planPdf);
     const planNote = $('uePlanNote').value.trim();
     const planSalonM2 = Number($('uePlanSalonM2').value) || 0;
     const planLeftLabel = $('uePlanLeftLabel').value.trim();
@@ -1914,9 +2059,10 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
     }
     if (!Number.isInteger(pl) || pl < 0 || pl > 30) { showErr('Indica la planta (0 para bajo / pie de calle).'); $('uePlanta').focus(); return; }
     if (rentgerUrl && !isSafeHttpUrl(rentgerUrl)) { showErr('La URL de Rentger debe ser una dirección web válida (https://...)'); $('ueRentger').focus(); return; }
-    if (finalPlanUrl && !isSafeImageSrc(finalPlanUrl)) { showErr('La URL del plano debe empezar por https:// o http:// (o subir una imagen desde tu dispositivo).'); $('uePlanUrl').focus(); return; }
+    if (finalPlanUrl && !isSafeImageSrc(finalPlanUrl)) { showErr('La URL del plano debe empezar por https:// o http:// (o subir una imagen/PDF desde tu dispositivo).'); $('uePlanUrl').focus(); return; }
     if (desc.length < 10) { showErr(`Completa la descripción de ${isNave ? 'la nave' : 'la vivienda'} (mínimo 10 caracteres).`); $('ueDesc').focus(); return; }
     if (unitCertEd.isBusy()) { showErr('Espera a que termine de subirse el PDF del certificado.'); return; }
+    if (planPdfBusy) { showErr('Espera a que termine de subirse el PDF del plano.'); return; }
     if (ceeMode === 'own' && !ownCert) { showErr('Certificado individual: indica al menos la calificación o sube el PDF, o elige «Usar el global de la promoción».'); return; }
     if (isNew && unitPhotos.length === 0) {
       photoBox.classList.add('err');
@@ -1987,6 +2133,8 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
     delete updatedUnit.needsDetails;
     // Ascensor: solo se guarda si el administrador lo indica (sin valor = sin campo en Firestore)
     if (ascChoice === undefined) delete updatedUnit.asc; else updatedUnit.asc = ascChoice;
+    // Plano en PDF: solo se guarda si existe referencia válida (metadatos + enlace; nunca el binario)
+    if (finalPlanPdf) updatedUnit.planPdf = finalPlanPdf; else delete updatedUnit.planPdf;
     // Certificado individual: solo en modo «individual»; al heredar, la vivienda no guarda copia del global
     if (ownCert) {
       updatedUnit.energyCert = ownCert;
@@ -1998,7 +2146,7 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
     }
     // Vivienda independiente: guarda su propia ubicación (en una promoción se usa la de la promoción)
     if (standalone) updatedUnit.ubicacion = ubicacion; else delete updatedUnit.ubicacion;
-    const UNIT_OPTIONAL_KEYS = ['asc', 'energyCert', 'cee', 'ubicacion'];
+    const UNIT_OPTIONAL_KEYS = ['asc', 'energyCert', 'cee', 'ubicacion', 'planPdf'];
 
     if (renaming) {
       savingUnit = true;
@@ -2036,6 +2184,8 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
       if (typeof onSaved === 'function') onSaved(S.V.find(x => x.ref === ref) || updatedUnit);
       unitCertCommitted = true;
       unitCertEd.commit({ keepPdf: ceeMode === 'own' });
+      unitPlanPdfCommitted = true;
+      commitPlanPdf(finalPlanPdf);
       closeModal();
       notify(`Referencia cambiada: ${oldRef} → ${ref}${affectedSols.length ? ` · ${affectedSols.length} candidatura${affectedSols.length === 1 ? '' : 's'} actualizada${affectedSols.length === 1 ? '' : 's'}` : ''}`);
       return;
@@ -2081,6 +2231,8 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
 
     unitCertCommitted = true;
     unitCertEd.commit({ keepPdf: ceeMode === 'own' });
+    unitPlanPdfCommitted = true;
+    commitPlanPdf(finalPlanPdf);
     if (standalone) ensureStandaloneSheet();
     closeModal();
     if (isDraft) {
@@ -2220,6 +2372,9 @@ function openDeleteUnitModal(unit, onDeleted = null) {
     trackBgOp(cloudDeleteUnit(unit.ref, unit));
     if (unit.energyCert?.pdf?.source === 'r2' && unit.energyCert.pdf.key) {
       trackBgOp(deleteCertPdfObject(unit.energyCert.pdf.key));
+    }
+    if (unit.planPdf?.source === 'r2' && unit.planPdf.key) {
+      trackBgOp(deleteCertPdfObject(unit.planPdf.key));
     }
     if (window.syncFavUi) syncFavUi();
     if (window.syncCmpUi) syncCmpUi();

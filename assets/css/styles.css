@@ -407,7 +407,18 @@ input.invalid{border-color:#dc2626}
 .gallery-stage{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
 .gallery-main{position:relative;aspect-ratio:16/10;background:#2b3844;overflow:hidden;cursor:zoom-in}
 .gallery-main img{width:100%;height:100%;object-fit:cover;display:block}
-.gallery-main .plan-wrap{width:100%;height:100%;display:grid;place-items:center;background:#f7f9f5;padding:18px;cursor:default}
+.gallery-main .plan-wrap{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#f7f9f5;padding:16px;cursor:default;overflow:auto}
+.gallery-main .plan-wrap.has-pdf-only{padding:48px 14px 12px}
+:root[data-theme="dark"] .gallery-main .plan-wrap{background:#182026}
+.custom-plan-box.is-pdf-only{height:100%;justify-content:center}
+.plan-pdf-frame{width:100%;max-width:680px;height:290px;border:1px solid var(--line);border-radius:6px;background:#fff;display:block}
+.gallery-main .plan-pdf-frame{flex:1 1 auto;min-height:170px;height:100%;max-width:100%}
+.dlg-plan-wrap .plan-pdf-frame{height:min(68vh,620px);max-width:100%}
+.plan-pdf-card{width:100%;max-width:460px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:18px 16px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+.plan-pdf-bar{width:100%;max-width:680px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:7px 10px;border-radius:6px;background:var(--card);border:1px solid var(--line)}
+.plan-pdf-meta{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
+.plan-pdf-name{font-size:.8rem;font-weight:700;color:var(--tx);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plan-pdf-acts{display:flex;gap:6px;flex-wrap:wrap}
 .gallery-overlay{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:center;pointer-events:none}
 .gallery-bar{padding:11px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);background:var(--card)}
 .gallery-bar small{color:var(--mut);font-family:ui-monospace,monospace;font-size:.74rem}

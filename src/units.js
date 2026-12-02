@@ -549,6 +549,41 @@ export function normalizeCertPdf(pdf) {
   };
 }
 
+/** Enlace válido para un plano en PDF: https, o ruta del propio sitio a /planos/ (R2 servido por la web). */
+export function isSafePlanPdfUrl(url) {
+  const u = String(url || '').trim();
+  if (/^https:\/\/[^\s"'<>]+$/i.test(u)) return true;
+  return /^\/?planos\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.pdf$/.test(u.replace(/^\.\//, ''));
+}
+
+/** Detecta si una URL pegada por el usuario apunta directamente a un documento PDF. */
+export function isPdfLinkUrl(url) {
+  const u = String(url || '').trim();
+  if (!isSafePlanPdfUrl(u)) return false;
+  if (/^\/?planos\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.pdf$/.test(u.replace(/^\.\//, ''))) return true;
+  try {
+    return /\.pdf$/i.test(new URL(u).pathname);
+  } catch {
+    return false;
+  }
+}
+
+/** Referencia al plano técnico en PDF guardada en Firestore (solo metadatos, nunca el binario). */
+export function normalizePlanPdf(pdf) {
+  if (!pdf || typeof pdf !== 'object' || !isSafePlanPdfUrl(pdf.url)) return null;
+  const key = String(pdf.key || '');
+  const source = pdf.source === 'link' ? 'link' : 'r2';
+  return {
+    url: String(pdf.url).trim(),
+    key: source === 'r2' && /^planos\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.pdf$/.test(key) ? key : '',
+    name: String(pdf.name || 'plano-tecnico.pdf').slice(0, 120),
+    size: Number.isFinite(Number(pdf.size)) && Number(pdf.size) > 0 ? Math.round(Number(pdf.size)) : 0,
+    uploadedAt: String(pdf.uploadedAt || '').slice(0, 40),
+    uploadedBy: String(pdf.uploadedBy || '').slice(0, 160),
+    source
+  };
+}
+
 /**
  * Certificado normalizado. Devuelve null si no hay ningún dato (así no se guardan objetos vacíos).
  * Campos: calificación de consumo y de emisiones (A–G), valores numéricos opcionales, nº de registro,

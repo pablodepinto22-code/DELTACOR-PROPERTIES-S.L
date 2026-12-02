@@ -15,14 +15,16 @@ import { FIREBASE_CONFIG, BOOTSTRAP_ADMIN_HASHES } from '../config.js';
 import { verifyImageMagicBytes } from '../security.js';
 
 export const PHOTO_UPLOAD_SERVICE = 'deltacor-photo-upload';
-export const PHOTO_UPLOAD_VERSION = 2; // v2: certificados energéticos en PDF (subida, borrado y descarga)
+export const PHOTO_UPLOAD_VERSION = 3; // v3: planos técnicos en PDF además de fotos y certificados energéticos
 export const PHOTO_MAX_BYTES = 8 * 1024 * 1024; // el panel envía la foto ya optimizada (≤ 2560 px)
 export const PHOTO_KEY_PREFIX = 'fotos/';
-export const CERT_MAX_BYTES = 15 * 1024 * 1024; // certificados de eficiencia energética (PDF)
+export const CERT_MAX_BYTES = 15 * 1024 * 1024; // documentos PDF (certificados energéticos y planos técnicos)
 export const CERT_KEY_PREFIX = 'certificados/';
+export const PLAN_PDF_KEY_PREFIX = 'planos/';
 const EXT_BY_MIME = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 const ALLOWED_KINDS = new Set(['vivienda', 'plano', 'promocion', 'galeria', 'blog', 'otro']);
 const CERT_KIND = 'certificado';
+const PLAN_PDF_KIND = 'plano_pdf';
 const ADMIN_CACHE_TTL_MS = 120_000;
 const adminCache = new Map();
 
@@ -154,6 +156,17 @@ export function isValidCertKey(key) {
   return /^certificados\/\d{4}\/\d{2}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf$/.test(String(key || ''));
 }
 
+/** Clave aleatoria para un plano técnico en PDF: planos/AAAA/MM/<uuid>.pdf */
+export function buildPlanPdfKey(date = new Date()) {
+  const yyyy = String(date.getUTCFullYear());
+  const mm = String(date.getUTCMonth() + 1).padStart(2, '0');
+  return `${PLAN_PDF_KEY_PREFIX}${yyyy}/${mm}/${crypto.randomUUID()}.pdf`;
+}
+
+export function isValidPlanPdfKey(key) {
+  return /^planos\/\d{4}\/\d{2}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf$/.test(String(key || ''));
+}
+
 /** PDF auténtico: la cabecera «%PDF-» debe estar en los primeros 1024 bytes (norma ISO 32000). */
 export function isPdfBytes(bytes) {
   if (!(bytes instanceof Uint8Array) || bytes.length < 8) return false;
@@ -165,9 +178,9 @@ export function isPdfBytes(bytes) {
 }
 
 /** Nombre visible del documento (nunca se usa como clave): sin rutas ni caracteres de control. */
-export function sanitizePdfName(name) {
+export function sanitizePdfName(name, fallback = 'certificado-energetico.pdf') {
   const base = String(name || '').split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f"<>]/g, '').trim().slice(0, 120);
-  return /\.pdf$/i.test(base) ? base : 'certificado-energetico.pdf';
+  return /\.pdf$/i.test(base) ? base : fallback;
 }
 
 /** Solo claves generadas por buildPhotoKey: impide recorrer o leer otros objetos del bucket. */
@@ -187,7 +200,7 @@ export function buildPublicPhotoUrl(key, request, env = {}) {
 export function handleUploadStatus(env = {}) {
   const configured = Boolean(env.PHOTOS && typeof env.PHOTOS.put === 'function');
   return jsonResponse(
-    { ok: configured, service: PHOTO_UPLOAD_SERVICE, version: PHOTO_UPLOAD_VERSION, configured, maxBytes: PHOTO_MAX_BYTES, pdf: configured, pdfMaxBytes: CERT_MAX_BYTES },
+    { ok: configured, service: PHOTO_UPLOAD_SERVICE, version: PHOTO_UPLOAD_VERSION, configured, maxBytes: PHOTO_MAX_BYTES, pdf: configured, planPdf: configured, pdfMaxBytes: CERT_MAX_BYTES },
     configured ? 200 : 503
   );
 }
@@ -224,8 +237,12 @@ export async function handleUpload(request, env = {}, { fetchImpl = fetch } = {}
   if (!file || typeof file.arrayBuffer !== 'function') {
     return jsonResponse({ ok: false, error: 'missing_file' }, 400);
   }
-  if (String(form.get('kind') || '').toLowerCase() === CERT_KIND) {
-    return storeCertificatePdf(file, request, env, auth);
+  const kindLower = String(form.get('kind') || '').toLowerCase();
+  if (kindLower === CERT_KIND) {
+    return storePdfObject(file, request, env, auth, { kind: CERT_KIND, buildKey: buildCertKey, fallbackName: 'certificado-energetico.pdf' });
+  }
+  if (kindLower === PLAN_PDF_KIND) {
+    return storePdfObject(file, request, env, auth, { kind: PLAN_PDF_KIND, buildKey: buildPlanPdfKey, fallbackName: 'plano-tecnico.pdf' });
   }
   if (file.size <= 0 || file.size > PHOTO_MAX_BYTES) {
     return jsonResponse({ ok: false, error: 'file_too_large' }, 413);
@@ -236,8 +253,7 @@ export async function handleUpload(request, env = {}, { fetchImpl = fetch } = {}
     return jsonResponse({ ok: false, error: 'invalid_image' }, 415);
   }
 
-  const kindRaw = String(form.get('kind') || 'otro').toLowerCase();
-  const kind = ALLOWED_KINDS.has(kindRaw) ? kindRaw : 'otro';
+  const kind = ALLOWED_KINDS.has(kindLower) ? kindLower : 'otro';
   const key = buildPhotoKey(mime);
   await env.PHOTOS.put(key, bytes, {
     httpMetadata: { contentType: mime, cacheControl: 'public, max-age=31536000, immutable' },
@@ -247,8 +263,8 @@ export async function handleUpload(request, env = {}, { fetchImpl = fetch } = {}
   return jsonResponse({ ok: true, url: buildPublicPhotoUrl(key, request, env), key, bytes: bytes.length, type: mime });
 }
 
-/** Certificado energético: PDF auténtico (extensión, tipo y cabecera), ≤ 15 MB y clave aleatoria. */
-async function storeCertificatePdf(file, request, env, auth) {
+/** Documento PDF (certificado energético o plano técnico): PDF auténtico (extensión, tipo y cabecera), ≤ 15 MB y clave aleatoria. */
+async function storePdfObject(file, request, env, auth, { kind, buildKey, fallbackName }) {
   if (file.size <= 0 || file.size > CERT_MAX_BYTES) {
     return jsonResponse({ ok: false, error: 'file_too_large', maxBytes: CERT_MAX_BYTES }, 413);
   }
@@ -261,18 +277,18 @@ async function storeCertificatePdf(file, request, env, auth) {
   if (!isPdfBytes(bytes)) {
     return jsonResponse({ ok: false, error: 'invalid_pdf' }, 415);
   }
-  const key = buildCertKey();
-  const cleanName = sanitizePdfName(name);
+  const key = buildKey();
+  const cleanName = sanitizePdfName(name, fallbackName);
   await env.PHOTOS.put(key, bytes, {
     httpMetadata: { contentType: 'application/pdf', cacheControl: 'public, max-age=31536000, immutable' },
-    customMetadata: { uploadedBy: auth.email, kind: CERT_KIND, originalName: cleanName, uploadedAt: new Date().toISOString() }
+    customMetadata: { uploadedBy: auth.email, kind, originalName: cleanName, uploadedAt: new Date().toISOString() }
   });
   return jsonResponse({ ok: true, url: buildPublicPhotoUrl(key, request, env), key, bytes: bytes.length, type: 'application/pdf', name: cleanName, uploadedBy: auth.email });
 }
 
 /**
- * DELETE /api/upload (JSON: { key, idToken }) → borra un certificado sustituido o eliminado.
- * Solo administradores y solo claves de certificados (nunca otros objetos del bucket).
+ * DELETE /api/upload (JSON: { key, idToken }) → borra un PDF sustituido o eliminado (certificado o plano).
+ * Solo administradores y solo claves de certificados o planos PDF (nunca fotos ni otros objetos del bucket).
  */
 export async function handleDelete(request, env = {}, { fetchImpl = fetch } = {}) {
   if (!env.PHOTOS || typeof env.PHOTOS.delete !== 'function') {
@@ -292,16 +308,15 @@ export async function handleDelete(request, env = {}, { fetchImpl = fetch } = {}
     return jsonResponse({ ok: false, error: 'admin_auth_required', reason: auth.reason }, 401);
   }
   const key = String(body?.key || '');
-  if (!isValidCertKey(key)) {
+  if (!isValidCertKey(key) && !isValidPlanPdfKey(key)) {
     return jsonResponse({ ok: false, error: 'invalid_key' }, 400);
   }
   await env.PHOTOS.delete(key);
   return jsonResponse({ ok: true, deleted: key });
 }
 
-/** GET /certificados/... → sirve el PDF del certificado (documento público, como exige su publicidad). */
-export async function handleCertGet(request, env = {}, key) {
-  if (!isValidCertKey(key)) return new Response('Not Found', { status: 404, headers: BASE_HEADERS });
+async function servePdfObject(request, env, key, { isValidKey, fallbackName }) {
+  if (!isValidKey(key)) return new Response('Not Found', { status: 404, headers: BASE_HEADERS });
   if (!env.PHOTOS || typeof env.PHOTOS.get !== 'function') return new Response('Not Found', { status: 404, headers: BASE_HEADERS });
   const object = await env.PHOTOS.get(key);
   if (!object) return new Response('Not Found', { status: 404, headers: BASE_HEADERS });
@@ -310,7 +325,7 @@ export async function handleCertGet(request, env = {}, key) {
   if (etag && request.headers.get('If-None-Match') === etag) {
     return new Response(null, { status: 304, headers: { ...BASE_HEADERS, ETag: etag } });
   }
-  const fileName = sanitizePdfName(object.customMetadata?.originalName).replace(/[^\x20-\x7e]/g, '_');
+  const fileName = sanitizePdfName(object.customMetadata?.originalName, fallbackName).replace(/[^\x20-\x7e]/g, '_');
   return new Response(object.body, {
     status: 200,
     headers: {
@@ -321,6 +336,16 @@ export async function handleCertGet(request, env = {}, key) {
       ...(etag ? { ETag: etag } : {})
     }
   });
+}
+
+/** GET /certificados/... → sirve el PDF del certificado (documento público, como exige su publicidad). */
+export async function handleCertGet(request, env = {}, key) {
+  return servePdfObject(request, env, key, { isValidKey: isValidCertKey, fallbackName: 'certificado-energetico.pdf' });
+}
+
+/** GET /planos/... → sirve el PDF del plano técnico de un inmueble guardado en R2. */
+export async function handlePlanPdfGet(request, env = {}, key) {
+  return servePdfObject(request, env, key, { isValidKey: isValidPlanPdfKey, fallbackName: 'plano-tecnico.pdf' });
 }
 
 /** GET /fotos/... → sirve la foto desde R2 (cuando no se usa un dominio propio para el bucket). */
