@@ -43,7 +43,7 @@ const str = v => String(v ?? '').trim();
 const eur = n => `${Math.round(Number(n) || 0).toLocaleString('de-DE')} €`;
 
 // ---- Reglas copiadas de app.js -------------------------------------------------------------------
-const normalizeUnitSt = st => (['D', 'R', 'A', 'C'].includes(st) ? st : 'D');
+const normalizeUnitSt = st => (['D', 'R', 'A', 'C', 'P'].includes(st) ? st : 'D');
 export function promoStatusMeta(p) {
   const st = p?.status || 'activa';
   if (st === 'oculta' || p?.visible === false) return { label: 'Oculta en web', cls: 'OFF' };
@@ -235,7 +235,7 @@ export function renderHomeSnapshot({ catalog, covers = new Map(), promoBase = ''
     <div class="head" id="homePromosHead">
       <div>
         <h2>Nuestras Promociones</h2>
-        <p>Promociones activas y próximos lanzamientos gestionados directamente por Deltacor Properties.</p>
+        <p>Promociones activas y próximos lanzamientos gestionados directamente por <span class="nowrap">Deltacor Properties</span>.</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center" id="homePromosActs">
         <a class="btn g sm" href="${esc(promoBase)}promociones/">Ver todas (${publicPromos.length}) →</a>

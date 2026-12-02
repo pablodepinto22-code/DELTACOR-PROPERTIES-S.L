@@ -434,3 +434,36 @@ test('imagen al compartir: versión nueva (solo logo) en todas las referencias',
   assert.deepEqual(dims('og-deltacor.jpg'), [1200, 630]);
   assert.deepEqual(dims('og-deltacor-square.jpg'), [600, 600]);
 });
+
+test('estado de vivienda «Próximamente» (P): web, panel, alzado y páginas SEO', async () => {
+  const { UNIT_STATES } = await import('../src/units.js');
+  assert.ok(UNIT_STATES.includes('P'));
+  assert.match(appJs, /const normalizeUnitSt = st => \['D', 'R', 'A', 'C', 'P'\]\.includes\(st\)/);
+  assert.match(appJs, /C: 'En preparación', P: 'Próximamente' \}\[s\]/);
+  assert.match(appJs, /const waitlistLabel = st => \(st === 'P' \? 'Avísame cuando esté disponible' : 'Avísame si queda libre'\);/);
+  assert.match(appJs, /<option value="P" \$\{alzadoFilters\.st === 'P' \? 'selected' : ''\}>Próximamente<\/option>/);
+  // Panel: editor, alta masiva, inventario, edición masiva y filtro
+  assert.equal((adminJs.match(/>Próximamente<\/option>/g) || []).length, 5);
+  assert.match(adminJs, />Estado: Próximamente<\/option>/);
+  assert.match(adminJs, /if \(S\.adminInvVis === 'ST_P' && v\.st !== 'P'\) return false;/);
+  assert.match(adminJs, /\['D', 'R', 'A', 'C', 'P'\]\.includes\(val\)/);
+  // Estilos propios
+  assert.match(css, /\.st\.P\{background:#e0f2fe;color:#075985\}/);
+  assert.match(css, /\.alz-unit\.m-st-P\{/);
+  // Páginas SEO: estado y disponibilidad
+  const { writeSeoPages } = await import('../scripts/seo-pages.mjs');
+  const os = await import('node:os');
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'p-'));
+  writeSeoPages({ outDir: out, siteUrl: 'https://deltacor.es/', catalog: { promos: [{ id: 'x', name: 'X', location: 'Móstoles', status: 'activa', visible: true }], units: [
+    { ref: 'X-01', promoId: 'x', active: true, st: 'P', tipoInmueble: 'piso', h: 2, b: 1, m2: 70, r: 900 }
+  ] } });
+  const page = fs.readFileSync(path.join(out, 'viviendas/x-01/index.html'), 'utf8');
+  assert.match(page, /<li><b>Próximamente<\/b><span>Estado<\/span><\/li>/);
+  assert.match(page, /"availability":"https:\/\/schema\.org\/PreOrder"/);
+});
+
+test('«Deltacor Properties» no se parte en dos líneas en el texto de promociones', () => {
+  const prerender = fs.readFileSync(path.join(ROOT, 'scripts/prerender-home.mjs'), 'utf8');
+  for (const code of [appJs, prerender]) assert.match(code, /gestionados directamente por <span class="nowrap">Deltacor Properties<\/span>\./);
+  assert.match(css, /\.nowrap\{white-space:nowrap\}/);
+});

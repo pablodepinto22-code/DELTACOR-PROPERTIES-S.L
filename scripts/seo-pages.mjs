@@ -414,7 +414,7 @@ export function writeSeoPages({ outDir, siteUrl, catalog = null }) {
       (() => { const ce = resolveEnergyCert(u, p); return ce.pending ? ['Pendiente', 'Certificado energético'] : [`${ce.letter || '—'}${ce.cert?.provisional ? ' (provisional)' : ''}`, 'Certificado energético']; })(),
       resolveElevator(u).manual ? [resolveElevator(u).label, 'Ascensor'] : null,
       extras.length ? [extras.join(', '), 'Incluye'] : null,
-      String(u.st || 'D') === 'R' ? ['Reservada', 'Estado'] : ['Disponible', 'Estado']
+      [({ R: 'Reservada', C: 'En preparación', P: 'Próximamente' })[String(u.st || 'D')] || 'Disponible', 'Estado']
     ].filter(Boolean);
     const body = `
   <span class="tag">${esc(standalone ? 'Vivienda independiente' : (p?.name || 'Alquiler directo'))}</span>
@@ -450,7 +450,7 @@ export function writeSeoPages({ outDir, siteUrl, catalog = null }) {
           priceCurrency: 'EUR',
           price: rent,
           priceSpecification: { '@type': 'UnitPriceSpecification', price: rent, priceCurrency: 'EUR', unitCode: 'MON', referenceQuantity: { '@type': 'QuantitativeValue', value: 1, unitCode: 'MON' } },
-          availability: String(u.st || 'D') === 'R' ? 'https://schema.org/LimitedAvailability' : 'https://schema.org/InStock',
+          availability: ({ R: 'https://schema.org/LimitedAvailability', P: 'https://schema.org/PreOrder', C: 'https://schema.org/PreOrder' })[String(u.st || 'D')] || 'https://schema.org/InStock',
           seller: { '@id': `${siteUrl}#organizacion` }
         }
       } : {})
