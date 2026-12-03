@@ -68,10 +68,12 @@ puertas y ventanas, y orientación de camas y sofás.
 ### Entrega
 
 Guarda el `.json` en el scratchpad y envíalo al usuario con las capturas de la maqueta y de 2 o 3 estancias.
-**No lo subas al repositorio.** El usuario lo sube en la web desde **Admin → Inventario → Recorridos 3D**:
-1. «Subir modelo (.json)».
-2. Previsualizar.
-3. Marcar las viviendas de esa tipología.
-4. «Guardar asignación».
+**No lo subas al repositorio.** El usuario lo sube en la web de una de estas dos formas:
+
+- **Desde la vivienda** (lo más directo): Editar vivienda → apartado **«Modelo 3D»** → «Subir .json» →
+  «Previsualizar» → si procede, marcar «Poner este modelo también en las otras viviendas de…» (misma promoción
+  y mismo nombre de tipología) → «Guardar cambios».
+- **Varias viviendas a la vez**: Admin → Inventario → **«Recorridos 3D»** → «Subir modelo (.json)» →
+  Previsualizar → marcar las viviendas → «Guardar asignación».
 
 El archivo debe ocupar menos de 1 MB (lo normal es 5-60 KB).

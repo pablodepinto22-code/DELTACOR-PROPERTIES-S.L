@@ -215,6 +215,32 @@ test('visor 3D: publicado en dist con three.js local, versionado y conectado en 
   const admin = fs.readFileSync(path.join(ROOT, 'assets/js/admin.js'), 'utf8');
   assert.match(admin, /id="inv3dBtn"/);
   assert.match(admin, /fd\.append\('kind', 'modelo3d'\)/);
+  assert.match(viewer, /\(container \|\| document\.body\)\.appendChild\(wrap\)/, 'El visor se puede abrir dentro de un <dialog> modal');
+});
+
+test('recorrido 3D: botón destacado en la ficha, distintivo en tarjetas y apartado en el editor de vivienda', () => {
+  const app = fs.readFileSync(path.join(ROOT, 'assets/js/app.js'), 'utf8');
+  assert.match(app, /class="v3d-cta" data-v3d-open/, 'Botón «Ver en 3D» sobre la foto principal');
+  assert.match(app, /const has3d = Boolean\(normalizeModel3dRef\(v\.model3d\)\)/);
+  assert.match(app, /\$\{has3d \? `<a class="card-3d"/, 'Distintivo 3D solo si la vivienda tiene modelo');
+  // El botón va fuera de #galMain: setSlide reemplaza su contenido al cambiar de foto
+  const stage = app.slice(app.indexOf('<div class="gallery-media">'), app.indexOf('id="galMain"'));
+  assert.match(stage, /v3d-cta/);
+  const admin = fs.readFileSync(path.join(ROOT, 'assets/js/admin.js'), 'utf8');
+  const editor = admin.slice(admin.indexOf('function openUnitEditorModal('), admin.indexOf('let standaloneSheetEnsured'));
+  assert.ok(editor.indexOf('id="ue3dBox"') > editor.indexOf('id="uePlanBox"'), 'El apartado Modelo 3D va después del plano');
+  assert.match(editor, /Modelo 3D<\/b>/);
+  assert.match(editor, /Subir \.json<input type="file" id="ue3dFile" accept="\.json,application\/json" hidden>/);
+  assert.match(editor, /uploadModel3dFile\(file\)/);
+  assert.match(editor, /if \(finalModel3d\) updatedUnit\.model3d = finalModel3d; else delete updatedUnit\.model3d;/);
+  assert.match(editor, /UNIT_OPTIONAL_KEYS = \[[^\]]*'model3d'\]/, 'Quitar el modelo también lo borra en memoria');
+  assert.match(editor, /previewModel3d\(model3d, \{ container: dlg \}\)/, 'La previsualización no cierra el editor');
+  assert.match(editor, /if \(model3dBusy\) \{ showErr/);
+  // Solo se aplica a la tipología después de guardar la vivienda (en los dos caminos de guardado)
+  assert.equal((editor.match(/applyModel3dToSiblings\(\);/g) || []).length, 2);
+  // Nombres de modelos y referencias escapados
+  assert.match(editor, /<b>\$\{esc\(model3d\.name\)\}<\/b>/);
+  assert.match(editor, /\$\{esc\(m\.name\)\}\$\{m\.source === 'demo'/);
 
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'deltacor-3d-'));
   try {

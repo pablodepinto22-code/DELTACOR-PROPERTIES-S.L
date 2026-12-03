@@ -329,10 +329,12 @@ function webglAvailable() {
 
 /**
  * Abre el visor a pantalla completa.
- * @param {{ href: string, title?: string, subtitle?: string, onClose?: () => void }} opts
+ * `container`: dónde se inserta (por defecto <body>). Desde un <dialog> modal abierto hay que pasar
+ * el propio diálogo: lo que queda fuera de él no se ve ni recibe clics mientras está abierto.
+ * @param {{ href: string, title?: string, subtitle?: string, onClose?: () => void, container?: HTMLElement }} opts
  * @returns {Promise<{ close: () => void }>}
  */
-export async function open3dViewer({ href, title = 'Recorrido 3D', subtitle = '', onClose = null } = {}) {
+export async function open3dViewer({ href, title = 'Recorrido 3D', subtitle = '', onClose = null, container = null } = {}) {
   const prevFocus = document.activeElement;
   const prevOverflow = document.body.style.overflow;
   const wrap = document.createElement('div');
@@ -361,7 +363,7 @@ export async function open3dViewer({ href, title = 'Recorrido 3D', subtitle = ''
       <div class="v3d-rooms" data-v3d-rooms role="group" aria-label="Estancias"></div>
       <small class="v3d-note" data-v3d-note>Modelo orientativo · medidas aproximadas · mobiliario decorativo</small>
     </div>`;
-  document.body.appendChild(wrap);
+  (container || document.body).appendChild(wrap);
   document.body.style.overflow = 'hidden';
   const $q = sel => wrap.querySelector(sel);
   const stage = $q('[data-v3d-stage]');
@@ -390,7 +392,8 @@ export async function open3dViewer({ href, title = 'Recorrido 3D', subtitle = ''
   on($q('[data-v3d-close]'), 'click', close);
   on(document, 'keydown', e => {
     if (e.key !== 'Escape') return;
-    e.preventDefault();   // que la misma tecla no cierre también el diálogo que se abre después
+    e.preventDefault();   // que la misma tecla no cierre también el diálogo (el que lo contiene o el que se abre después)
+    e.stopPropagation();
     close();
   });
 
