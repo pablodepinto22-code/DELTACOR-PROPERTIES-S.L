@@ -151,7 +151,7 @@ test('planos en foto y PDF: conectados de extremo a extremo en editor, ficha, al
 
   assert.match(adminJs, /id="uePlanFile" accept="image\/jpeg,image\/png,image\/webp,application\/pdf,\.pdf"/);
   assert.match(adminJs, /function uploadPlanPdf\(file\)/);
-  assert.match(adminJs, /UNIT_OPTIONAL_KEYS = \['asc', 'energyCert', 'cee', 'ubicacion', 'planPdf'\]/);
+  assert.match(adminJs, /UNIT_OPTIONAL_KEYS = \['asc', 'energyCert', 'cee', 'ubicacion', 'planPdf'(, '[a-zA-Z0-9]+')*\]/);
   assert.match(adminJs, /if \(!unitPlanPdfCommitted\) rollbackPlanPdf\(\);/);
   assert.match(adminJs, /commitPlanPdf\(finalPlanPdf\);/);
   assert.match(adminJs, /u\.planPdf\?\.source === 'r2' \? u\.planPdf\.key : ''/);

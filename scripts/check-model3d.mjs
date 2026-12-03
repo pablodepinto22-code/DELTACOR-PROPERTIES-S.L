@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Comprueba un modelo 3D (.json) antes de subirlo en Admin → Inventario → «Recorridos 3D».
+/* Comprueba un modelo 3D (.json) antes de subirlo (Editar vivienda → «Modelo 3D», o Inventario → «Recorridos 3D»).
    Uso: node scripts/check-model3d.mjs ruta/al/modelo.json
    Usa la misma validación que el panel y el servidor (src/model3d.js) y añade avisos de
    calidad: huecos que no caen sobre un muro, muebles fuera de las estancias y m² descuadrados. */

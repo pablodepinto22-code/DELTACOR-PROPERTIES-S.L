@@ -4265,12 +4265,14 @@ const propertyCard = v => {
     ? ' <span class="st U" style="font-size:.6rem;padding:1px 6px;margin-left:4px;vertical-align:middle">USADA</span>'
     : (pr.isNew ? ' <span class="st NEW" style="font-size:.6rem;padding:1px 6px;margin-left:4px;vertical-align:middle">NUEVA</span>' : '');
   const naveTag = isNave ? ' <span class="st NAVE" style="font-size:.6rem;padding:1px 6px;margin-left:4px;vertical-align:middle">NAVE</span>' : '';
+  const has3d = Boolean(normalizeModel3dRef(v.model3d));
   return `
 <article class="card">
   <div class="card-media">
     <a href="#ficha/${safeRefUri}" style="display:block;width:100%;height:100%">
       <img src="${esc(cover.src)}" alt="${safeRef} · ${esc(cover.caption)}" loading="lazy" decoding="async">
     </a>
+    ${has3d ? `<a class="card-3d" href="#ficha/${safeRefUri}" title="Con recorrido virtual 3D" aria-label="${safeRef}: con recorrido virtual 3D">${ICO('cube')} 3D</a>` : ''}
     <div class="card-top">
       <span class="ref-badge">${safeRef}${v.portal ? ` · ${esc(v.portal)}` : ''}</span>
       <span class="st ${safeSt}">${stLabel(safeSt)}</span>
@@ -7670,6 +7672,8 @@ function renderFicha(ref) {
   <div class="ficha-hero">
     <div>
       <div class="gallery-stage">
+        <div class="gallery-media">
+        ${model3d ? `<button type="button" class="v3d-cta" data-v3d-open title="Recorre la vivienda en 3D">${ICO('cube')}<span><b>Ver en 3D</b><small>Recorrido virtual</small></span></button>` : ''}
         <div class="gallery-main" id="galMain" title="Pulsa para ampliar en pantalla completa" style="touch-action:pan-y">
           <img id="galImg" src="${esc(photos[0].src)}" alt="${esc(photos[0].caption)}" decoding="async" fetchpriority="high">
           <div class="gallery-overlay">
@@ -7677,6 +7681,7 @@ function renderFicha(ref) {
             <span class="st ${safeSt}">${stLabel(safeSt)}</span>
           </div>
           <span class="gallery-counter" id="galCounter">1 / ${photos.length}</span>
+        </div>
         </div>
         <div class="gallery-bar">
           <div>
@@ -7735,7 +7740,7 @@ function renderFicha(ref) {
 
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">
         <button type="button" class="btn g sm btn-fav ${isFav ? 'on' : ''}" data-fav="${safeRef}" aria-pressed="${isFav}" title="${isFav ? 'Quitar de favoritas' : 'Guardar en favoritas'}">${ICO('heart')}<span class="fav-lbl">${isFav ? ' Guardada' : ' Favorita'}</span></button>
-        ${model3d ? `<button type="button" class="btn g sm" data-v3d-open>${ICO('cube')} Ver en 3D</button>` : ''}
+        ${model3d ? `<button type="button" class="btn sm btn-3d" data-v3d-open>${ICO('cube')} Ver en 3D</button>` : ''}
         ${planPdfUrl ? `<a class="btn g sm" href="${esc(planPdfUrl)}" target="_blank" rel="noopener">${ICO('file')} Plano (PDF)</a>` : ''}
         <button type="button" class="btn g sm" id="dlCeeBtn">${ICO('file')} Certificado Energético (${certInfo.pending ? 'pendiente' : esc(certInfo.letter || 'ver')})</button>
         ${bookable
@@ -7853,6 +7858,9 @@ function renderFicha(ref) {
   let currentSlide = 0;
   const setSlide = s => {
     [...$('galThumbs').children].forEach(b => b.classList.toggle('on', String(b.dataset.slide) === String(s)));
+    // El botón «Ver en 3D» va sobre las fotos; en el plano (imagen o PDF) estorbaría
+    const cta3d = $('v-ficha').querySelector('.v3d-cta');
+    if (cta3d) cta3d.hidden = s === 'plan';
     if (s === 'plan') {
       currentSlide = 'plan';
       const isPdfOnly = Boolean(!planImgOk && planPdfUrl && isSameOriginHref(planPdfUrl));

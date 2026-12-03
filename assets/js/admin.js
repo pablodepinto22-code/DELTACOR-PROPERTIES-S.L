@@ -357,6 +357,39 @@ async function uploadModel3dFile(file) {
   return ref;
 }
 
+/** Lo que se guarda en la vivienda (campo model3d): solo la referencia, nunca el modelo. */
+function model3dStoredRef(ref) {
+  const n = normalizeModel3dRef(ref);
+  return n ? { key: n.key, name: n.name, summary: n.summary, size: n.size, uploadedAt: n.uploadedAt } : null;
+}
+
+/** Pone (o quita, con ref = null) el mismo modelo 3D en varias viviendas: una escritura por vivienda. */
+async function writeModel3dToUnits(units, ref) {
+  const stored = model3dStoredRef(ref);
+  units.forEach(u => { if (stored) u.model3d = { ...stored }; else delete u.model3d; });
+  saveV();
+  S.LOCAL_WRITE_EPOCH++;
+  await commitFirestoreOpsBatched(units.map(u => {
+    const clean = stripUndefinedDeep(u);
+    delete clean.deleted;
+    return { type: 'set', ref: doc(fbDb, 'viviendas', String(u.ref)), data: clean };
+  }));
+  S.FB_DB_ONLINE = true;
+}
+
+/** Abre el visor 3D. Desde un diálogo abierto se inserta dentro de él para que quede por encima. */
+async function previewModel3d(ref, { container = null, subtitle = 'Previsualización', onClose = null } = {}) {
+  const n = normalizeModel3dRef(ref);
+  if (!n) return;
+  try {
+    const mod = await import('./viewer3d.js');
+    await mod.open3dViewer({ href: `./${n.key}`, title: n.name, subtitle, container, onClose });
+  } catch (err) {
+    console.warn('No se pudo abrir el visor 3D:', err);
+    notify('No se pudo abrir el visor 3D.');
+  }
+}
+
 /** Biblioteca: el ejemplo, los modelos ya asignados a alguna vivienda y los subidos en esta sesión. */
 function model3dLibrary() {
   const lib = new Map();
@@ -447,16 +480,7 @@ function openModel3dManager(state = null) {
     btn.onclick = async e => {
       e.preventDefault();
       const ref = lib.find(m => m.key === btn.dataset.m3dPreview);
-      if (!ref) return;
-      dlg.close();
-      try {
-        const mod = await import('./viewer3d.js');
-        await mod.open3dViewer({ href: `./${ref.key}`, title: ref.name, subtitle: 'Previsualización', onClose: () => openModel3dManager(st) });
-      } catch (err) {
-        console.warn('No se pudo abrir el visor 3D:', err);
-        notify('No se pudo abrir el visor 3D.');
-        openModel3dManager(st);
-      }
+      if (ref) await previewModel3d(ref, { container: dlg });
     };
   });
   const units = $('m3dUnits');
@@ -495,28 +519,24 @@ function openModel3dManager(state = null) {
   const saveBtn = $('m3dSaveBtn');
   if (saveBtn) {
     saveBtn.onclick = async () => {
-      const targets = [];
+      const toAdd = [];
+      const toRemove = [];
       S.V.forEach(u => {
         if (u.deleted || !isValidDocKey(u.ref)) return;
         const has = normalizeModel3dRef(u.model3d)?.key === sel.key;
         const want = st.checked.has(u.ref);
-        if (want && !has) { u.model3d = { key: sel.key, name: sel.name, summary: sel.summary, size: sel.size, uploadedAt: sel.uploadedAt }; targets.push(u); }
-        else if (!want && has) { delete u.model3d; targets.push(u); }
+        if (want && !has) toAdd.push(u);
+        else if (!want && has) toRemove.push(u);
       });
-      if (!targets.length) { notify('No hay cambios que guardar'); return; }
+      const total = toAdd.length + toRemove.length;
+      if (!total) { notify('No hay cambios que guardar'); return; }
       saveBtn.disabled = true;
       saveBtn.textContent = 'Guardando…';
-      saveV();
-      S.LOCAL_WRITE_EPOCH++;
       try {
-        await commitFirestoreOpsBatched(targets.map(u => {
-          const clean = stripUndefinedDeep(u);
-          delete clean.deleted;
-          return { type: 'set', ref: doc(fbDb, 'viviendas', String(u.ref)), data: clean };
-        }));
-        S.FB_DB_ONLINE = true;
+        if (toAdd.length) await writeModel3dToUnits(toAdd, sel);
+        if (toRemove.length) await writeModel3dToUnits(toRemove, null);
         model3dSessionLibrary.delete(sel.key);
-        notify(`Recorrido 3D actualizado en ${targets.length} vivienda(s)`);
+        notify(`Recorrido 3D actualizado en ${total} vivienda(s)`);
         dlg.close();
         refreshAllPropertyViews();
       } catch (err) {
@@ -1786,6 +1806,18 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
         <div id="uePlanPreview" style="margin-top:10px;padding:10px;background:var(--card);border:1px solid var(--line);border-radius:6px;text-align:center"></div>
       </div>
 
+      <div class="photo-mgr" id="ue3dBox" style="margin-top:12px">
+        <b style="font-size:.86rem">${ICO('cube')} Modelo 3D</b>
+        <div class="m" style="font-size:.76rem">Recorrido virtual de la tipología: archivo <b>.json</b> (máx. 1 MB). Con modelo, la ficha muestra el botón <b>«Ver en 3D»</b>.</div>
+        <div class="ue3d-row">
+          <label class="btn sm" style="margin:0;cursor:pointer">${ICO('download')} Subir .json<input type="file" id="ue3dFile" accept=".json,application/json" hidden></label>
+          <select id="ue3dLib" aria-label="Usar un modelo 3D ya subido"></select>
+        </div>
+        <div class="cert-pdf" id="ue3dCur" aria-live="polite" hidden></div>
+        <label class="ue3d-same" id="ue3dSameWrap" hidden><input type="checkbox" id="ue3dSame"> <span id="ue3dSameTxt"></span></label>
+        <div id="ue3dStatus" class="m" role="status" style="font-size:.77rem;margin-top:8px"></div>
+      </div>
+
       <div id="ueError" style="color:var(--bad-tx);font-size:.82rem;font-weight:600;margin-bottom:10px" hidden></div>
 
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px">
@@ -1906,6 +1938,69 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
         renderPlanPreview();
         notify('PDF del plano retirado (se aplicará al guardar)');
       };
+    }
+  };
+
+  /* Modelo 3D: solo se guarda la referencia al pulsar «Guardar» (el .json ya queda en R2 al subirlo) */
+  let model3d = normalizeModel3dRef(existingUnit?.model3d);
+  const initialModel3dKey = model3d?.key || '';
+  let model3dBusy = false;
+  const model3dSiblings = () => {
+    const promoId = $('uePromo')?.value || '';
+    const nombre = String($('ueNombre')?.value || '').trim().toLowerCase();
+    if (!nombre || promoId === SIN_PROMO_ID) return [];
+    const own = new Set([String(existingUnit?.ref || ''), String($('ueRef')?.value || '')].map(r => r.trim().toUpperCase()).filter(Boolean));
+    return S.V.filter(u => !u.deleted && isValidDocKey(u.ref) && !own.has(String(u.ref).toUpperCase())
+      && (u.promoId || '') === promoId && String(u.nombre || '').trim().toLowerCase() === nombre);
+  };
+  /** Viviendas de la misma tipología a las que «Aplicar también» cambiaría el modelo. */
+  const model3dSiblingTargets = () => model3dSiblings().filter(u => (normalizeModel3dRef(u.model3d)?.key || '') !== (model3d?.key || ''));
+  const render3dBox = () => {
+    const box = $('ue3dCur');
+    const status = $('ue3dStatus');
+    if (!box || !status) return;
+    status.style.color = '';
+    const changed = (model3d?.key || '') !== initialModel3dKey;
+    if (model3dBusy) {
+      box.hidden = false;
+      box.innerHTML = '<div class="cert-pdf-row"><span class="cert-spinner" aria-hidden="true"></span><b>Comprobando y subiendo el modelo 3D…</b></div>';
+      status.textContent = '';
+    } else if (model3d) {
+      box.hidden = false;
+      box.innerHTML = `
+        <div class="cert-pdf-row">
+          <span class="cert-pdf-ico ue3d-ico" aria-hidden="true">3D</span>
+          <div class="cert-pdf-info"><b>${esc(model3d.name)}</b><small>${esc(model3d.summary || 'Recorrido 3D')}${model3d.size ? ` · ${formatFileSize(model3d.size)}` : ''}${model3d.source === 'demo' ? ' · ejemplo' : ''}${changed ? ' · <em>se guardará al pulsar Guardar</em>' : ''}</small></div>
+        </div>
+        <div class="cert-pdf-actions">
+          <button type="button" class="btn sm" id="ue3dPreviewBtn">${ICO('cube')} Previsualizar</button>
+          <button type="button" class="btn g sm" id="ue3dRemoveBtn" style="color:var(--bad-tx)">Quitar modelo</button>
+        </div>`;
+      status.textContent = '';
+      $('ue3dPreviewBtn').onclick = () => previewModel3d(model3d, { container: dlg });
+      $('ue3dRemoveBtn').onclick = () => {
+        model3d = null;
+        render3dBox();
+        notify('Modelo 3D retirado (se aplicará al guardar)');
+      };
+    } else {
+      box.hidden = true;
+      box.innerHTML = '';
+      status.innerHTML = initialModel3dKey ? 'Sin modelo 3D · <em>se quitará al pulsar Guardar</em>' : 'Esta vivienda aún no tiene modelo 3D.';
+    }
+    const lib = model3dLibrary();
+    $('ue3dLib').innerHTML = `<option value="">${lib.length ? 'o elige uno ya subido…' : 'No hay modelos subidos'}</option>`
+      + lib.map(m => `<option value="${esc(m.key)}"${m.key === model3d?.key ? ' disabled' : ''}>${esc(m.name)}${m.source === 'demo' ? ' (ejemplo)' : ''}</option>`).join('');
+    // «Aplicar también» a las demás viviendas de la tipología (misma promoción y mismo nombre)
+    const targets = model3d || changed ? model3dSiblingTargets() : [];
+    const wrap = $('ue3dSameWrap');
+    wrap.hidden = !targets.length;
+    if (targets.length) {
+      const refs = targets.map(u => u.ref);
+      const list = refs.length > 6 ? `${refs.slice(0, 6).join(', ')}… (+${refs.length - 6})` : refs.join(', ');
+      $('ue3dSameTxt').innerHTML = `${model3d ? 'Poner este modelo también' : 'Quitar el modelo también'} en ${refs.length === 1 ? 'la otra vivienda' : `las otras ${refs.length} viviendas`} de «${esc($('ueNombre').value.trim())}»: <b>${esc(list)}</b>`;
+    } else {
+      $('ue3dSame').checked = false;
     }
   };
 
@@ -2203,6 +2298,38 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
     el.addEventListener(el.tagName === 'SELECT' || el.type === 'checkbox' ? 'change' : 'input', renderPlanPreview);
   });
 
+  $('ue3dFile').onchange = async e => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || model3dBusy) return;
+    model3dBusy = true;
+    render3dBox();
+    let errMsg = '';
+    try {
+      const ref = await uploadModel3dFile(file);
+      model3dSessionLibrary.set(ref.key, ref);
+      model3d = ref;
+      notify(`Modelo 3D «${ref.name}» subido: se guardará al pulsar Guardar`);
+    } catch (err) {
+      errMsg = err.message || 'No se pudo subir el modelo 3D.';
+    } finally {
+      model3dBusy = false;
+      render3dBox();
+    }
+    if (errMsg) {
+      $('ue3dStatus').textContent = errMsg;
+      $('ue3dStatus').style.color = 'var(--bad-tx)';
+    }
+  };
+  $('ue3dLib').onchange = () => {
+    const ref = model3dLibrary().find(m => m.key === $('ue3dLib').value);
+    if (!ref) return;
+    model3d = ref;
+    render3dBox();
+  };
+  ['ueNombre', 'uePromo', 'ueRef'].forEach(id => $(id)?.addEventListener(id === 'uePromo' ? 'change' : 'input', render3dBox));
+  render3dBox();
+
   const closeModal = () => {
     dlg.classList.remove('wide');
     dlg.close();
@@ -2288,6 +2415,7 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
     if (desc.length < 10) { showErr(`Completa la descripción de ${isNave ? 'la nave' : 'la vivienda'} (mínimo 10 caracteres).`); $('ueDesc').focus(); return; }
     if (unitCertEd.isBusy()) { showErr('Espera a que termine de subirse el PDF del certificado.'); return; }
     if (planPdfBusy) { showErr('Espera a que termine de subirse el PDF del plano.'); return; }
+    if (model3dBusy) { showErr('Espera a que termine de subirse el modelo 3D.'); return; }
     if (ceeMode === 'own' && !ownCert) { showErr('Certificado individual: indica al menos la calificación o sube el PDF, o elige «Usar el global de la promoción».'); return; }
     if (isNew && unitPhotos.length === 0) {
       photoBox.classList.add('err');
@@ -2360,6 +2488,21 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
     if (ascChoice === undefined) delete updatedUnit.asc; else updatedUnit.asc = ascChoice;
     // Plano en PDF: solo se guarda si existe referencia válida (metadatos + enlace; nunca el binario)
     if (finalPlanPdf) updatedUnit.planPdf = finalPlanPdf; else delete updatedUnit.planPdf;
+    // Recorrido 3D: referencia al modelo (.json en R2 o el ejemplo); sin modelo = sin campo
+    const finalModel3d = model3dStoredRef(model3d);
+    if (finalModel3d) updatedUnit.model3d = finalModel3d; else delete updatedUnit.model3d;
+    const model3dSiblingUnits = !$('ue3dSameWrap').hidden && $('ue3dSame').checked ? model3dSiblingTargets() : [];
+    // Se aplica a las demás viviendas de la tipología solo después de guardar esta
+    const applyModel3dToSiblings = () => {
+      if (!model3dSiblingUnits.length) return;
+      const n = model3dSiblingUnits.length;
+      trackBgOp(writeModel3dToUnits(model3dSiblingUnits, finalModel3d)
+        .then(() => {
+          refreshAllPropertyViews();
+          notify(`Modelo 3D ${finalModel3d ? 'aplicado' : 'quitado'} también en ${n} vivienda${n === 1 ? '' : 's'} de la tipología`);
+        })
+        .catch(err => reportCloudWriteError('el modelo 3D de la tipología', err)));
+    };
     // Certificado individual: solo en modo «individual»; al heredar, la vivienda no guarda copia del global
     if (ownCert) {
       updatedUnit.energyCert = ownCert;
@@ -2371,7 +2514,7 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
     }
     // Vivienda independiente: guarda su propia ubicación (en una promoción se usa la de la promoción)
     if (standalone) updatedUnit.ubicacion = ubicacion; else delete updatedUnit.ubicacion;
-    const UNIT_OPTIONAL_KEYS = ['asc', 'energyCert', 'cee', 'ubicacion', 'planPdf'];
+    const UNIT_OPTIONAL_KEYS = ['asc', 'energyCert', 'cee', 'ubicacion', 'planPdf', 'model3d'];
 
     if (renaming) {
       savingUnit = true;
@@ -2411,6 +2554,7 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
       unitCertEd.commit({ keepPdf: ceeMode === 'own' });
       unitPlanPdfCommitted = true;
       commitPlanPdf(finalPlanPdf);
+      applyModel3dToSiblings();
       closeModal();
       notify(`Referencia cambiada: ${oldRef} → ${ref}${affectedSols.length ? ` · ${affectedSols.length} candidatura${affectedSols.length === 1 ? '' : 's'} actualizada${affectedSols.length === 1 ? '' : 's'}` : ''}`);
       return;
@@ -2458,6 +2602,7 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
     unitCertEd.commit({ keepPdf: ceeMode === 'own' });
     unitPlanPdfCommitted = true;
     commitPlanPdf(finalPlanPdf);
+    applyModel3dToSiblings();
     if (standalone) ensureStandaloneSheet();
     closeModal();
     if (isDraft) {
