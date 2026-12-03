@@ -630,6 +630,20 @@ footer a{color:var(--b1);text-decoration:none;font-weight:600}
 .footer-brand{display:flex;justify-content:center;margin-bottom:12px}
 .footer-logo-img{height:48px;width:auto;max-width:190px;display:block;object-fit:contain}
 .legal h3{margin:16px 0 6px;font-size:1.05rem}.legal p{color:var(--mut);font-size:.9rem}
+.legal .legal-sec+.legal-sec{margin-top:22px;padding-top:4px;border-top:1px solid var(--line)}.legal .legal-sec h3{font-size:1.2rem;margin-top:10px}.legal h4{margin:12px 0 4px;font-size:.95rem;font-weight:700}
+/* Textos con formato del panel (aviso legal, quiénes somos, consejos): párrafos, listas y etiquetas en negrita */
+.rt p{margin:0 0 .65em}.rt p:last-child{margin-bottom:0}
+.rt .rt-list{margin:.2em 0 .75em;padding-left:1.3em;list-style:disc}.rt ol.rt-list{list-style:decimal}
+.rt .rt-list:last-child{margin-bottom:0}
+.rt .rt-list li{margin:.35em 0;padding-left:.2em;line-height:1.55}.rt .rt-list li::marker{color:var(--b1)}
+.rt strong{color:var(--tx);font-weight:700}
+.legal .rt,.legal .rt li{color:var(--mut);font-size:.9rem}
+details .rt{color:var(--mut);margin-top:10px;font-size:.9rem}
+.rt-tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0 0}
+.rt-hint{font-size:.76rem;color:var(--mut);line-height:1.45}
+.rt-preview{margin-top:8px;padding:10px 12px;border:1px dashed var(--line);border-radius:6px;background:var(--card2);font-size:.86rem;color:var(--mut)}
+.rt-preview[hidden]{display:none}
+.rt-preview-tag{display:block;font-size:.7rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mut);margin-bottom:6px}
 .hp-field{position:absolute;left:-9999px;opacity:0;height:0;width:0}
 
 /* Hero Architectural Visual (Inicio) */
@@ -1413,3 +1427,22 @@ footer a{color:var(--b1);text-decoration:none;font-weight:600}
 .m3d-group legend input,.m3d-refs input{width:auto;margin:0 4px 0 0;vertical-align:-2px}
 .m3d-refs{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.82rem}
 .m3d-refs label{display:inline-flex;align-items:center;gap:2px;margin:0}
+/* Editor del aviso legal por apartados (panel) */
+.legal-ed{display:grid;gap:14px;margin-top:12px}
+.legal-ed-sec{border:1px solid var(--line);border-radius:10px;padding:12px;margin:0;min-width:0;background:var(--card)}
+.legal-ed-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.legal-ed-row input{flex:1 1 220px;min-width:0;margin:0}
+.legal-ed-main input{font-weight:700}
+.legal-ed-num{min-width:2.4em;font-weight:700;color:var(--tag-tx)}
+.legal-ed-btns{display:flex;gap:4px;flex-wrap:wrap}
+.legal-ed-btns .btn{min-width:38px}
+.btn.g.legal-ed-del{color:var(--bad-tx)}
+.legal-ed-item{margin:10px 0 0 18px;padding-left:12px;border-left:3px solid var(--line)}
+.legal-ed-body{display:block;margin-top:6px}
+.legal-ed-add{margin-top:10px}
+.legal-ed-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.legal-ed-import{margin-top:12px;padding:10px 14px;box-shadow:none;background:var(--card2)}
+.legal-ed-import summary{font-size:.85rem;cursor:pointer}
+.legal-ed-import textarea{width:100%;margin-top:8px}
+#legalPreview{margin-top:12px}
+@media (max-width:560px){.legal-ed-item{margin-left:4px;padding-left:8px}}

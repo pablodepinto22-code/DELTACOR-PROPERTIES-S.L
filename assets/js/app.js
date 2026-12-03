@@ -49,7 +49,11 @@ import {
   isClientAreaHash,
   isAllowedImageExtension,
   verifyImageMagicBytes,
-  validateImageDimensions
+  validateImageDimensions,
+  richTextToHtml,
+  getLegalDoc,
+  legalDocToHtml,
+  normalizeLegalDoc
 } from "../../src/security.js";
 import {
   normSolStatus,
@@ -1975,6 +1979,8 @@ function mergeSiteContent(raw) {
     officeEmail: src.officeEmail !== undefined ? String(src.officeEmail) : d.officeEmail,
     legalTitular: src.legalTitular !== undefined ? String(src.legalTitular) : d.legalTitular,
     legalRgpd: src.legalRgpd !== undefined ? String(src.legalRgpd) : d.legalRgpd,
+    // Aviso legal por apartados (vacío = se usan los tres textos de arriba)
+    legalDoc: normalizeLegalDoc(src.legalDoc),
     promoPhotos: d.promoPhotos.map((defItem, i) => {
       const incoming = Array.isArray(src.promoPhotos) ? src.promoPhotos[i] : null;
       return {
@@ -4992,8 +4998,8 @@ function renderApp() {
     <div class="split">
       <div class="panel">
         <h3 id="quienesTitle">Deltacor Properties S.L.</h3>
-        <p id="quienesP1" style="margin-top:10px;color:var(--mut)"></p>
-        <p id="quienesP2" style="margin-top:10px;color:var(--mut)"></p>
+        <div id="quienesP1" class="rt" style="margin-top:10px;color:var(--mut)"></div>
+        <div id="quienesP2" class="rt" style="margin-top:10px;color:var(--mut)"></div>
       </div>
       <div class="panel">
         <h3>Nuestro compromiso con el inquilino</h3>
@@ -5952,8 +5958,8 @@ function renderApp() {
         <details ${idx === 0 ? 'open' : ''}><summary>${esc(c.title)}</summary><p>${esc(c.text)}</p></details>`).join('');
     }
     if ($('quienesTitle')) $('quienesTitle').textContent = sc.aboutTitle;
-    if ($('quienesP1')) $('quienesP1').textContent = sc.aboutP1;
-    if ($('quienesP2')) { $('quienesP2').textContent = sc.aboutP2; $('quienesP2').hidden = !sc.aboutP2; }
+    if ($('quienesP1')) $('quienesP1').innerHTML = richTextToHtml(sc.aboutP1);
+    if ($('quienesP2')) { $('quienesP2').innerHTML = richTextToHtml(sc.aboutP2); $('quienesP2').hidden = !String(sc.aboutP2 || '').trim(); }
     if ($('quienesList')) {
       const bullets = sc.aboutBullets.filter(b => b.lead || b.text);
       $('quienesList').innerHTML = bullets.map(b => `<li>${b.lead ? `<b>${esc(b.lead)}</b> ` : ''}${esc(b.text)}</li>`).join('');
@@ -6060,13 +6066,8 @@ function renderApp() {
       }
     }
     if ($('legalBox')) {
-      $('legalBox').innerHTML = `
-        <h3>1. Titularidad (LSSI-CE)</h3>
-        <p>${esc(sc.legalTitular)}</p>
-        <h3>2. Protección de Datos Personales (RGPD y LOPDGDD)</h3>
-        <p>${esc(sc.legalRgpd)}</p>
-        <h3>3. Política de Cookies</h3>
-        <p>${esc(sc.legalCookies)}</p>`;
+      // Títulos principales (I, II…) y subtítulos (1, 2…) que se añaden desde el panel
+      $('legalBox').innerHTML = legalDocToHtml(getLegalDoc(sc));
     }
   };
 
@@ -6870,7 +6871,7 @@ function renderApp() {
         </summary>
         ${b.image && isSafeImageSrc(b.image) ? `<img class="blog-cover" src="${esc(b.image)}" alt="${esc(b.title)}" loading="lazy" decoding="async">` : ''}
         <p style="font-size:.78rem;margin-top:6px">Publicado el ${esc(b.date)}</p>
-        <p style="white-space:pre-line">${esc(b.body)}</p>
+        <div class="rt">${richTextToHtml(b.body)}</div>
       </details>`).join('');
     host.onclick = e => {
       const editBtn = e.target.closest('[data-pub-edit-blog]');

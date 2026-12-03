@@ -247,7 +247,7 @@ test('textos del administrador: se guardan y muestran tal cual (sin sustituir «
   assert.ok(save.length > 100);
   assert.doesNotMatch(save.replace('DEFAULT_SITE_CONTENT.calidades[i].icon', '').replace('mapUrl || DEFAULT_SITE_CONTENT.mapUrl', ''), /DEFAULT_SITE_CONTENT/, 'Al guardar no se cuela el texto de fábrica');
   assert.match(adminJs, /no puede quedar vacío/, 'Los obligatorios avisan en vez de rellenarse solos');
-  assert.match(appJs, /\$\('quienesP2'\)\.hidden = !sc\.aboutP2;/, 'Un párrafo opcional vacío no se muestra');
+  assert.match(appJs, /\$\('quienesP2'\)\.hidden = !String\(sc\.aboutP2 \|\| ''\)\.trim\(\);/, 'Un párrafo opcional vacío no se muestra');
   assert.doesNotMatch(jsAll, /'Obra nueva · CEE A'\)\)\.trim\(\)/, 'La promoción no se rellena con «CEE A» inventado');
   assert.match(appJs, /portalsLabel: p\.portalsLabel !== undefined && p\.portalsLabel !== null \? String\(p\.portalsLabel\)\.trim\(\)/);
   assert.match(adminJs, /id="ueOpenPromoCert"/, 'Desde la vivienda se llega al certificado global y su PDF');
