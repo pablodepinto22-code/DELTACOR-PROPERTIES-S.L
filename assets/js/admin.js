@@ -70,6 +70,12 @@ import {
   isStandaloneVisitGroup,
   UNIT_ORIENTATIONS
 } from "../../src/units.js";
+import {
+  MODEL3D_MAX_BYTES,
+  parseModel3dText,
+  summarizeModel3d,
+  normalizeModel3dRef
+} from "../../src/model3d.js";
 
 // Puente de estado y servicios compartido con assets/js/app.js (sin import circular)
 let S;
@@ -225,14 +231,14 @@ function checkPdfUploadCaps() {
   if (!pdfUploadCapsPromise) {
     pdfUploadCapsPromise = fetch(PHOTO_UPLOAD_ENDPOINT, { cache: 'no-store', credentials: 'same-origin' })
       .then(async res => {
-        if (!String(res.headers.get('content-type') || '').includes('application/json')) return { pdf: false, planPdf: false };
+        if (!String(res.headers.get('content-type') || '').includes('application/json')) return { pdf: false, planPdf: false, model3d: false };
         const data = await res.json().catch(() => null);
         const ok = Boolean(res.ok && data && data.ok === true && data.service === 'deltacor-photo-upload');
-        return { pdf: Boolean(ok && data.pdf === true), planPdf: Boolean(ok && data.planPdf === true) };
+        return { pdf: Boolean(ok && data.pdf === true), planPdf: Boolean(ok && data.planPdf === true), model3d: Boolean(ok && data.model3d === true) };
       })
       .catch(() => {
         setTimeout(() => { pdfUploadCapsPromise = null; }, 0);
-        return { pdf: false, planPdf: false };
+        return { pdf: false, planPdf: false, model3d: false };
       });
   }
   return pdfUploadCapsPromise;
@@ -301,6 +307,225 @@ function uploadPlanPdf(file) {
     normalize: normalizePlanPdf,
     authErr: 'Solo un administrador verificado puede subir planos en PDF.'
   });
+}
+
+/* --------------------------------------------------------------------------
+   Recorridos 3D por tipología · el modelo (JSON) se guarda en R2 y cada vivienda solo guarda
+   la referencia { key, name, summary, size, uploadedAt } en el campo model3d.
+   -------------------------------------------------------------------------- */
+const MODEL3D_DEMO_REF = Object.freeze({
+  key: 'assets/modelos/demo-piso-2-dormitorios.json',
+  name: 'Ejemplo · Piso de 2 dormitorios con terraza',
+  summary: 'Modelo de demostración incluido en la web'
+});
+const MODEL3D_UPLOAD_ERRORS = {
+  admin_auth_required: 'Tu sesión de administrador no se pudo verificar. Vuelve a iniciar sesión.',
+  file_too_large: 'El modelo supera el tamaño máximo (1 MB).',
+  invalid_model: 'El archivo no es un modelo 3D válido.',
+  storage_not_configured: 'El almacenamiento en la nube no está configurado en el servidor.',
+  forbidden_origin: 'Subida rechazada por seguridad (origen no permitido).'
+};
+const model3dSessionLibrary = new Map(); // modelos subidos en esta sesión (aún sin asignar)
+
+async function readModel3dFile(file) {
+  if (!file) return { ok: false, errors: ['Selecciona un archivo .json.'] };
+  if (!/\.json$/i.test(file.name || '')) return { ok: false, errors: ['El archivo debe tener extensión .json.'] };
+  if (file.size <= 0) return { ok: false, errors: ['El archivo está vacío.'] };
+  if (file.size > MODEL3D_MAX_BYTES) return { ok: false, errors: [`El modelo ocupa ${formatFileSize(file.size)}: el máximo es ${formatFileSize(MODEL3D_MAX_BYTES)}.`] };
+  return parseModel3dText(await file.text());
+}
+
+async function uploadModel3dFile(file) {
+  if (!isVerifiedAdmin() || !fbAuth.currentUser) throw new Error('Solo un administrador verificado puede subir modelos 3D.');
+  const parsed = await readModel3dFile(file);
+  if (!parsed.ok) throw new Error(parsed.errors.slice(0, 4).join(' · '));
+  if (!(await checkPdfUploadCaps()).model3d) {
+    throw new Error('La subida de modelos 3D usa el almacenamiento en la nube (Cloudflare R2), que solo está disponible en la web publicada en Cloudflare.');
+  }
+  const fd = new FormData();
+  fd.append('file', file, file.name);
+  fd.append('idToken', await fbAuth.currentUser.getIdToken());
+  fd.append('kind', 'modelo3d');
+  const res = await fetch(PHOTO_UPLOAD_ENDPOINT, { method: 'POST', body: fd, credentials: 'same-origin' });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data || !data.ok) {
+    const details = Array.isArray(data?.details) && data.details.length ? `: ${data.details.slice(0, 3).join(' · ')}` : '';
+    throw new Error(`${MODEL3D_UPLOAD_ERRORS[data?.error] || `No se pudo subir el modelo (error ${res.status})`}${details}`);
+  }
+  const ref = normalizeModel3dRef({ key: data.key, name: data.name || parsed.model.nombre, summary: data.summary || summarizeModel3d(parsed.model), size: data.bytes || file.size, uploadedAt: new Date().toISOString() });
+  if (!ref) throw new Error('El servidor devolvió una referencia no válida para el modelo.');
+  return ref;
+}
+
+/** Biblioteca: el ejemplo, los modelos ya asignados a alguna vivienda y los subidos en esta sesión. */
+function model3dLibrary() {
+  const lib = new Map();
+  const add = r => { const n = normalizeModel3dRef(r); if (n && !lib.has(n.key)) lib.set(n.key, n); };
+  model3dSessionLibrary.forEach(add);
+  S.V.forEach(u => { if (!u.deleted) add(u.model3d); });
+  add(MODEL3D_DEMO_REF);
+  return [...lib.values()];
+}
+
+function model3dUnitGroups() {
+  const groups = new Map();
+  S.V.filter(u => !u.deleted && isValidDocKey(u.ref)).forEach(u => {
+    const promoName = isStandaloneUnit(u) ? STANDALONE_GROUP_NAME : (getPromoById(u.promoId)?.name || u.promoId || 'Sin promoción');
+    const typo = String(u.nombre || unitRoomsShort(u) || 'Sin tipología').trim();
+    const gk = `${promoName}\u0000${typo}`;
+    if (!groups.has(gk)) groups.set(gk, { promoName, typo, units: [] });
+    groups.get(gk).units.push(u);
+  });
+  return [...groups.values()].sort((a, b) => a.promoName.localeCompare(b.promoName, 'es') || a.typo.localeCompare(b.typo, 'es', { numeric: true }));
+}
+
+/**
+ * Admin → Inventario → «Recorridos 3D»: sube el modelo de una tipología y asígnalo a sus viviendas.
+ * La asignación se guarda al pulsar «Guardar asignación» (una escritura por vivienda cambiada).
+ */
+function openModel3dManager(state = null) {
+  if (!isVerifiedAdmin()) return;
+  const lib = model3dLibrary();
+  const st = state || { selected: '', checked: null };
+  if (!lib.some(m => m.key === st.selected)) st.selected = lib[0]?.key || '';
+  if (!st.checked) st.checked = new Set(S.V.filter(u => normalizeModel3dRef(u.model3d)?.key === st.selected).map(u => u.ref));
+  const sel = lib.find(m => m.key === st.selected);
+  const usage = key => S.V.filter(u => !u.deleted && normalizeModel3dRef(u.model3d)?.key === key).length;
+  const nameOf = key => lib.find(m => m.key === key)?.name || 'otro modelo';
+  const groups = model3dUnitGroups();
+
+  const dlg = $('dlg');
+  dlg.oncancel = null;
+  dlg.classList.add('wide');
+  dlg.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px">
+      <h3>Recorridos 3D por tipología</h3>
+      <button type="button" class="icon-btn" data-close-dlg aria-label="Cerrar">✕</button>
+    </div>
+    <p class="m" style="margin:0 0 12px;font-size:.84rem">Sube el modelo 3D (.json) de una tipología y márcalo en sus viviendas: en la ficha aparecerá el botón <b>«Ver en 3D»</b> con la vista de maqueta y el paseo virtual.</p>
+
+    <div class="m3d-lib" role="radiogroup" aria-label="Modelos 3D">
+      ${lib.map(m => `
+        <label class="m3d-item ${m.key === st.selected ? 'on' : ''}">
+          <input type="radio" name="m3dSel" value="${esc(m.key)}" ${m.key === st.selected ? 'checked' : ''}>
+          <span class="m3d-info"><b>${esc(m.name)}</b><small>${esc(m.summary || '')}${m.source === 'demo' ? ' · ejemplo' : ''} · ${usage(m.key)} vivienda(s)</small></span>
+          <button type="button" class="btn g sm" data-m3d-preview="${esc(m.key)}">Previsualizar</button>
+        </label>`).join('')}
+    </div>
+
+    <div class="m3d-upload">
+      <label class="btn g sm" style="cursor:pointer">Subir modelo (.json)<input type="file" id="m3dFile" accept=".json,application/json" hidden></label>
+      <span class="m" id="m3dUploadMsg" role="status" style="font-size:.8rem">Máx. 1 MB. Se comprueba antes de subirlo.</span>
+    </div>
+
+    ${sel ? `
+    <h4 style="margin:16px 0 6px;font-size:.92rem">Viviendas con «${esc(sel.name)}»</h4>
+    <div class="m3d-units" id="m3dUnits">
+      ${groups.length ? groups.map((g, gi) => `
+        <fieldset class="m3d-group">
+          <legend><label><input type="checkbox" data-m3d-group="${gi}" ${g.units.every(u => st.checked.has(u.ref)) ? 'checked' : ''}> <b>${esc(g.typo)}</b> <span class="m">· ${esc(g.promoName)} · ${g.units.length}</span></label></legend>
+          <div class="m3d-refs">
+            ${g.units.map(u => {
+              const cur = normalizeModel3dRef(u.model3d);
+              const other = cur && cur.key !== st.selected ? ` <small class="m" title="Se sustituirá si la marcas">(tiene ${esc(nameOf(cur.key))})</small>` : '';
+              return `<label><input type="checkbox" data-m3d-ref="${esc(u.ref)}" data-m3d-g="${gi}" ${st.checked.has(u.ref) ? 'checked' : ''}> ${esc(u.ref)}${other}</label>`;
+            }).join('')}
+          </div>
+        </fieldset>`).join('') : '<p class="m">No hay viviendas en el inventario.</p>'}
+    </div>` : ''}
+
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;flex-wrap:wrap">
+      <button type="button" class="btn g sm" data-close-dlg>Cancelar</button>
+      ${sel ? '<button type="button" class="btn sm" id="m3dSaveBtn">Guardar asignación</button>' : ''}
+    </div>`;
+  if (!dlg.open) safeShowModal(dlg);
+
+  dlg.querySelectorAll('input[name="m3dSel"]').forEach(r => {
+    r.onchange = () => openModel3dManager({ selected: r.value, checked: null });
+  });
+  dlg.querySelectorAll('[data-m3d-preview]').forEach(btn => {
+    btn.onclick = async e => {
+      e.preventDefault();
+      const ref = lib.find(m => m.key === btn.dataset.m3dPreview);
+      if (!ref) return;
+      dlg.close();
+      try {
+        const mod = await import('./viewer3d.js');
+        await mod.open3dViewer({ href: `./${ref.key}`, title: ref.name, subtitle: 'Previsualización', onClose: () => openModel3dManager(st) });
+      } catch (err) {
+        console.warn('No se pudo abrir el visor 3D:', err);
+        notify('No se pudo abrir el visor 3D.');
+        openModel3dManager(st);
+      }
+    };
+  });
+  const units = $('m3dUnits');
+  if (units) {
+    units.onchange = e => {
+      const t = e.target;
+      if (t.dataset.m3dGroup !== undefined) {
+        units.querySelectorAll(`[data-m3d-g="${t.dataset.m3dGroup}"]`).forEach(cb => {
+          cb.checked = t.checked;
+          if (t.checked) st.checked.add(cb.dataset.m3dRef); else st.checked.delete(cb.dataset.m3dRef);
+        });
+      } else if (t.dataset.m3dRef) {
+        if (t.checked) st.checked.add(t.dataset.m3dRef); else st.checked.delete(t.dataset.m3dRef);
+        const all = [...units.querySelectorAll(`[data-m3d-g="${t.dataset.m3dG}"]`)];
+        const head = units.querySelector(`[data-m3d-group="${t.dataset.m3dG}"]`);
+        if (head) head.checked = all.every(cb => cb.checked);
+      }
+    };
+  }
+  $('m3dFile').onchange = async e => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const msg = $('m3dUploadMsg');
+    msg.textContent = 'Comprobando y subiendo el modelo…';
+    try {
+      const ref = await uploadModel3dFile(file);
+      model3dSessionLibrary.set(ref.key, ref);
+      notify(`Modelo «${ref.name}» subido. Marca sus viviendas y pulsa «Guardar asignación».`);
+      openModel3dManager({ selected: ref.key, checked: null });
+    } catch (err) {
+      msg.textContent = err.message || 'No se pudo subir el modelo.';
+      msg.style.color = 'var(--err, #b42318)';
+    }
+  };
+  const saveBtn = $('m3dSaveBtn');
+  if (saveBtn) {
+    saveBtn.onclick = async () => {
+      const targets = [];
+      S.V.forEach(u => {
+        if (u.deleted || !isValidDocKey(u.ref)) return;
+        const has = normalizeModel3dRef(u.model3d)?.key === sel.key;
+        const want = st.checked.has(u.ref);
+        if (want && !has) { u.model3d = { key: sel.key, name: sel.name, summary: sel.summary, size: sel.size, uploadedAt: sel.uploadedAt }; targets.push(u); }
+        else if (!want && has) { delete u.model3d; targets.push(u); }
+      });
+      if (!targets.length) { notify('No hay cambios que guardar'); return; }
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Guardando…';
+      saveV();
+      S.LOCAL_WRITE_EPOCH++;
+      try {
+        await commitFirestoreOpsBatched(targets.map(u => {
+          const clean = stripUndefinedDeep(u);
+          delete clean.deleted;
+          return { type: 'set', ref: doc(fbDb, 'viviendas', String(u.ref)), data: clean };
+        }));
+        S.FB_DB_ONLINE = true;
+        model3dSessionLibrary.delete(sel.key);
+        notify(`Recorrido 3D actualizado en ${targets.length} vivienda(s)`);
+        dlg.close();
+        refreshAllPropertyViews();
+      } catch (err) {
+        reportCloudWriteError('la asignación de recorridos 3D', err);
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Guardar asignación';
+      }
+    };
+  }
 }
 
 /** Borra del almacenamiento un PDF que ya no se usa (sustituido, eliminado o subido y no guardado). */
@@ -2713,6 +2938,7 @@ function renderAdmin(subTab) {
         <input id="admSearch" placeholder="Buscar REF-01, nave, tipología, portal..." style="max-width:250px;margin:0">
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn g sm" type="button" id="inv3dBtn">${ICO('cube')} Recorridos 3D</button>
         <button class="btn g sm" type="button" id="bulkEditToggleBtn">${ICO('edit')} ${invBulkMode ? 'Salir de editar varias' : 'Editar varias'}</button>
         <button class="btn g sm" type="button" id="bulkAddUnitsBtn">${ICO('plus')} Crear varias viviendas</button>
         <button class="btn sm" type="button" id="addUnitBtn">${ICO('plus')} Añadir vivienda / nave</button>
@@ -2930,6 +3156,8 @@ function renderAdmin(subTab) {
     };
     $('admInvPromoSel').onchange = () => { S.adminInvPromo = $('admInvPromoSel').value; drawRows(); };
     $('admInvVisSel').onchange = () => { S.adminInvVis = $('admInvVisSel').value; drawRows(); };
+
+    $('inv3dBtn').onclick = () => openModel3dManager();
 
     // ----- Editar varias: entrar/salir, cambios por celda, herramientas en serie y guardado conjunto -----
     $('bulkEditToggleBtn').onclick = () => {

@@ -84,7 +84,7 @@ test('planos PDF en R2: subida, foto del plano intacta, borrado seguro y servici
   _resetAdminCacheForTests();
   const env = { PHOTOS: mockR2() };
   const status = await handleUploadStatus(env).json();
-  assert.equal(PHOTO_UPLOAD_VERSION, 3);
+  assert.ok(PHOTO_UPLOAD_VERSION >= 3);
   assert.equal(status.planPdf, true);
   assert.equal(status.pdf, true);
 

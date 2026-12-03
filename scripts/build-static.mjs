@@ -40,9 +40,14 @@ export const PUBLIC_FILES = [
   'src/units.js',
   'src/visits.js',
   'src/apps-script-template.js',
+  'src/model3d.js',
   'assets/css/styles.css',
   'assets/js/app.js',
   'assets/js/admin.js',
+  'assets/js/viewer3d.js',
+  'assets/vendor/three-0.170.0.module.min.js',
+  'assets/vendor/three-LICENSE.txt',
+  'assets/modelos/demo-piso-2-dormitorios.json',
   'assets/demo/fachada_residencial_cadmia.webp',
   'assets/demo/salon_mirador_sur.webp',
   'assets/demo/cocina_roble_norte.webp',
@@ -149,7 +154,7 @@ function shortContentHash(text) {
  * Añade ?v=<hash del contenido> a cada import de ../../src/*.js (estático o dinámico) en app.js y
  * admin.js. Solo módulos que existen en dist/src/ (lista blanca de PUBLIC_FILES).
  */
-export function versionSrcImports({ appJs, adminJs, distDir }) {
+export function versionSrcImports({ appJs, adminJs, viewerJs = '', distDir }) {
   const hashes = new Map();
   const versionOf = file => {
     if (!hashes.has(file)) {
@@ -162,7 +167,7 @@ export function versionSrcImports({ appJs, adminJs, distDir }) {
     const v = versionOf(file);
     return v ? `${q}../../src/${file}?v=${v}${q}` : m;
   });
-  return { appJs: rewrite(appJs), adminJs: rewrite(adminJs), versions: Object.fromEntries(hashes) };
+  return { appJs: rewrite(appJs), adminJs: rewrite(adminJs), viewerJs: rewrite(viewerJs), versions: Object.fromEntries(hashes) };
 }
 
 /**
@@ -227,9 +232,13 @@ export function buildStatic({ siteUrl = '', outDir = DEFAULT_DIST, catalog = nul
   //     versionada, así que comparten una única instancia de cada módulo.
   const adminJsPath = path.join(DIST, 'assets/js/admin.js');
   let adminJsText = fs.readFileSync(adminJsPath, 'utf8');
-  const srcVersioned = versionSrcImports({ appJs: appJsText, adminJs: adminJsText, distDir: DIST });
+  const viewerJsPath = path.join(DIST, 'assets/js/viewer3d.js');
+  const srcVersioned = versionSrcImports({ appJs: appJsText, adminJs: adminJsText, viewerJs: fs.readFileSync(viewerJsPath, 'utf8'), distDir: DIST });
   appJsText = srcVersioned.appJs;
-  adminJsText = srcVersioned.adminJs;
+  // Visor 3D (se carga solo al pulsar «Ver en 3D» o «Previsualizar»): misma invalidación por hash
+  fs.writeFileSync(viewerJsPath, srcVersioned.viewerJs, 'utf8');
+  const viewerHash = shortContentHash(srcVersioned.viewerJs);
+  adminJsText = srcVersioned.adminJs.split("import('./viewer3d.js')").join(`import('./viewer3d.js?v=${viewerHash}')`);
   fs.writeFileSync(adminJsPath, adminJsText, 'utf8');
   const stylesHash = shortContentHash(fs.readFileSync(path.join(DIST, 'assets/css/styles.css'), 'utf8'));
   const adminHash = shortContentHash(adminJsText);
@@ -239,6 +248,8 @@ export function buildStatic({ siteUrl = '', outDir = DEFAULT_DIST, catalog = nul
   };
   requireOnce(appJsText, "import('./admin.js')", 'assets/js/app.js');
   appJsText = appJsText.replace("import('./admin.js')", `import('./admin.js?v=${adminHash}')`);
+  requireOnce(appJsText, "import('./viewer3d.js')", 'assets/js/app.js');
+  appJsText = appJsText.split("import('./viewer3d.js')").join(`import('./viewer3d.js?v=${viewerHash}')`);
   fs.writeFileSync(appJsPath, appJsText, 'utf8');
   const appHash = shortContentHash(appJsText);
 
