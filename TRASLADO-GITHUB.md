@@ -27,7 +27,8 @@ usuario confirme cada paso. Las partes de código las hace Claude con un PR.
   - el TXT de verificación de Google Search Console;
   - los de correo: MX, SPF, DKIM y DMARC de OVH y Brevo, y `brevo-code`.
 - Pedir confirmación antes de cualquier paso que borre algo: dominios, proyectos o registros.
-- Recomendado: hacer antes la configuración del correo `info@deltacor.es` (OVH Zimbra), que es independiente.
+- El correo `info@deltacor.es` (OVH Zimbra + Brevo) ya está configurado y no depende de GitHub (ver
+  [CORREO.md](./CORREO.md)). El traslado no lo toca.
 
 ---
 

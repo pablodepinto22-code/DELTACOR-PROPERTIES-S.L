@@ -1,10 +1,12 @@
 # Manual de Publicación en OVH — Deltacor Properties S.L.
 
-Guía práctica paso a paso para migrar y publicar la plataforma en el dominio definitivo contratado en **OVHcloud** cuando esté listo para entrar en servicio.
+Guía para alojar la web en el **hosting de OVH** (Apache/FTP o Node.js). **No es la configuración usada**: la web está
+en Cloudflare Pages. Se mantiene como plan B.
 
-> **Configuración elegida: OVH (dominio + correo) + Cloudflare (DNS, hosting y fotos).** Sigue [`MANUAL-CLOUDFLARE.md`](./MANUAL-CLOUDFLARE.md). Este manual describe la **alternativa** de alojar la web en el hosting de OVH (Apache/FTP o Node.js) y se mantiene como plan B; sus secciones 6 (Firebase/Google Cloud) y 7 (correo SPF/DKIM/DMARC) también aplican a la opción elegida.
-
-> **Estado actual:** El dominio definitivo (`deltacor.es` u otro dominio final de OVH) **aún no está operativo**. No actives redirecciones ni elimines el entorno actual hasta completar y validar los pasos 1 a 8.
+> **Configuración en producción: OVH (dominio + correo) + Cloudflare (DNS, hosting y archivos).** Ver
+> [`MANUAL-CLOUDFLARE.md`](./MANUAL-CLOUDFLARE.md) y [`CORREO.md`](./CORREO.md). `deltacor.es` ya funciona en Cloudflare.
+> Si algún día se pasara la web a OVH: los archivos en R2 (fotos, planos, certificados y modelos 3D) dejarían de
+> funcionar, porque dependen de las funciones de Cloudflare, y los DNS se gestionan en Cloudflare, no en OVH.
 
 ---
 
@@ -61,7 +63,7 @@ El resultado queda en `dist/`. Sin `--site-url` se compila para la URL actual de
 
 > El dominio que indiques es el **canónico**: el `.htaccess` redirige con `301` cualquier otra variante (con/sin `www`) a ese dominio exacto. Decide antes si quieres `www.tu-dominio.es` o `tu-dominio.es`.
 
-Contenido esperado del paquete: `index.html`, `.htaccess`, `sitemap.xml`, `robots.txt`, `_headers`, `manifest.webmanifest`, logos, imágenes Open Graph, `src/*.js` (5 módulos públicos) y `assets/demo/*.webp`. **Nunca** `server.js`, `firestore.rules`, `package.json`, `tests/` ni `scripts/`.
+Contenido esperado del paquete: `index.html`, `.htaccess`, `sitemap.xml`, `robots.txt`, `_headers`, `manifest.webmanifest`, logos, imágenes Open Graph, `assets/` (JS, CSS, three.js, modelos y demo) y los módulos públicos de `src/`. **Nunca** `server.js`, `firestore.rules`, `package.json`, `tests/` ni `scripts/`.
 
 ---
 
@@ -108,11 +110,11 @@ Contenido esperado del paquete: `index.html`, `.htaccess`, `sitemap.xml`, `robot
    - Revisa en **Authentication → Templates** el remitente y el enlace de acción para coherencia con la marca Deltacor Properties.
 3. **Cloud Firestore — Publicar reglas endurecidas:**
    - Publica [`firestore.rules`](./firestore.rules) desde Firebase Console → Firestore Database → Reglas.
-   - La cuenta heredada `admin@invercor.es` ya ha sido retirada de `firestore.rules`, `src/config.js` y Apps Script v4.8; verifica que tampoco permanezca en `/admins` ni en Firebase Auth si ya no se utiliza.
+   - La cuenta heredada `admin@invercor.es` ya ha sido retirada de `firestore.rules`, `src/config.js` y del Apps Script; verifica que tampoco permanezca en `/admins` ni en Firebase Auth si ya no se utiliza.
 4. **Google Cloud Console — Restricción de API Key (recomendado):**
    - En **APIs & Services → Credentials**, restringe la Browser API Key de Firebase por **HTTP Referrers** a tus dominios activos + `https://invencor-a1477.firebaseapp.com/*` y limita las APIs permitidas a Firebase Auth / Firestore / Installations / Analytics. *(Nota: Google Apps Script consulta `accounts:lookup` desde servidores de Google sin referrer HTTP; si restringes la Browser API Key por referrer, crea una segunda clave restringida por API para `FIREBASE_API_KEY` en Apps Script).*
-5. **Google Apps Script v4.8:**
-   - Sigue los pasos de la sección 5 de [`DEPLOYMENT.md`](./DEPLOYMENT.md) para publicar la versión **4.8** endurecida.
+5. **Google Apps Script v5.0:**
+   - Sigue los pasos de la sección 5 de [`DEPLOYMENT.md`](./DEPLOYMENT.md).
 6. **Panel Admin (`#admin/config`):**
    - Inicia sesión como admin en el nuevo dominio HTTPS y actualiza el campo **Dominio web para Códigos QR** con la URL definitiva (`https://www.tu-dominio.es/`).
    - *Red de seguridad:* si el campo sigue con la URL antigua de GitHub Pages, la web usa automáticamente el dominio nuevo para los QR y para el enlace al Área de clientes de los correos. Aun así, actualízalo para que quede guardado.
@@ -122,8 +124,10 @@ Contenido esperado del paquete: `index.html`, `.htaccess`, `sitemap.xml`, `robot
 
 ## 7. Configuración de correos corporativos y SPF/DKIM/DMARC
 
-- Asegúrate de que la zona DNS de OVH incluye registros **SPF**, **DKIM** y **DMARC** válidos para los correos corporativos (`@tu-dominio.es`) si se van a usar como `replyTo` o destinatarios de Web3Forms / Google Workspace.
-- Recuerda que `MailApp.sendEmail` de Google Apps Script envía desde la cuenta propietaria del script (cuota gratuita de Gmail ~100 correos/día; Google Workspace ~1.500 correos/día).
+- El correo `info@deltacor.es` y sus registros (SPF, DKIM, DMARC, SRV) están documentados en [`CORREO.md`](./CORREO.md).
+  Están en el DNS de Cloudflare, no en la zona DNS de OVH.
+- Los correos automáticos salen por Brevo. Si Brevo falla, `MailApp` envía desde la cuenta propietaria del script
+  (cuota gratuita de Gmail ~100 correos/día).
 
 ---
 
@@ -136,6 +140,6 @@ Contenido esperado del paquete: `index.html`, `.htaccess`, `sitemap.xml`, `robot
 - [ ] Inicio de sesión con Google y con correo/contraseña funcionando en el dominio nuevo.
 - [ ] Verificación de correo por enlace y recuperación de contraseña probadas con cuenta de prueba.
 - [ ] Envío de candidatura de prueba: visible en `#area-clientes`, bloqueada para otros usuarios, y sincronizada en Google Sheets con estado inicial `En revisión`.
-- [ ] `#admin/config` confirma **Apps Script v4.8 endurecido** conectado.
+- [ ] `#admin/config` confirma **Apps Script v5.0** conectado.
 - [ ] Textos legales, CIF, domicilio social, política de cookies y contratos de encargados validados por asesoría jurídica.
 - [ ] Copia de seguridad previa conservada (rama `backup/pre-audit-2026-11-27` en Git + copia de seguridad de Google Sheets).

@@ -23,7 +23,7 @@ Sheets que ya existen; la web los muestra como «Preaprobado» y «Alquilada».
    (desde/hasta, cada cuántos minutos, duración y, opcionalmente, repetir las mismas horas varias semanas).
 2. **Admin → Candidaturas**: cambia la vivienda a **Programar visita**. Se crea la invitación y, si los correos
    automáticos están activos, el candidato recibe un correo con los próximos días disponibles y el enlace a
-   **Área de clientes → Mis visitas**.
+   **Área de clientes → Mis visitas**. Los correos salen por Brevo desde `info@deltacor.es`.
 3. **Candidato → Mis visitas** (con sesión iniciada con el **mismo correo verificado** de la solicitud):
    elige día y hora. Recibe la confirmación por correo y el admin un aviso.
    Puede **cambiar o cancelar hasta 24 h antes**; después, solo contactando con Deltacor.
@@ -37,7 +37,9 @@ Sheets que ya existen; la web los muestra como «Preaprobado» y «Alquilada».
 El admin también puede **asignar un hueco a mano** (al elegir «Visita programada» en Candidaturas o con el botón
 «Asignar hueco» de la lista de pendientes), **anular una reserva** y **reenviar la invitación**.
 
-## Puesta en marcha (una sola vez)
+## Puesta en marcha (una sola vez · ya hecha en producción)
+
+Solo hay que repetirla si se cambian `firestore.rules` o el Apps Script.
 
 1. **Publicar las reglas de Firestore** (imprescindible: sin ellas el candidato no puede reservar).
    Firebase Console → Firestore Database → Reglas → pega el contenido completo de [`firestore.rules`](./firestore.rules) → **Publicar**.
@@ -45,7 +47,8 @@ El admin también puede **asignar un hueco a mano** (al elegir «Visita programa
 2. **Actualizar Google Apps Script a v5.0** (para los correos de visitas):
    Admin → Integraciones → **Copiar Apps Script v5.0** → Extensiones → Apps Script → sustituir y guardar →
    **Implementar → Administrar implementaciones → Editar → Nueva versión → Implementar** →
-   en la web, **Comprobar versión** debe indicar v5.0.
+   en la web, **Comprobar versión** debe indicar v5.0. Al pegar el código, vuelve a poner
+   `var NOTIFY_EMAIL = 'info@deltacor.es';` (ver [CORREO.md](./CORREO.md)).
    Mientras siga la v4.9, todo funciona salvo los correos de visitas (la web avisa de ello).
 
 ## Seguridad (resumen)

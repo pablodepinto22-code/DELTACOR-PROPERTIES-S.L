@@ -1,12 +1,13 @@
 # Configuración de Entornos y Variables — Deltacor Properties S.L.
 
-Este documento describe todas las variables de entorno del servidor (`server.js`), la configuración modular del cliente (`src/config.js`) y cómo separar limpiamente los entornos de **desarrollo**, **staging** y **producción** (incluyendo el futuro dominio en OVH).
+Variables y ajustes de cada pieza: **Cloudflare Pages** (producción, `https://deltacor.es`), el build, el **Apps Script**,
+la configuración del navegador (`src/config.js`) y el servidor opcional `server.js`.
 
 ---
 
-## 1. Variables de entorno del servidor (`server.js`)
+## 1. Variables de entorno del servidor opcional (`server.js`)
 
-Usa [`.env.example`](./.env.example) como plantilla. **Nunca subas un archivo `.env` real con credenciales al repositorio Git.**
+No se usa en producción. Usa [`.env.example`](./.env.example) como plantilla. **Nunca subas un archivo `.env` real con credenciales al repositorio Git.**
 
 | Variable | Por defecto | Obligatoria en prod | Descripción |
 |---|---|---|---|
@@ -25,26 +26,37 @@ Usa [`.env.example`](./.env.example) como plantilla. **Nunca subas un archivo `.
 
 | Variable / argumento | Por defecto | Descripción |
 |---|---|---|
-| `SITE_URL` o `--site-url=` | *(vacía = URL de GitHub Pages)* | Dominio público definitivo con `https://` (p. ej. `https://www.deltacor.es`). El build sustituye la URL de GitHub Pages en `dist/index.html`, recalcula los hashes CSP y genera `dist/.htaccess` (con redirección al dominio canónico), `dist/sitemap.xml` y `dist/robots.txt`. Una URL no HTTPS o mal formada detiene el build. En GitHub Actions se lee de la variable de repositorio `SITE_URL` (workflow de Pages) o del formulario del workflow «Paquete para OVH». |
+| `SITE_URL` o `--site-url=` | *(vacía = URL de GitHub Pages)* | Dominio público con `https://`. En producción, `https://deltacor.es`. El build sustituye la URL de GitHub Pages en `dist/index.html`, recalcula los hashes CSP y genera `dist/.htaccess` (con redirección al dominio canónico), `dist/sitemap.xml` y `dist/robots.txt`. Una URL no HTTPS o mal formada detiene el build. En GitHub Actions se lee de la variable de repositorio `SITE_URL` (workflow de Pages) o del formulario del workflow «Paquete para OVH». |
+| `SEO_PAGES=1` | *(vacía)* | Genera las páginas SEO (`promociones/`, `viviendas/`) y la portada pre-generada con datos de Firestore. `npm run build:cloudflare` lo activa. |
 
-### Cloudflare Pages (configuración elegida, ver `MANUAL-CLOUDFLARE.md`)
+### Cloudflare Pages (producción, ver `MANUAL-CLOUDFLARE.md`)
+
+| Nombre | Tipo | Valor actual · descripción |
+|---|---|---|
+| `SITE_URL` | Variable de entorno (Production) | `https://deltacor.es`. La usa el build (`npm run build:cloudflare`). |
+| `PHOTOS` | Binding de R2 (Settings → Functions) | Bucket `deltacor-fotos`. Guarda fotos, planos, certificados y modelos 3D. Sin él, `GET /api/upload` responde `configured:false` y el panel guarda las fotos comprimidas en Firestore. |
+| `PHOTOS_PUBLIC_BASE` | Variable de entorno (opcional) | Dominio propio del bucket (p. ej. `https://fotos.deltacor.es`). Vacía = archivos servidos por las funciones en `/fotos/...`. |
+
+### GitHub Actions (Settings → Secrets and variables → Actions)
 
 | Nombre | Tipo | Descripción |
 |---|---|---|
-| `SITE_URL` | Variable de entorno (Production) | Dominio definitivo; la usa el build (`npm run build:cloudflare`). |
-| `PHOTOS` | Binding de R2 (Settings → Functions) | Bucket donde `functions/api/upload.js` guarda las fotos. Sin él, `GET /api/upload` responde `configured:false` y el panel usa el sistema actual (fotos comprimidas en Firestore). |
-| `PHOTOS_PUBLIC_BASE` | Variable de entorno (opcional) | Dominio propio del bucket (p. ej. `https://fotos.tudominio.es`). Vacía = fotos servidas por `functions/fotos/[[path]].js` en `/fotos/...`. |
+| `CF_PAGES_DEPLOY_HOOK` | Secreto | *Deploy hook* de Cloudflare Pages para la reconstrucción diaria (páginas SEO). Lo pega el propietario en GitHub; nunca en el código ni en el chat. |
+| `SITE_URL` | Variable (opcional) | Destino de la redirección de `github.io`. Por defecto `https://deltacor.es`. |
 
 ### Google Apps Script · Propiedades del script (privadas, nunca en el repositorio)
 
 | Propiedad | Obligatoria | Descripción |
 |---|---|---|
 | `BREVO_API_KEY` | Para usar Brevo | Clave API de Brevo. Solo se guarda en ⚙️ Configuración del proyecto → Propiedades del script. |
-| `BREVO_SENDER_EMAIL` | Para usar Brevo | Remitente verificado en Brevo (p. ej. `candidaturas@tudominio.es`). Sin él se usa Gmail. |
-| `BREVO_REPLY_TO` | Recomendada | Buzón que recibe las respuestas y las bajas (p. ej. `info@tudominio.es`). |
+| `BREVO_SENDER_EMAIL` | Para usar Brevo | Remitente verificado en Brevo. Actual: `info@deltacor.es`. Sin él se usa Gmail. |
+| `BREVO_REPLY_TO` | Recomendada | Buzón que recibe las respuestas y las bajas. Actual: `info@deltacor.es`. |
 | `BREVO_SENDER_NAME` | No | Nombre visible del remitente (por defecto «Deltacor Properties»). |
 
 Sin `BREVO_API_KEY` + `BREVO_SENDER_EMAIL`, o si Brevo responde con error, todos los correos automáticos salen por Gmail (MailApp). `doGet` solo informa de `mailProvider: 'brevo' | 'gmail'`, nunca de la clave.
+
+Además, en el **código** del script, `var NOTIFY_EMAIL = 'info@deltacor.es';` indica a qué buzón llegan los avisos de
+consultas y solicitudes nuevas (vacío = la cuenta propietaria del script). Ver [CORREO.md](./CORREO.md).
 
 ---
 
@@ -76,16 +88,12 @@ window.__DELTACOR_CONFIG__ = {
 
 ## 3. Configuración por entorno
 
-| Parámetro | Desarrollo local | Staging / Preproducción | Producción futura (OVH) |
+| Parámetro | Desarrollo local | Vistas previas (PR) | Producción |
 |---|---|---|---|
-| **Dominio / URL** | `http://127.0.0.1:3000` | Subdominio temporal o GitHub/Cloudflare Pages | Dominio definitivo OVH (solo tras activar DNS + SSL) |
-| `NODE_ENV` | `development` | `staging` | `production` |
-| `FORCE_HTTPS` | `false` | `true` | `true` |
-| `ALLOWED_HOSTS` | *(vacío)* | `staging.tu-dominio.es` | `tu-dominio.es,www.tu-dominio.es` |
-| `APP_URL` | *(vacío)* | `https://staging.tu-dominio.es` | `https://www.tu-dominio.es` |
-| **Firebase Auth Dominios autorizados** | `localhost`, `127.0.0.1` | Dominio de staging | Añadir dominio raíz y `www.` definitivo |
-| **Google Cloud API Key Referrer** | Localhost + dominio actual | Añadir staging | Restringir a dominios autorizados en producción |
-| **Base de datos / Sheets** | Emulador o copia de pruebas (nunca hoja real) | Proyecto Firebase / Sheet de staging | Proyecto Firebase producción + Sheet oficial |
+| **Dirección** | `http://127.0.0.1:3000` (`npm run dev`) | `*.deltacor-properties-sl.pages.dev` (Cloudflare, `noindex`) | `https://deltacor.es` |
+| **Firebase Auth · dominios autorizados** | `localhost`, `127.0.0.1` | Solo si se autoriza ese subdominio (si no, el login con Google falla) | `deltacor.es`, `www.deltacor.es` |
+| **Google Cloud · API Key por referrer** | Localhost | El de `pages.dev` | Restringida a los dominios anteriores |
+| **Base de datos / Sheets** | Emulador o copia de pruebas (nunca la hoja real) | Producción (cuidado al probar) | Proyecto `invencor-a1477` + hoja oficial |
 
 ---
 

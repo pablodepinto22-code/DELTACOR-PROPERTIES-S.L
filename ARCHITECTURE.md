@@ -1,109 +1,106 @@
-# Arquitectura Técnica — Deltacor Properties S.L.
+# Arquitectura técnica — Deltacor Properties S.L.
 
-Este documento describe la arquitectura actual de la plataforma, los flujos de datos entre servicios externos y el plan progresivo de modularización sobre el código existente.
+Cómo encajan las piezas de la web en producción (`https://deltacor.es`) y qué servicio hace cada cosa.
 
 ---
 
 ## 1. Visión general
 
-La aplicación es una **Single Page Application (SPA)** orientada a arquitectura *zero-build* (ES Modules nativos del navegador) respaldada por servicios gestionados (Firebase Auth, Cloud Firestore, Google Apps Script/Sheets y Web3Forms) y un servidor Node.js/Express opcional (`server.js`) para despliegues con control total de cabeceras HTTP.
+La web es una **SPA sin framework** (ES Modules nativos, sin transpilación) publicada en **Cloudflare Pages**.
+Los datos viven en **Firebase** (Auth + Firestore), los archivos pesados en **Cloudflare R2** y la hoja de
+seguimiento y los correos en **Google Apps Script + Google Sheets**, que envía por **Brevo** desde `info@deltacor.es`.
 
 ```mermaid
 flowchart LR
-  Browser["Navegador cliente (index.html + src/*.js)"]
-  Static["Hosting estático (GitHub Pages → Cloudflare Pages) / server.js"]
-  R2["Cloudflare R2 (fotos) vía Pages Functions"]
-  Auth["Firebase Auth (Google + Email/Link)"]
+  Browser["Navegador (index.html + assets/js/*.js)"]
+  Pages["Cloudflare Pages (dist/ + _headers)"]
+  Fn["Pages Functions (functions/)"]
+  R2["Cloudflare R2 · deltacor-fotos<br/>fotos/ planos/ certificados/ modelos3d/"]
+  Auth["Firebase Auth (Google + correo)"]
   FS["Cloud Firestore (firestore.rules)"]
-  GAS["Google Apps Script v4.9 (Web App)"]
-  Sheets["Google Sheets (Promos + Archivo + Suscriptores + Consultas)"]
-  W3F["Web3Forms API (respaldo)"]
+  GAS["Google Apps Script v5.0"]
+  Sheets["Google Sheets (promociones, Archivo, Suscriptores, Consultas)"]
+  Brevo["Brevo (remitente info@deltacor.es)"]
+  Gmail["Gmail / MailApp (respaldo)"]
+  W3F["Web3Forms (respaldo)"]
+  GH["GitHub Actions"]
 
-  Browser -->|HTML / ES Modules / Assets| Static
-  Browser -->|Login / ID Token / Claims| Auth
-  Browser -->|Lectura catálogo / Solicitudes / Admin CRUD| FS
-  Browser -->|POST + Firebase ID Token| GAS
-  GAS -->|Verifica ID Token + Claims /admins| Auth
-  GAS -->|Valida /admins en Firestore| FS
-  GAS -->|Lectura/Escritura + MailApp| Sheets
-  Browser -->|Consultas, chat y lista de espera (contact_message)| GAS
-  Browser -->|Respaldo si Apps Script no responde| W3F
-  Browser -->|Subida de fotos (admin + ID Token)| R2
-  R2 -->|Verifica ID Token + /admins| Auth
+  Browser -->|HTML, JS, CSS| Pages
+  Browser -->|Login / ID Token| Auth
+  Browser -->|Catálogo, solicitudes, visitas, admin| FS
+  Browser -->|Subir / borrar archivos (admin + ID Token)| Fn
+  Browser -->|Ver fotos, planos, PDF, modelos 3D| Fn
+  Fn -->|Verifica token y /admins| Auth
+  Fn --> R2
+  Browser -->|POST + ID Token / consultas públicas| GAS
+  GAS -->|Verifica token y /admins| Auth
+  GAS --> Sheets
+  GAS --> Brevo
+  GAS -.->|si Brevo falla| Gmail
+  Browser -.->|si Apps Script no responde| W3F
+  GH -->|Cada día: deploy hook| Pages
 ```
 
----
-
-## 2. Mapa de dependencias y servicios externos
-
-| Servicio | Archivo(s) donde se integra | Funcionalidades que dependen del servicio | Estado actual |
-|---|---|---|---|
-| **Firebase Auth** (SDK 13.4.0) | `index.html`, `src/config.js` | Inicio de sesión Google y Email/Contraseña, verificación de correo por enlace, recuperación de contraseña, emisión de ID Tokens y lectura de Custom Claims (`getIdTokenResult`). | Operativo (verificación por enlace, no OTP). |
-| **Cloud Firestore** | `index.html`, `firestore.rules` | Persistencia en nube de `promociones`, `viviendas`, `consejos`, `config/siteContent`, `config/general` (solo admin), `admins`, `solicitudes` y `suscriptores` con caché local multipestaña. | Operativo; requiere publicar `firestore.rules` actualizado en Firebase Console. |
-| **Firebase Analytics** | `index.html` | Métricas de uso cargadas de forma diferida **solo** si el usuario acepta cookies analíticas (`inv-ck === 'all'`). | Operativo y condicionado a consentimiento. |
-| **Google Apps Script v4.8 + Google Sheets** | `index.html`, `src/apps-script-template.js` | Sincronización de candidaturas por pestaña de promoción, pestaña `Archivo`, pestaña `Suscriptores` y envío de correos HTML de cambio de estado / alertas. | Código v4.8 listo en repo; requiere actualización manual en Google Apps Script. |
-| **Web3Forms** | `index.html`, `src/config.js` | Respaldo de correo para consulta rápida, chat, lista de espera y aviso de candidatura cuando Apps Script v4.9 (`contact_message`) no está desplegado o no responde; respaldo del alta de suscriptores. | Operativo como respaldo (clave pública de envío de formulario). |
-| **Cloudflare Pages + R2** | `functions/`, `src/cloudflare/photo-upload.js` | Hosting definitivo y subida de fotos del panel a R2 (solo administradores verificados con ID Token de Firebase). El panel detecta `GET /api/upload` y, si no existe, usa Data URLs en Firestore. | Preparado; se activa al publicar en Cloudflare Pages con el binding `PHOTOS` (ver `MANUAL-CLOUDFLARE.md`). |
-| **OpenStreetMap / Google Maps** | `index.html`, `src/security.js` | Embebido `<iframe>` de ubicación de promociones validado mediante `isSafeMapUrl` (solo HTTPS y hosts permitidos). | Operativo. |
-| **Express (`server.js`)** | `server.js`, `src/server-security.js` | Servidor HTTP opcional con CSP SHA-256, compresión Brotli/Gzip, ETag, redirección HTTPS y rate limiting. | Opcional (en despliegues estáticos se usa `dist/` generado por `scripts/build-static.mjs`). |
-| **Firebase Storage** | *No utilizado* | Sustituido por Cloudflare R2. Sin R2, las fotos se almacenan como assets estáticos, URLs HTTPS o Data URLs WebP/JPEG comprimidas en cliente (≤ 260 KB). | No integrado. |
+**Cómo se publica:** cada fusión en `main` hace que Cloudflare ejecute `npm run build:cloudflare` (lint + tests +
+`dist/`). En el build se leen los datos públicos de Firestore para generar la portada pre-generada, las páginas SEO y
+el `sitemap.xml`. GitHub Actions lanza además una reconstrucción diaria (04:37 UTC) y publica en GitHub Pages solo una
+redirección de `github.io` a `deltacor.es`.
 
 ---
 
-## 3. Funcionalidades reales vs. simulaciones o partes incompletas
+## 2. Servicios externos
 
-Durante la auditoría técnica se verificó qué partes son reales y cuáles dependen de terceros o datos iniciales:
-
-1. **Reales y operativas:**
-   - Autenticación Firebase (Google y correo/contraseña), persistencia de sesión, verificación por enlace y recuperación de contraseña.
-   - CRUD completo de promociones, viviendas/naves, blog/consejos, administradores y contenidos web en Cloud Firestore.
-   - Flujo completo de candidaturas, Área de clientes (*Mis solicitudes* e *Historial*), archivo/restauración y exportación CSV.
-   - Sincronización bidireccional de estado hacia Google Sheets y correos HTML mediante Google Apps Script.
-   - Compresión, validación binaria (*magic bytes*) y vista previa de fotografías en el navegador.
-2. **Datos semilla / demostración (`seedViviendas`):**
-   - Existen 45 viviendas semilla de `Residencial Cadmia` y 6 imágenes estáticas en `assets/demo/*.webp` que actúan como respaldo inicial cuando Firestore no tiene aún catálogo propio o está sin conexión.
-   - Las URLs por defecto de Rentger (`https://app.rentger.com/candidatura/deltacor-cadmia-ref-XX`) son plantillas editables por cada vivienda en el panel admin (no existe integración API directa con Rentger).
-3. **Verificación de correo:**
-   - Se emplea **enlace de verificación de Firebase Auth**, NO verificación mediante código numérico OTP.
-
----
-
-## 4. Modularización ejecutada y hoja de ruta progresiva
-
-Para reducir el acoplamiento de `index.html` sin arriesgar las funcionalidades activas ni romper la compatibilidad *zero-build*, se inició una extracción gradual y reversible bajo `src/`:
-
-### Fase 1 — Completada en esta auditoría
-
-| Módulo | Responsabilidad | Beneficio directo |
+| Servicio | Dónde se integra | Para qué |
 |---|---|---|
-| [`src/config.js`](./src/config.js) | Configuración Firebase, integraciones, rutas permitidas, títulos y cabeceras de Sheets con soporte de override por entorno (`__DELTACOR_CONFIG__`). | Punto único de configuración preparado para dev, staging y futuro dominio OVH. |
-| [`src/security.js`](./src/security.js) | `sha256Hex`, `esc`, validación de URLs/mapas/imágenes, sanitización contra *formula injection*, DNI/NIE/Pasaporte, teléfono/email y validación binaria *magic bytes* + dimensiones. | Lógica crítica 100 % pura y verificada mediante tests unitarios. |
-| [`src/solicitations.js`](./src/solicitations.js) | Normalización de estados, estado global, ciclo de vida (`getSolLifecycle`) y particionado activo/histórico. | Elimina duplicidades y regresiones entre Área de clientes, Admin y Sheets. |
-| [`src/apps-script-template.js`](./src/apps-script-template.js) | Plantilla Google Apps Script v4.8 cargada mediante `import()` diferido solo cuando un administrador copia el script. | Reduce **~76 KB** de descarga/parseo inicial de `index.html` a todos los visitantes públicos (de 728 KB a 652 KB). |
-| [`src/server-security.js`](./src/server-security.js) | Cálculo automático de hashes SHA-256 para CSP, sanitización de rutas, validación de `Host`/CORS y rate limiter con memoria acotada. | Compartido entre `server.js`, `scripts/build-static.mjs` y `tests/server-security.test.mjs`. |
+| **Cloudflare Pages** | `dist/`, `_headers`, `404.html` | Hosting de `deltacor.es`, cabeceras de seguridad y CSP con hashes |
+| **Pages Functions + R2** | `functions/`, `src/cloudflare/photo-upload.js` | `POST/DELETE /api/upload` (solo admin con token de Firebase verificado) y lectura en `/fotos/`, `/planos/`, `/certificados/` y `/modelos3d/`. Bucket `deltacor-fotos`, binding `PHOTOS` |
+| **Firebase Auth** (SDK 13.4.0) | `assets/js/app.js`, `src/config.js` | Inicio de sesión con Google o correo, verificación por enlace, recuperación de contraseña, Custom Claims |
+| **Cloud Firestore** | `assets/js/*.js`, `firestore.rules` | `promociones`, `viviendas`, `consejos`, `config/siteContent`, `config/general` (solo admin), `admins`, `solicitudes`, `suscriptores`, `visitSlots`, `visitInvites` |
+| **Firebase Analytics** | `assets/js/app.js` | Solo si el usuario acepta las cookies analíticas |
+| **Google Apps Script v5.0 + Sheets** | `src/apps-script-template.js` | Hoja por promoción, `Archivo`, `Suscriptores`, `Consultas`; correos de estado, visitas, alertas y consultas |
+| **Brevo** | Propiedades del Apps Script | Envío de los correos automáticos desde `info@deltacor.es`. Si falla, Gmail |
+| **Web3Forms** | `src/config.js` | Solo respaldo de los formularios públicos si Apps Script no responde |
+| **OVH** | Fuera del código | Dominio `deltacor.es` y correo `info@deltacor.es` (Zimbra Starter). DNS en Cloudflare |
+| **OpenStreetMap / Google Maps** | `src/security.js` (`isSafeMapUrl`) | Mapa de ubicación (solo HTTPS y hosts permitidos) |
+| **three.js 0.170** | `assets/vendor/`, `assets/js/viewer3d.js` | Visor de recorridos 3D (se carga solo al abrirlo) |
+| **Rentger** | Enlace por vivienda | Fase documental tras la preaprobación (solo enlace, sin integración por API) |
+| **Express (`server.js`)** | `server.js`, `src/server-security.js` | Opcional, para un hosting propio. No se usa en producción |
 
-### Fases 2 y 3 — Recomendadas para iteraciones futuras (sin riesgo de ruptura)
+---
 
-```text
-src/
-├── firebase/
-│   ├── client.js          # Inicialización Firebase App/Auth/Firestore/Analytics
-│   ├── auth-service.js    # Login, registro, verificación, Custom Claims y manejo de errores
-│   └── repository.js      # Operaciones CRUD sobre colecciones Firestore
-├── integrations/
-│   ├── sheets-service.js  # Cliente postToAppsScript, cola incremental y comprobación de versión
-│   └── mail-service.js    # Relé Web3Forms y plantillas de notificación
-├── domain/
-│   ├── promos.js          # Normalización y gestión de promociones
-│   ├── units.js           # Inventario de viviendas/naves y cálculo de disponibilidad
-│   └── media.js           # Compresión de imágenes y validación de ficheros
-├── ui/
-│   ├── router.js          # Enrutador SPA y navegación accesible
-│   ├── client-area.js     # Vistas de Mis solicitudes e Historial
-│   ├── admin-panel.js     # Sub-vistas del panel de administración
-│   └── floating-chat.js   # Calculadora de solvencia (renta ≤ 40 %) y consulta por correo
-└── styles/
-    └── main.css           # Extracción progresiva del bloque <style> para endurecer style-src CSP
-```
+## 3. Código del navegador
 
-Cada extracción debe seguir el mismo patrón verificado en Fase 1: crear el módulo ES puro, incluirlo en `PUBLIC_FILES` (`scripts/build-static.mjs`) y `PUBLIC_SRC_MODULES` (`src/server-security.js`), añadir pruebas en `tests/`, compilar `dist/` y validar la suite E2E completa.
+| Archivo | Qué contiene | Cuándo se carga |
+|---|---|---|
+| `index.html` | Estructura, metadatos y portada pre-generada (contenido real sin JavaScript) | Siempre |
+| `assets/js/app.js` | Web pública: catálogo, fichas, alzado, planos, favoritas y comparador, solicitud, Área de clientes, visitas | Siempre |
+| `assets/js/admin.js` | Panel de administración completo | Solo al entrar en `#admin` |
+| `assets/js/viewer3d.js` + three.js | Visor 3D (maqueta y paseo) | Solo al pulsar «Ver en 3D» |
+| `assets/css/styles.css` | Estilos (modo claro y oscuro, protegido contra el modo oscuro forzado) | Siempre |
+| `src/*.js` | Lógica pura compartida y probada: configuración, seguridad, solicitudes, viviendas, visitas, modelos 3D | Según se necesite |
+| `src/apps-script-template.js` | Código del Apps Script, para copiarlo desde el panel | Solo cuando el admin lo copia |
+
+La lógica sensible (validaciones, estados, visitas, formato 3D, subida a R2) vive en módulos puros de `src/` con
+pruebas en `tests/`. Al añadir un archivo público hay que incluirlo en `PUBLIC_FILES` (`scripts/build-static.mjs`);
+lo que no está en esa lista no se publica.
+
+---
+
+## 4. Datos reales y de ejemplo
+
+- **Reales:** autenticación, CRUD de promociones, viviendas, consejos, administradores y textos; solicitudes,
+  Área de clientes, visitas, archivo y exportación CSV; sincronización con Sheets y correos; archivos en R2.
+- **De ejemplo / respaldo:** viviendas semilla de «Residencial Cadmia» e imágenes `assets/demo/*.webp`, que se usan
+  solo si Firestore aún no tiene datos o no responde, y el modelo 3D de ejemplo
+  `assets/modelos/demo-piso-2-dormitorios.json`, que se puede asignar desde el panel pero no borrar.
+- **Fotos antiguas:** las subidas antes de activar R2 están dentro de Firestore como imágenes comprimidas y siguen
+  funcionando. En las páginas SEO se convierten en archivos de imagen reales.
+
+---
+
+## 5. Posibles mejoras (sin urgencia)
+
+- Separar `assets/js/app.js` (~460 KB) y `admin.js` (~310 KB) en módulos más pequeños, con pruebas, siguiendo el
+  patrón de `src/`.
+- Quitar `'unsafe-inline'` de `style-src` moviendo los atributos `style="…"` a clases de `styles.css`.
+- Alojar las fuentes en el propio dominio en vez de Google Fonts (ver [SECURITY.md](./SECURITY.md)).

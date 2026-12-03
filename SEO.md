@@ -29,20 +29,24 @@ Cada página lleva título y descripción propios, `canonical`, datos estructura
 
 Código: `scripts/seo-pages.mjs` · pruebas: `tests/seo-pages.test.mjs` · local: `SEO_PAGES=1 node scripts/build-static.mjs`.
 
-## Con el dominio propio (Cloudflare Pages)
+## En Cloudflare Pages (configurado)
 
-- El comando de build `npm run build:cloudflare` ya genera estas páginas.
-- Para la publicación diaria en Cloudflare: **Workers & Pages → tu proyecto → Settings → Builds → Deploy hooks**
-  → crea uno (rama `main`), copia la URL y guárdala en GitHub → *Settings → Secrets and variables → Actions →
-  New repository secret* con el nombre `CF_PAGES_DEPLOY_HOOK`. El workflow la llama cada día.
+- El comando de build `npm run build:cloudflare` genera estas páginas.
+- Publicación diaria: *deploy hook* de Cloudflare (**Workers & Pages → deltacor-properties-sl → Settings → Builds →
+  Deploy hooks**, rama `main`) guardado en GitHub como secreto `CF_PAGES_DEPLOY_HOOK`. El workflow lo llama cada día.
+  Si se crea uno nuevo, el propietario lo pega directamente en GitHub (nunca en el chat ni en el código).
+- Nombre del sitio en Google: «DELTACOR PROPERTIES S.L.» (datos `WebSite` en `index.html`) y favicon de 192 px.
 
 ## Lo que hay que hacer fuera de la web (gratis)
 
-1. **Google Search Console** (search.google.com/search-console): añade el dominio, verifícalo y envía
-   `https://www.tudominio.es/sitemap.xml`. Ahí verás por qué búsquedas apareces y si hay errores.
+1. **Google Search Console** (search.google.com/search-console): `deltacor.es` ya está verificado (registro TXT en
+   Cloudflare: **no lo borres**). Envía o revisa `https://deltacor.es/sitemap.xml`. Ahí verás por qué búsquedas
+   apareces y si hay errores.
 2. **Perfil de Empresa de Google** (google.com/business): gratuito. Dirección o zona de servicio, teléfono,
    horario, fotos y enlace a la web. Pide **reseñas** a inquilinos satisfechos.
 3. **Enlaces externos**: anuncios en Idealista/Fotocasa con enlace a la web, enlace en la bio de Instagram,
    menciones en prensa local o en la web de la constructora.
 4. **Blog («Consejos»)**: 1–2 artículos al mes sobre lo que busca la gente (requisitos para alquilar,
    solvencia, vivir en Móstoles, obra nueva vs segunda mano).
+5. **Redes**: el Reel de presentación y los recorridos 3D son buen contenido para Instagram, con enlace a
+   `deltacor.es` en la bio.
