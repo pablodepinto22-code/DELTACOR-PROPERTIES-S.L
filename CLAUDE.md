@@ -7,6 +7,14 @@ Tests: `npm test`. Build: `npm run build:cloudflare`.
 
 El propietario escribe en español: responde en español, con mensajes cortos y pasos concretos.
 
+**Nunca** pidas que se peguen claves, tokens ni *deploy hooks* en el chat. En Cloudflare DNS **no borres** el TXT
+de Google Search Console ni los registros de correo. Pide confirmación antes de borrar nada.
+
+## Traslado del repositorio a la organización (y privado)
+
+Si el usuario pide hacer el traslado de GitHub, sigue **[`TRASLADO-GITHUB.md`](./TRASLADO-GITHUB.md)** paso a paso.
+Explica qué pulsar, espera su confirmación y haz con un PR los cambios de código (paso 2).
+
 ## Generador 3D de tipologías (plano → modelo JSON)
 
 Cuando el usuario envíe el **plano de una tipología** (imagen o PDF) para hacer su recorrido 3D, el trabajo es
