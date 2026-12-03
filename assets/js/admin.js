@@ -29,7 +29,16 @@ import {
   sanitizeSheetName,
   isAllowedImageExtension,
   verifyImageMagicBytes,
-  validateImageDimensions
+  validateImageDimensions,
+  richTextToHtml,
+  normalizeRichText,
+  toggleRichBullets,
+  getLegalDoc,
+  legalDocToHtml,
+  normalizeLegalDoc,
+  parseLegalOutline,
+  stripLegalNumber,
+  toRoman
 } from "../../src/security.js";
 import {
   normSolStatus,
@@ -388,6 +397,83 @@ async function previewModel3d(ref, { container = null, subtitle = 'Previsualizac
     console.warn('No se pudo abrir el visor 3D:', err);
     notify('No se pudo abrir el visor 3D.');
   }
+}
+
+// ---------------------------------------------------------------------------
+// Editores de texto con formato sencillo (aviso legal, quiénes somos, consejos).
+// Cada <textarea data-rich> recibe altura automática, botón «Viñetas», botón
+// «Ordenar texto» (quita espacios sobrantes y unifica viñetas) y vista previa con
+// el mismo formato que la web pública (richTextToHtml de src/security.js).
+// ---------------------------------------------------------------------------
+const RICH_HINT = 'Lista: empieza cada línea con «- ». Párrafo nuevo: deja una línea en blanco. «Etiqueta:» al principio sale en negrita.';
+
+function autosizeRichTextarea(ta) {
+  const min = Number(ta.dataset.minRows) || 3;
+  const lines = ta.value.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 90)), 0);
+  ta.rows = Math.min(18, Math.max(min, lines + 1));
+  if (ta.offsetParent) {
+    ta.style.height = 'auto';
+    ta.style.height = `${Math.min(ta.scrollHeight + 2, 640)}px`;
+  }
+}
+
+function enhanceRichTextareas(root) {
+  if (!root) return;
+  root.querySelectorAll('textarea[data-rich]').forEach(ta => {
+    if (ta.dataset.richReady) return;
+    ta.dataset.richReady = '1';
+    ta.dataset.minRows = ta.getAttribute('rows') || '3';
+    const tools = document.createElement('div');
+    tools.className = 'rt-tools';
+    tools.innerHTML = `
+      <button type="button" class="btn g sm" data-rt="bullets" title="Pone o quita «- » al principio de las líneas seleccionadas (o de todas si no hay selección)">• Viñetas</button>
+      <button type="button" class="btn g sm" data-rt="tidy" title="Quita espacios sobrantes, unifica las viñetas y deja una sola línea en blanco entre párrafos">Ordenar texto</button>
+      <button type="button" class="btn g sm" data-rt="preview" aria-expanded="false">Vista previa</button>
+      <span class="rt-hint">${esc(RICH_HINT)}</span>`;
+    const preview = document.createElement('div');
+    preview.className = 'rt-preview';
+    preview.hidden = true;
+    preview.innerHTML = '<span class="rt-preview-tag">Así se verá en la web</span><div class="rt"></div>';
+    (ta.closest('label') || ta).after(tools, preview);
+    const previewBody = preview.querySelector('.rt');
+    const refresh = () => {
+      autosizeRichTextarea(ta);
+      if (!preview.hidden) previewBody.innerHTML = richTextToHtml(ta.value) || '<p><em>(vacío)</em></p>';
+    };
+    const setValue = (value, selStart, selEnd) => {
+      ta.value = value;
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      ta.focus();
+      if (selStart !== undefined) ta.setSelectionRange(selStart, selEnd);
+    };
+    tools.addEventListener('click', e => {
+      const btn = e.target.closest('[data-rt]');
+      if (!btn) return;
+      e.preventDefault();
+      const kind = btn.dataset.rt;
+      if (kind === 'preview') {
+        preview.hidden = !preview.hidden;
+        btn.setAttribute('aria-expanded', String(!preview.hidden));
+        btn.textContent = preview.hidden ? 'Vista previa' : 'Ocultar vista previa';
+        refresh();
+      } else if (kind === 'tidy') {
+        setValue(normalizeRichText(ta.value));
+      } else if (kind === 'bullets') {
+        const v = ta.value;
+        let a = ta.selectionStart ?? 0;
+        let b = ta.selectionEnd ?? 0;
+        if (a === b) { a = 0; b = v.length; } // sin selección: todo el texto
+        a = a > 0 ? v.lastIndexOf('\n', a - 1) + 1 : 0;
+        const endNl = v.indexOf('\n', Math.max(a, b - 1));
+        b = endNl === -1 ? v.length : endNl;
+        const middle = toggleRichBullets(v.slice(a, b));
+        setValue(v.slice(0, a) + middle + v.slice(b), a, a + middle.length);
+      }
+    });
+    ta.addEventListener('input', refresh);
+    ta.addEventListener('focus', () => autosizeRichTextarea(ta));
+    autosizeRichTextarea(ta);
+  });
 }
 
 const model3dDate = iso => {
@@ -5068,7 +5154,7 @@ function renderAdmin(subTab) {
               <img id="bImgPreview" class="blog-cover" ${editingPost?.image && isSafeImageSrc(editingPost.image) ? `src="${esc(editingPost.image)}"` : ''} alt="Portada" decoding="async" style="max-height:150px;margin:0 0 12px">
             </div>
             <label>Contenido *
-              <textarea id="bBody" rows="6" required placeholder="Escribe aquí el consejo práctico...">${esc(editingPost?.body || '')}</textarea>
+              <textarea id="bBody" rows="6" required data-rich placeholder="Escribe aquí el consejo práctico...">${esc(editingPost?.body || '')}</textarea>
             </label>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               <button class="btn sm" type="submit" id="blogSubmitBtn">${editingPost ? 'Guardar cambios' : 'Publicar en la web'}</button>
@@ -5109,6 +5195,7 @@ function renderAdmin(subTab) {
         else imgEl.removeAttribute('src');
       };
 
+      enhanceRichTextareas($('bBody')?.closest('form') || document);
       let bImgTimer = 0;
       $('bImg').oninput = () => {
         clearTimeout(bImgTimer);
@@ -5149,7 +5236,7 @@ function renderAdmin(subTab) {
         const title = $('bTitle').value.trim();
         const cat = $('bCat').value.trim() || 'Guía Inquilinos';
         const date = $('bDate').value.trim() || defaultDate;
-        const bodyTxt = $('bBody').value.trim();
+        const bodyTxt = normalizeRichText($('bBody').value);
         const imgRaw = $('bImg').value.trim();
         if (title.length < 3) {
           notify('Escribe un título válido para el artículo');
@@ -5425,10 +5512,10 @@ function renderAdmin(subTab) {
             <input id="scAboutTitle" required value="${esc(sc.aboutTitle)}">
           </label>
           <label>Párrafo 1
-            <textarea id="scAboutP1" rows="2" required>${esc(sc.aboutP1)}</textarea>
+            <textarea id="scAboutP1" rows="3" required data-rich>${esc(sc.aboutP1)}</textarea>
           </label>
           <label>Párrafo 2 (opcional)
-            <textarea id="scAboutP2" rows="2">${esc(sc.aboutP2)}</textarea>
+            <textarea id="scAboutP2" rows="3" data-rich>${esc(sc.aboutP2)}</textarea>
           </label>
           <div class="edit-grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));margin-top:8px">
             ${sc.aboutBullets.map((b, idx) => `
@@ -5478,17 +5565,19 @@ function renderAdmin(subTab) {
 
       <div class="panel">
         <h3>6. Aviso Legal, Privacidad y Cookies</h3>
-        <div style="margin-top:12px">
-          <label>1. Titularidad (LSSI-CE)
-            <textarea id="scLegTit" rows="2" required>${esc(sc.legalTitular)}</textarea>
-          </label>
-          <label>2. Protección de Datos (RGPD y LOPDGDD)
-            <textarea id="scLegRgpd" rows="3" required>${esc(sc.legalRgpd)}</textarea>
-          </label>
-          <label>3. Política de Cookies
-            <textarea id="scLegCook" rows="2" required>${esc(sc.legalCookies)}</textarea>
-          </label>
+        <p class="m" style="margin-top:4px">Títulos principales (I, II, III…) con sus subtítulos (1, 2, 3…). <b>La numeración se pone sola</b>: escribe solo el texto. Puedes añadir, subir, bajar o eliminar apartados.</p>
+        <div id="legalEd" class="legal-ed"></div>
+        <div class="legal-ed-actions">
+          <button type="button" class="btn g sm" id="legalAddSec">+ Añadir título principal</button>
+          <button type="button" class="btn g sm" id="legalPreviewBtn" aria-expanded="false">Vista previa del aviso legal</button>
         </div>
+        <div id="legalPreview" class="rt-preview legal" hidden></div>
+        <details class="legal-ed-import">
+          <summary>¿Lo tienes en Word? Pégalo entero y se separa solo</summary>
+          <p class="m">Cada título principal en su línea con número romano («I. Aviso legal») y cada subtítulo en su línea con número («1. Titular y contacto»). Debajo de cada subtítulo, su texto. <b>Sustituye los apartados de arriba</b> (no se publica hasta que pulses «Guardar cambios en la web»).</p>
+          <textarea id="legalImportTxt" rows="8" placeholder="I. Aviso legal&#10;1. Titular y contacto&#10;Deltacor Properties S.L. …&#10;2. Objeto y uso&#10;…&#10;II. Política de privacidad&#10;1. Normativa y responsable&#10;…"></textarea>
+          <button type="button" class="btn g sm" id="legalImportBtn" style="margin-top:8px">Convertir en apartados</button>
+        </details>
       </div>
 
       <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
@@ -5579,6 +5668,132 @@ function renderAdmin(subTab) {
       };
     };
 
+    // --- Aviso legal por apartados: títulos principales (I, II…) con subtítulos (1, 2…) ---
+    let legalDraft = getLegalDoc(sc).map(sec => ({ title: sec.title, items: sec.items.map(it => ({ ...it })) }));
+    if (!legalDraft.length) legalDraft = [{ title: '', items: [{ title: '', body: '' }] }];
+    const legalEd = $('legalEd');
+    const legalPreview = $('legalPreview');
+    const legalHasText = sec => !!(sec.title.trim() || sec.items.some(it => it.title.trim() || it.body.trim()));
+    const refreshLegalPreview = () => {
+      if (!legalPreview.hidden) legalPreview.innerHTML = '<span class="rt-preview-tag">Así se verá en la web</span>' + (legalDocToHtml(legalDraft) || '<p><em>(vacío)</em></p>');
+    };
+    const renumberLegal = () => {
+      legalEd.querySelectorAll('.legal-ed-sec').forEach(secEl => {
+        let n = 0;
+        secEl.querySelectorAll('.legal-ed-item').forEach(itEl => {
+          const has = !!itEl.querySelector('input[data-k="item"]').value.trim();
+          itEl.querySelector('[data-subnum]').textContent = has ? `${++n}.` : '·';
+        });
+      });
+    };
+    const legalBtn = (act, label, title, disabled = false, extra = '') => `<button type="button" class="btn g sm${extra}" data-act="${act}" title="${esc(title)}" aria-label="${esc(title)}"${disabled ? ' disabled' : ''}>${label}</button>`;
+    const renderLegalEd = (focusSel = '') => {
+      const last = legalDraft.length - 1;
+      legalEd.innerHTML = legalDraft.map((sec, si) => {
+        const r = toRoman(si + 1);
+        const items = sec.items.map((it, ii) => `
+          <div class="legal-ed-item" data-ii="${ii}">
+            <div class="legal-ed-row">
+              <span class="legal-ed-num" data-subnum>·</span>
+              <input data-k="item" maxlength="200" value="${esc(it.title)}" placeholder="Subtítulo (p. ej. Titular y contacto)" aria-label="Subtítulo ${ii + 1} de ${r}">
+              <span class="legal-ed-btns">
+                ${legalBtn('item-up', '↑', `Subir el subtítulo ${ii + 1} de ${r}`, ii === 0)}
+                ${legalBtn('item-down', '↓', `Bajar el subtítulo ${ii + 1} de ${r}`, ii === sec.items.length - 1)}
+                ${legalBtn('item-del', 'Quitar', `Quitar el subtítulo ${ii + 1} de ${r}`, false, ' legal-ed-del')}
+              </span>
+            </div>
+            <label class="legal-ed-body">Texto
+              <textarea data-k="body" data-rich rows="3">${esc(it.body)}</textarea>
+            </label>
+          </div>`).join('');
+        return `
+        <fieldset class="legal-ed-sec" data-si="${si}">
+          <div class="legal-ed-row legal-ed-main">
+            <span class="legal-ed-num">${r}.</span>
+            <input data-k="sec" maxlength="200" value="${esc(sec.title)}" placeholder="Título principal (p. ej. Aviso legal)" aria-label="Título principal ${r}">
+            <span class="legal-ed-btns">
+              ${legalBtn('sec-up', '↑', `Subir el título ${r}`, si === 0)}
+              ${legalBtn('sec-down', '↓', `Bajar el título ${r}`, si === last)}
+              ${legalBtn('sec-del', 'Eliminar', `Eliminar el título ${r} y sus subtítulos`, false, ' legal-ed-del')}
+            </span>
+          </div>
+          ${items}
+          <button type="button" class="btn g sm legal-ed-add" data-act="item-add">+ Añadir subtítulo en ${r}</button>
+        </fieldset>`;
+      }).join('') || '<p class="m">No hay apartados. Pulsa «+ Añadir título principal».</p>';
+      renumberLegal();
+      enhanceRichTextareas(legalEd);
+      refreshLegalPreview();
+      if (focusSel) legalEd.querySelector(focusSel)?.focus();
+    };
+    legalEd.addEventListener('input', e => {
+      const el = e.target;
+      const secEl = el.closest('[data-si]');
+      if (!secEl || !el.dataset.k) return;
+      const sec = legalDraft[Number(secEl.dataset.si)];
+      if (el.dataset.k === 'sec') sec.title = el.value;
+      else {
+        const it = sec.items[Number(el.closest('[data-ii]').dataset.ii)];
+        if (el.dataset.k === 'item') { it.title = el.value; renumberLegal(); } else it.body = el.value;
+      }
+      refreshLegalPreview();
+    });
+    legalEd.addEventListener('click', e => {
+      const btn = e.target.closest('button[data-act]');
+      if (!btn) return;
+      e.preventDefault();
+      const si = Number(btn.closest('[data-si]').dataset.si);
+      const sec = legalDraft[si];
+      const ii = Number(btn.closest('[data-ii]')?.dataset.ii);
+      const swap = (arr, i, j) => { [arr[i], arr[j]] = [arr[j], arr[i]]; };
+      const act = btn.dataset.act;
+      if (act === 'sec-up' || act === 'sec-down') {
+        const to = act === 'sec-up' ? si - 1 : si + 1;
+        swap(legalDraft, si, to);
+        renderLegalEd(`[data-si="${to}"] [data-act="${act}"]:not([disabled]), [data-si="${to}"] input[data-k="sec"]`);
+      } else if (act === 'sec-del') {
+        const name = stripLegalNumber(sec.title) || `${toRoman(si + 1)}`;
+        if (legalHasText(sec) && !window.confirm(`¿Eliminar el título «${name}» y sus ${sec.items.length} subtítulo(s)?\n\nNo se borra de la web hasta que pulses «Guardar cambios en la web».`)) return;
+        legalDraft.splice(si, 1);
+        renderLegalEd(`[data-si="${Math.max(0, si - 1)}"] input[data-k="sec"]`);
+      } else if (act === 'item-add') {
+        sec.items.push({ title: '', body: '' });
+        renderLegalEd(`[data-si="${si}"] [data-ii="${sec.items.length - 1}"] input[data-k="item"]`);
+      } else if (act === 'item-up' || act === 'item-down') {
+        const to = act === 'item-up' ? ii - 1 : ii + 1;
+        swap(sec.items, ii, to);
+        renderLegalEd(`[data-si="${si}"] [data-ii="${to}"] input[data-k="item"]`);
+      } else if (act === 'item-del') {
+        const it = sec.items[ii];
+        if ((it.title.trim() || it.body.trim()) && !window.confirm(`¿Quitar el subtítulo «${stripLegalNumber(it.title) || 'sin título'}» y su texto?`)) return;
+        sec.items.splice(ii, 1);
+        renderLegalEd(`[data-si="${si}"] [data-act="item-add"]`);
+      }
+    });
+    $('legalAddSec').onclick = () => {
+      legalDraft.push({ title: '', items: [{ title: '', body: '' }] });
+      renderLegalEd(`[data-si="${legalDraft.length - 1}"] input[data-k="sec"]`);
+    };
+    $('legalPreviewBtn').onclick = () => {
+      legalPreview.hidden = !legalPreview.hidden;
+      $('legalPreviewBtn').setAttribute('aria-expanded', String(!legalPreview.hidden));
+      $('legalPreviewBtn').textContent = legalPreview.hidden ? 'Vista previa del aviso legal' : 'Ocultar vista previa';
+      refreshLegalPreview();
+    };
+    $('legalImportBtn').onclick = () => {
+      const parsed = parseLegalOutline($('legalImportTxt').value);
+      if (!parsed.length) { notify('Pega primero el texto del aviso legal'); $('legalImportTxt').focus(); return; }
+      const nSub = parsed.reduce((n, sec) => n + sec.items.filter(it => it.title).length, 0);
+      if (legalDraft.some(legalHasText) && !window.confirm(`Se han encontrado ${parsed.length} título(s) principal(es) y ${nSub} subtítulo(s).\n\n¿Sustituir los apartados actuales del editor?`)) return;
+      legalDraft = parsed.map(sec => ({ title: sec.title, items: sec.items.map(it => ({ ...it })) }));
+      $('legalImportTxt').value = '';
+      $('legalImportTxt').closest('details').open = false;
+      renderLegalEd('[data-si="0"] input[data-k="sec"]');
+      notify(`Aviso legal separado en ${parsed.length} títulos y ${nSub} subtítulos. Revísalo y pulsa «Guardar cambios en la web».`);
+    };
+    renderLegalEd();
+
+    enhanceRichTextareas($('siteContentForm'));
     $('siteContentForm').onsubmit = async e => {
       e.preventDefault();
       const mapUrl = $('scMapUrl').value.trim();
@@ -5599,7 +5814,7 @@ function renderAdmin(subTab) {
       }
 
       // Campos obligatorios: se avisa en lugar de rellenarlos en silencio con el texto de fábrica
-      const requiredIds = ['scHeroTag', 'scHeroTitle', 'scHeroSubtitle', 'scPromoName', 'scAboutTitle', 'scAboutP1', 'scOffTitle', 'scOffEmail', 'scLegTit', 'scLegRgpd', 'scLegCook',
+      const requiredIds = ['scHeroTag', 'scHeroTitle', 'scHeroSubtitle', 'scPromoName', 'scAboutTitle', 'scAboutP1', 'scOffTitle', 'scOffEmail',
         ...[0, 1, 2, 3].flatMap(i => [`scCalT_${i}`, `scCalD_${i}`, `scCondT_${i}`, `scCondD_${i}`])];
       const emptyField = requiredIds.map(id => $(id)).find(el => el && !el.value.trim());
       if (emptyField) {
@@ -5612,6 +5827,28 @@ function renderAdmin(subTab) {
       if (igTyped && !isSafeHttpUrl(igTyped)) {
         notify('El enlace de Instagram debe ser una dirección https:// válida');
         $('scInstagramUrl').focus();
+        return;
+      }
+      // Aviso legal: cada título principal con nombre y cada subtítulo con su texto
+      for (let si = 0; si < legalDraft.length; si++) {
+        const sec = legalDraft[si];
+        if (!legalHasText(sec)) continue;
+        if (!stripLegalNumber(sec.title)) {
+          notify(`Falta el texto del título principal ${toRoman(si + 1)} del aviso legal`);
+          legalEd.querySelector(`[data-si="${si}"] input[data-k="sec"]`)?.focus();
+          return;
+        }
+        const emptyIdx = sec.items.findIndex(it => stripLegalNumber(it.title) && !it.body.trim());
+        if (emptyIdx !== -1) {
+          notify(`El subtítulo «${stripLegalNumber(sec.items[emptyIdx].title)}» del aviso legal no tiene texto`);
+          legalEd.querySelector(`[data-si="${si}"] [data-ii="${emptyIdx}"] textarea`)?.focus();
+          return;
+        }
+      }
+      const legalDoc = normalizeLegalDoc(legalDraft);
+      if (!legalDoc.length) {
+        notify('El aviso legal no puede quedar vacío');
+        legalEd.querySelector('input[data-k="sec"]')?.focus();
         return;
       }
       const submitBtns = Array.from($('siteContentForm').querySelectorAll('button[type="submit"]'));
@@ -5638,8 +5875,8 @@ function renderAdmin(subTab) {
           text: $(`scCondD_${i}`).value.trim()
         })),
         aboutTitle: $('scAboutTitle').value.trim(),
-        aboutP1: $('scAboutP1').value.trim(),
-        aboutP2: $('scAboutP2').value.trim(),
+        aboutP1: normalizeRichText($('scAboutP1').value),
+        aboutP2: normalizeRichText($('scAboutP2').value),
         aboutBullets: [0, 1, 2, 3].map(i => ({
           lead: $(`scBulL_${i}`).value.trim(),
           text: $(`scBulT_${i}`).value.trim()
@@ -5652,9 +5889,11 @@ function renderAdmin(subTab) {
         whatsappPhone: $('scOffWhatsApp').value.trim(),
         instagramUrl: cleanInstagramUrl($('scInstagramUrl').value.trim()),
         mapUrl: mapUrl || DEFAULT_SITE_CONTENT.mapUrl,
-        legalTitular: $('scLegTit').value.trim(),
-        legalRgpd: $('scLegRgpd').value.trim(),
-        legalCookies: $('scLegCook').value.trim()
+        legalDoc,
+        // Textos legales antiguos: se conservan tal cual (la web usa legalDoc si tiene apartados)
+        legalTitular: sc.legalTitular,
+        legalRgpd: sc.legalRgpd,
+        legalCookies: sc.legalCookies
       });
 
       S.SITE_CONTENT = nextContent;

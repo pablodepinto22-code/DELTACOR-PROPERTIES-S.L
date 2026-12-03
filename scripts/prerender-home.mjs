@@ -15,6 +15,7 @@
 import { isPromoPublic, isUnitPublic, promoPath } from './seo-pages.mjs';
 import { DEFAULT_HERO_TEXTS, modernizeHeroTexts, modernizePromoTexts } from '../src/config.js';
 import { SIN_PROMO_ID } from '../src/units.js';
+import { richTextToHtml } from '../src/security.js';
 
 /** Mismos valores por defecto que app.js (los textos de portada vienen de src/config.js, compartido). */
 export const DEFAULT_HERO = {
@@ -212,7 +213,7 @@ export function renderHomeSnapshot({ catalog, covers = new Map(), promoBase = ''
   const bullets = (Array.isArray(sc.aboutBullets) ? sc.aboutBullets : [])
     .filter(b => b && (str(b.lead) || str(b.text)))
     .map(b => `<li><b>${esc(b.lead)}</b> ${esc(b.text)}</li>`).join('');
-  const aboutParas = [sc.aboutP1, sc.aboutP2].map(str).filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('');
+  const aboutParas = [sc.aboutP1, sc.aboutP2].map(str).filter(Boolean).map(t => richTextToHtml(t)).join('');
   const contactItems = [
     str(sc.officeAddress) && `<li>${esc(sc.officeAddress)}</li>`,
     str(sc.officeHours) && `<li>${esc(sc.officeHours)}</li>`,

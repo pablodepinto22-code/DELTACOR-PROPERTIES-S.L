@@ -229,3 +229,193 @@ export function validateImageDimensions(width, height, maxDim = 12000, maxPixels
   if (w * h > maxPixels) return false;
   return true;
 }
+
+/* --------------------------------------------------------------------------
+   Textos con formato sencillo (aviso legal, quiénes somos, consejos)
+   El administrador escribe texto normal en un <textarea>:
+   - Una línea en blanco separa párrafos; un salto simple es un salto de línea.
+   - Una línea que empieza por «- », «* », «•», «·», «●», «–»… es un punto de lista.
+   - «1. » o «1) » al principio es una lista numerada.
+   - «Etiqueta: texto» al principio se muestra con la etiqueta en negrita y, si hay
+     varias seguidas (o junto a puntos de lista), se muestran como una lista.
+   Todo se escapa: nunca se interpreta HTML escrito por el usuario.
+   -------------------------------------------------------------------------- */
+const RICH_BULLET_RE = /^[ \t]*(?:[-*•·●○◦▪▫■□–—➤►▶✓✔☑🟢🔹🔸]|•)[ \t ]*(?=\S)/u;
+const RICH_NUMBER_RE = /^[ \t]*(\d{1,3})[.)][ \t ]+(?=\S)/;
+// «Etiqueta:» = 1–5 palabras que empiezan por letra, hasta 40 caracteres, seguidas de «: ».
+const RICH_LABEL_RE = /^([A-Za-zÁÉÍÓÚÜÑáéíóúüñ][^:\n/]{0,39}?):(?:[ \t ]+|$)/;
+
+function richLabel(text) {
+  const m = RICH_LABEL_RE.exec(text);
+  if (!m) return null;
+  const label = m[1].trim();
+  if (!label || label.split(/\s+/).length > 5 || /^https?$/i.test(label) || /[.!?;]/.test(label)) return null;
+  return { label, rest: text.slice(m[0].length) };
+}
+
+/**
+ * Limpia el texto escrito en el panel sin cambiar su contenido: saltos de línea
+ * uniformes, sin espacios al final de línea ni espacios raros, viñetas unificadas
+ * a «- » y como mucho una línea en blanco seguida.
+ */
+export function normalizeRichText(text) {
+  const lines = String(text ?? '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/[   \t]/g, ' ')
+    .replace(/[​‌‍﻿]/g, '')
+    .split('\n')
+    .map(line => {
+      let l = line.replace(/ +$/g, '');
+      if (RICH_BULLET_RE.test(l)) l = '- ' + l.replace(RICH_BULLET_RE, '');
+      else if (RICH_NUMBER_RE.test(l)) l = l.replace(RICH_NUMBER_RE, (_, n) => `${n}. `);
+      else l = l.replace(/^ +/, '');
+      return l.replace(/(\S) {2,}/g, '$1 ').replace(/ +([,.;:])(?=\s|$)/g, '$1');
+    });
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/** Convierte el texto (ya normalizado o no) en HTML seguro: <p>, <ul>/<ol> y <strong> en las etiquetas. */
+export function richTextToHtml(text) {
+  const lines = normalizeRichText(text).split('\n');
+  const blocks = []; // { type: 'p' | 'li' | 'oli', text, label? }
+  let para = null;
+  const flush = () => { if (para) { blocks.push(para); para = null; } };
+  for (const line of lines) {
+    if (!line.trim()) { flush(); continue; }
+    if (line.startsWith('- ')) { flush(); blocks.push({ type: 'li', text: line.slice(2) }); continue; }
+    const num = RICH_NUMBER_RE.exec(line);
+    if (num) { flush(); blocks.push({ type: 'oli', text: line.slice(num[0].length) }); continue; }
+    if (para) para.text += '\n' + line;
+    else para = { type: 'p', text: line };
+  }
+  flush();
+  // Párrafos de una sola línea «Etiqueta: …» junto a otros iguales o a viñetas → misma lista.
+  const isLabelPara = b => b.type === 'p' && !b.text.includes('\n') && richLabel(b.text);
+  blocks.forEach((b, i) => {
+    if (!isLabelPara(b)) return;
+    const near = [blocks[i - 1], blocks[i + 1]].filter(Boolean);
+    if (near.some(n => n.type === 'li' || isLabelPara(n))) b.type = 'li';
+  });
+  const inline = t => {
+    const lab = richLabel(t);
+    const body = s => esc(s).replace(/\n/g, '<br>');
+    return lab ? `<strong>${esc(lab.label)}:</strong>${lab.rest ? ' ' + body(lab.rest) : ''}` : body(t);
+  };
+  let html = '';
+  let open = '';
+  for (const b of blocks) {
+    const want = b.type === 'li' ? 'ul' : b.type === 'oli' ? 'ol' : '';
+    if (open && open !== want) { html += `</${open}>`; open = ''; }
+    if (want && !open) { html += `<${want} class="rt-list">`; open = want; }
+    html += want ? `<li>${inline(b.text)}</li>` : `<p>${inline(b.text)}</p>`;
+  }
+  if (open) html += `</${open}>`;
+  return html;
+}
+
+/** Pone o quita «- » al principio de cada línea con texto (botón «Viñetas» del panel). */
+export function toggleRichBullets(text) {
+  const lines = String(text ?? '').split('\n');
+  const filled = lines.filter(l => l.trim());
+  const allBullets = filled.length > 0 && filled.every(l => RICH_BULLET_RE.test(l));
+  return lines.map(l => {
+    if (!l.trim()) return l;
+    return allBullets ? l.replace(RICH_BULLET_RE, '') : (RICH_BULLET_RE.test(l) ? l : '- ' + l.replace(/^\s+/, ''));
+  }).join('\n');
+}
+
+/* --------------------------------------------------------------------------
+   Aviso legal por apartados
+   legalDoc = [{ title, items: [{ title, body }] }]
+   - Cada apartado es un título principal (I., II., III.… se numeran solos).
+   - Cada punto tiene un subtítulo opcional (1., 2.… se numeran solos) y texto con formato
+     sencillo (richTextToHtml).
+   Si legalDoc está vacío se usan los tres textos antiguos (legalTitular, legalRgpd, legalCookies).
+   -------------------------------------------------------------------------- */
+export const LEGAL_LIMITS = Object.freeze({ sections: 20, items: 40, title: 200, body: 20000 });
+
+const ROMAN = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+export function toRoman(n) {
+  let v = Math.max(1, Math.min(3999, Math.floor(Number(n) || 1)));
+  let out = '';
+  for (const [k, r] of ROMAN) while (v >= k) { out += r; v -= k; }
+  return out;
+}
+
+// Quita la numeración que el usuario escriba a mano («I. », «IV) », «2. », «1.3 - »): la web la pone sola.
+const LEGAL_NUM_RE = /^[ \t]*(?:[IVXLCDM]{1,7}|\d{1,3}(?:\.\d{1,3})*)[ \t]*(?:[.)\-–—:]|\.(?=\S))[ \t]*(?=\S)/;
+export function stripLegalNumber(title) {
+  return String(title ?? '').replace(/\s+/g, ' ').trim().replace(LEGAL_NUM_RE, '').trim();
+}
+
+export function normalizeLegalDoc(raw) {
+  if (!Array.isArray(raw)) return [];
+  const L = LEGAL_LIMITS;
+  return raw.slice(0, L.sections).map(sec => {
+    const title = stripLegalNumber(sec?.title).slice(0, L.title);
+    const items = (Array.isArray(sec?.items) ? sec.items : []).slice(0, L.items).map(it => ({
+      title: stripLegalNumber(it?.title).slice(0, L.title),
+      body: normalizeRichText(it?.body).slice(0, L.body)
+    })).filter(it => it.title || it.body);
+    return { title, items };
+  }).filter(sec => sec.title || sec.items.length);
+}
+
+export function legalDocFromLegacy(sc = {}) {
+  const part = (title, body) => ({ title, items: String(body ?? '').trim() ? [{ title: '', body: normalizeRichText(body) }] : [] });
+  return [
+    part('Titularidad (LSSI-CE)', sc.legalTitular),
+    part('Protección de Datos Personales (RGPD y LOPDGDD)', sc.legalRgpd),
+    part('Política de Cookies', sc.legalCookies)
+  ].filter(s => s.items.length);
+}
+
+export function getLegalDoc(sc = {}) {
+  const doc = normalizeLegalDoc(sc.legalDoc);
+  return doc.length ? doc : legalDocFromLegacy(sc);
+}
+
+export function legalDocToHtml(doc) {
+  return normalizeLegalDoc(doc).map((sec, i) => {
+    let n = 0;
+    const items = sec.items.map(it => {
+      const head = it.title ? `<h4>${++n}. ${esc(it.title)}</h4>` : '';
+      return head + (it.body ? `<div class="rt">${richTextToHtml(it.body)}</div>` : '');
+    }).join('');
+    const head = sec.title ? `<h3>${toRoman(i + 1)}. ${esc(sec.title)}</h3>` : '';
+    return `<section class="legal-sec">${head}${items}</section>`;
+  }).join('');
+}
+
+// Convierte un aviso legal pegado entero en apartados:
+//   «I. Aviso legal» (número romano)            → título principal
+//   «1. Titular y contacto» (línea corta)       → subtítulo
+//   el resto                                    → texto del subtítulo
+// Una línea numerada larga o que acaba en «.», «;» o «,» se queda como texto (lista numerada).
+export function parseLegalOutline(text) {
+  const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n');
+  const doc = [];
+  let sec = null;
+  let item = null;
+  const ensureSec = () => { if (!sec) { sec = { title: '', items: [] }; doc.push(sec); } return sec; };
+  const ensureItem = () => { if (!item) { item = { title: '', body: '' }; ensureSec().items.push(item); } return item; };
+  for (const raw of lines) {
+    const line = raw.replace(/ /g, ' ').trim();
+    // Romanos del I al XXX (no «C.», «D.», «M.», que suelen ser abreviaturas)
+    const roman = line.match(/^(?=[IVX])X{0,3}(?:IX|IV|V?I{0,3})[ \t]*[.)\-–—][ \t]*(\S.*)$/);
+    const num = line.match(/^\d{1,2}(?:\.\d{1,2}\.?(?=[ \t])|[ \t]*[.)\-–—])[ \t]*(\S.*)$/);
+    const short = (t, max) => t.length <= max && !/[.;,:]$/.test(t);
+    if (roman && short(roman[1], 120)) {
+      sec = { title: roman[1], items: [] };
+      doc.push(sec);
+      item = null;
+    } else if (num && short(num[1], 90)) {
+      item = { title: num[1], body: '' };
+      ensureSec().items.push(item);
+    } else {
+      const it = ensureItem();
+      it.body += (it.body ? '\n' : '') + raw;
+    }
+  }
+  return normalizeLegalDoc(doc);
+}
