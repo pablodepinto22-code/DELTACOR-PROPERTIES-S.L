@@ -35,6 +35,18 @@ export const PUBLIC_CSS_ASSETS = new Set([
 export const PUBLIC_JS_ASSETS = new Set([
   'app.js',
   'admin.js',
+  'viewer3d.js',
+]);
+
+// Librerías de terceros incluidas en la web (sin CDN): el nombre lleva la versión, así que nunca cambia
+export const PUBLIC_VENDOR_ASSETS = new Set([
+  'three-0.170.0.module.min.js',
+  'three-LICENSE.txt',
+]);
+
+// Modelos 3D de ejemplo (JSON) incluidos en la web; los reales se sirven desde R2 en /modelos3d/
+export const PUBLIC_MODEL_ASSETS = new Set([
+  'demo-piso-2-dormitorios.json',
 ]);
 
 // Allowlist estricta de módulos ES de cliente bajo /src/
@@ -46,6 +58,7 @@ export const PUBLIC_SRC_MODULES = new Set([
   'units.js',
   'visits.js',
   'apps-script-template.js',
+  'model3d.js',
 ]);
 
 // URL pública actual (GitHub Pages). Es la que aparece escrita en index.html (canonical, Open Graph,

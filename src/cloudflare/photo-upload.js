@@ -13,18 +13,21 @@
    ========================================================================== */
 import { FIREBASE_CONFIG, BOOTSTRAP_ADMIN_HASHES } from '../config.js';
 import { verifyImageMagicBytes } from '../security.js';
+import { MODEL3D_MAX_BYTES, MODEL3D_KEY_RE, parseModel3dText, summarizeModel3d } from '../model3d.js';
 
 export const PHOTO_UPLOAD_SERVICE = 'deltacor-photo-upload';
-export const PHOTO_UPLOAD_VERSION = 3; // v3: planos técnicos en PDF además de fotos y certificados energéticos
+export const PHOTO_UPLOAD_VERSION = 4; // v4: modelos 3D (JSON) además de fotos, certificados y planos en PDF
 export const PHOTO_MAX_BYTES = 8 * 1024 * 1024; // el panel envía la foto ya optimizada (≤ 2560 px)
 export const PHOTO_KEY_PREFIX = 'fotos/';
 export const CERT_MAX_BYTES = 15 * 1024 * 1024; // documentos PDF (certificados energéticos y planos técnicos)
 export const CERT_KEY_PREFIX = 'certificados/';
 export const PLAN_PDF_KEY_PREFIX = 'planos/';
+export const MODEL3D_KEY_PREFIX = 'modelos3d/';
 const EXT_BY_MIME = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 const ALLOWED_KINDS = new Set(['vivienda', 'plano', 'promocion', 'galeria', 'blog', 'otro']);
 const CERT_KIND = 'certificado';
 const PLAN_PDF_KIND = 'plano_pdf';
+const MODEL3D_KIND = 'modelo3d';
 const ADMIN_CACHE_TTL_MS = 120_000;
 const adminCache = new Map();
 
@@ -163,6 +166,17 @@ export function buildPlanPdfKey(date = new Date()) {
   return `${PLAN_PDF_KEY_PREFIX}${yyyy}/${mm}/${crypto.randomUUID()}.pdf`;
 }
 
+/** Clave aleatoria para un modelo 3D: modelos3d/AAAA/MM/<uuid>.json */
+export function buildModel3dKey(date = new Date()) {
+  const yyyy = String(date.getUTCFullYear());
+  const mm = String(date.getUTCMonth() + 1).padStart(2, '0');
+  return `${MODEL3D_KEY_PREFIX}${yyyy}/${mm}/${crypto.randomUUID()}.json`;
+}
+
+export function isValidModel3dKey(key) {
+  return MODEL3D_KEY_RE.test(String(key || ''));
+}
+
 export function isValidPlanPdfKey(key) {
   return /^planos\/\d{4}\/\d{2}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf$/.test(String(key || ''));
 }
@@ -200,7 +214,7 @@ export function buildPublicPhotoUrl(key, request, env = {}) {
 export function handleUploadStatus(env = {}) {
   const configured = Boolean(env.PHOTOS && typeof env.PHOTOS.put === 'function');
   return jsonResponse(
-    { ok: configured, service: PHOTO_UPLOAD_SERVICE, version: PHOTO_UPLOAD_VERSION, configured, maxBytes: PHOTO_MAX_BYTES, pdf: configured, planPdf: configured, pdfMaxBytes: CERT_MAX_BYTES },
+    { ok: configured, service: PHOTO_UPLOAD_SERVICE, version: PHOTO_UPLOAD_VERSION, configured, maxBytes: PHOTO_MAX_BYTES, pdf: configured, planPdf: configured, pdfMaxBytes: CERT_MAX_BYTES, model3d: configured, model3dMaxBytes: MODEL3D_MAX_BYTES },
     configured ? 200 : 503
   );
 }
@@ -244,6 +258,9 @@ export async function handleUpload(request, env = {}, { fetchImpl = fetch } = {}
   if (kindLower === PLAN_PDF_KIND) {
     return storePdfObject(file, request, env, auth, { kind: PLAN_PDF_KIND, buildKey: buildPlanPdfKey, fallbackName: 'plano-tecnico.pdf' });
   }
+  if (kindLower === MODEL3D_KIND) {
+    return storeModel3dObject(file, request, env, auth);
+  }
   if (file.size <= 0 || file.size > PHOTO_MAX_BYTES) {
     return jsonResponse({ ok: false, error: 'file_too_large' }, 413);
   }
@@ -284,6 +301,34 @@ async function storePdfObject(file, request, env, auth, { kind, buildKey, fallba
     customMetadata: { uploadedBy: auth.email, kind, originalName: cleanName, uploadedAt: new Date().toISOString() }
   });
   return jsonResponse({ ok: true, url: buildPublicPhotoUrl(key, request, env), key, bytes: bytes.length, type: 'application/pdf', name: cleanName, uploadedBy: auth.email });
+}
+
+/**
+ * Modelo 3D de una tipología: JSON ≤ 1 MB que cumple el formato de src/model3d.js.
+ * Se guarda la versión normalizada (nunca el texto original), así el visor solo recibe datos limpios.
+ */
+async function storeModel3dObject(file, request, env, auth) {
+  if (file.size <= 0 || file.size > MODEL3D_MAX_BYTES) {
+    return jsonResponse({ ok: false, error: 'file_too_large', maxBytes: MODEL3D_MAX_BYTES }, 413);
+  }
+  const name = String(file.name || '');
+  if (!/\.json$/i.test(name)) {
+    return jsonResponse({ ok: false, error: 'invalid_model' }, 415);
+  }
+  const parsed = parseModel3dText(await file.text());
+  if (!parsed.ok) {
+    return jsonResponse({ ok: false, error: 'invalid_model', details: parsed.errors.slice(0, 8) }, 422);
+  }
+  const body = JSON.stringify(parsed.model);
+  const key = buildModel3dKey();
+  await env.PHOTOS.put(key, body, {
+    httpMetadata: { contentType: 'application/json', cacheControl: 'public, max-age=31536000, immutable' },
+    customMetadata: { uploadedBy: auth.email, kind: MODEL3D_KIND, originalName: name.split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 120), uploadedAt: new Date().toISOString() }
+  });
+  return jsonResponse({
+    ok: true, url: buildPublicPhotoUrl(key, request, env), key, bytes: body.length, type: 'application/json',
+    name: parsed.model.nombre, summary: summarizeModel3d(parsed.model), uploadedBy: auth.email
+  });
 }
 
 /**
@@ -346,6 +391,29 @@ export async function handleCertGet(request, env = {}, key) {
 /** GET /planos/... → sirve el PDF del plano técnico de un inmueble guardado en R2. */
 export async function handlePlanPdfGet(request, env = {}, key) {
   return servePdfObject(request, env, key, { isValidKey: isValidPlanPdfKey, fallbackName: 'plano-tecnico.pdf' });
+}
+
+/** GET /modelos3d/... → sirve el modelo 3D (JSON) de una tipología guardado en R2. */
+export async function handleModel3dGet(request, env = {}, key) {
+  if (!isValidModel3dKey(key)) return new Response('Not Found', { status: 404, headers: BASE_HEADERS });
+  if (!env.PHOTOS || typeof env.PHOTOS.get !== 'function') return new Response('Not Found', { status: 404, headers: BASE_HEADERS });
+  const object = await env.PHOTOS.get(key);
+  if (!object) return new Response('Not Found', { status: 404, headers: BASE_HEADERS });
+  if (String(object.httpMetadata?.contentType || '') !== 'application/json') return new Response('Not Found', { status: 404, headers: BASE_HEADERS });
+  const etag = object.httpEtag || (object.etag ? `"${object.etag}"` : '');
+  if (etag && request.headers.get('If-None-Match') === etag) {
+    return new Response(null, { status: 304, headers: { ...BASE_HEADERS, ETag: etag } });
+  }
+  return new Response(object.body, {
+    status: 200,
+    headers: {
+      ...BASE_HEADERS,
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'public, max-age=31536000, immutable',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+      ...(etag ? { ETag: etag } : {})
+    }
+  });
 }
 
 /** GET /fotos/... → sirve la foto desde R2 (cuando no se usa un dominio propio para el bucket). */

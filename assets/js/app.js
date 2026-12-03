@@ -104,6 +104,7 @@ import {
   unitOriginLabel,
   UNIT_ORIENTATIONS
 } from "../../src/units.js";
+import { normalizeModel3dRef, model3dHref } from "../../src/model3d.js";
 
 const fbApp = initializeApp(firebaseConfig);
 let fbAnalytics = null;
@@ -1192,7 +1193,8 @@ const ICONS = {
   mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
   whatsapp: '<path d="M20.52 3.48A11.86 11.86 0 0 0 12.06 0C5.49 0 .14 5.34.14 11.91c0 2.1.55 4.15 1.59 5.95L0 24l6.33-1.66a11.86 11.86 0 0 0 5.73 1.46h.01c6.57 0 11.92-5.35 11.92-11.92 0-3.18-1.24-6.17-3.47-8.4zm-8.46 18.3h-.01a9.87 9.87 0 0 1-5.04-1.38l-.36-.21-3.75.98 1-3.66-.24-.38a9.85 9.85 0 0 1-1.51-5.24c0-5.45 4.44-9.89 9.9-9.89 2.64 0 5.13 1.03 6.99 2.9a9.84 9.84 0 0 1 2.9 7c0 5.45-4.44 9.88-9.88 9.88zm5.42-7.4c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.64.07-.3-.15-1.26-.46-2.39-1.48-.88-.79-1.48-1.76-1.65-2.06-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.61-.92-2.2-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.21 3.08c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.09 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.13-.27-.2-.57-.35z" fill="currentColor" stroke="none"/>',
   instagram: '<rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/>',
-  clock: '<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/>'
+  clock: '<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/>',
+  cube: '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.3 7 12 12l8.7-5M12 22V12"/>'
 };
 const ICO = (name, cls = 'ico') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 
@@ -7641,6 +7643,7 @@ function renderFicha(ref) {
   const planImgOk = Boolean(v.customPlanUrl && isSafeImageSrc(v.customPlanUrl));
   const planPdf = normalizePlanPdf(v.planPdf);
   const planPdfUrl = planPdf ? planPdfHref(planPdf) : '';
+  const model3d = normalizeModel3dRef(v.model3d);
   const isFav = FAVS.includes(v.ref);
   const certInfo = unitCertInfo(v);
   const elevator = resolveElevator(v);
@@ -7696,6 +7699,7 @@ function renderFicha(ref) {
               ? `<span>${ICO('file')}<br>Plano PDF</span>`
               : `<span>${ICO('ruler')}<br>Plano</span>`}
         </button>
+        ${model3d ? `<button type="button" class="thumb-btn v3d-tb" data-v3d-open title="Recorrido 3D de la tipología"><span>${ICO('cube')}<br>Ver en 3D</span></button>` : ''}
       </div>
     </div>
 
@@ -7731,6 +7735,7 @@ function renderFicha(ref) {
 
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">
         <button type="button" class="btn g sm btn-fav ${isFav ? 'on' : ''}" data-fav="${safeRef}" aria-pressed="${isFav}" title="${isFav ? 'Quitar de favoritas' : 'Guardar en favoritas'}">${ICO('heart')}<span class="fav-lbl">${isFav ? ' Guardada' : ' Favorita'}</span></button>
+        ${model3d ? `<button type="button" class="btn g sm" data-v3d-open>${ICO('cube')} Ver en 3D</button>` : ''}
         ${planPdfUrl ? `<a class="btn g sm" href="${esc(planPdfUrl)}" target="_blank" rel="noopener">${ICO('file')} Plano (PDF)</a>` : ''}
         <button type="button" class="btn g sm" id="dlCeeBtn">${ICO('file')} Certificado Energético (${certInfo.pending ? 'pendiente' : esc(certInfo.letter || 'ver')})</button>
         ${bookable
@@ -7871,6 +7876,29 @@ function renderFicha(ref) {
       if ($('openLightboxBtn')) $('openLightboxBtn').innerHTML = `${ICO('search')} Ampliar`;
     }
   };
+
+  // Recorrido 3D de la tipología: el visor (three.js) solo se descarga al pulsar el botón
+  $('v-ficha').querySelectorAll('[data-v3d-open]').forEach(btn => {
+    btn.onclick = async () => {
+      if (btn.disabled) return;
+      btn.disabled = true;
+      btn.setAttribute('aria-busy', 'true');
+      try {
+        const mod = await import('./viewer3d.js');
+        await mod.open3dViewer({
+          href: model3dHref(model3d),
+          title: `${v.ref} · ${v.nombre || unitRoomsShort(v)}`,
+          subtitle: model3d.name && model3d.name !== v.nombre ? model3d.name : 'Recorrido 3D de la tipología'
+        });
+      } catch (err) {
+        console.warn('No se pudo abrir el recorrido 3D:', err);
+        notify('No se pudo abrir el recorrido 3D. Recarga la página e inténtalo de nuevo.');
+      } finally {
+        btn.disabled = false;
+        btn.removeAttribute('aria-busy');
+      }
+    };
+  });
 
   $('galThumbs').onclick = e => {
     const b = e.target.closest('[data-slide]');

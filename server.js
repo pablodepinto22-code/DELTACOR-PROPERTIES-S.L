@@ -9,6 +9,8 @@ import {
   PUBLIC_DEMO_ASSETS,
   PUBLIC_CSS_ASSETS,
   PUBLIC_JS_ASSETS,
+  PUBLIC_VENDOR_ASSETS,
+  PUBLIC_MODEL_ASSETS,
   PUBLIC_SRC_MODULES,
   extractInlineScriptHashes,
   buildCspHeader,
@@ -196,6 +198,29 @@ app.get('/assets/js/:jsAsset', (req, res, next) => {
   res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
   res.setHeader('Cache-Control', staticAssetCacheControl(req));
+  return res.sendFile(filePath);
+});
+
+// 6b. Librerías incluidas (three.js para el recorrido 3D) y modelos 3D de ejemplo
+app.get('/assets/vendor/:vendorAsset', (req, res, next) => {
+  const name = req.params.vendorAsset;
+  if (!PUBLIC_VENDOR_ASSETS.has(name)) return next();
+  const filePath = path.join(__dirname, 'assets', 'vendor', name);
+  if (!fs.existsSync(filePath)) return res.status(404).type('text/plain').send('Not Found');
+  res.setHeader('Content-Type', name.endsWith('.js') ? 'application/javascript; charset=utf-8' : 'text/plain; charset=utf-8');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  return res.sendFile(filePath);
+});
+
+app.get('/assets/modelos/:modelAsset', (req, res, next) => {
+  const name = req.params.modelAsset;
+  if (!PUBLIC_MODEL_ASSETS.has(name)) return next();
+  const filePath = path.join(__dirname, 'assets', 'modelos', name);
+  if (!fs.existsSync(filePath)) return res.status(404).type('text/plain').send('Not Found');
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
   return res.sendFile(filePath);
 });
 
