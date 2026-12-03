@@ -1,14 +1,16 @@
 /* ==========================================================================
-   DELTACOR PROPERTIES S.L. · Subida de fotos a Cloudflare R2 (src/cloudflare/photo-upload.js)
-   Lógica pura usada por las Pages Functions (functions/api/upload.js y functions/fotos/[[path]].js)
-   y por los tests. NO se publica en dist/ (no está en PUBLIC_FILES).
+   DELTACOR PROPERTIES S.L. · Archivos en Cloudflare R2 (src/cloudflare/photo-upload.js)
+   Fotos, certificados y planos en PDF y modelos 3D (JSON). Lógica pura usada por las Pages Functions
+   (functions/api/upload.js, functions/fotos|certificados|planos|modelos3d/[[path]].js) y por los tests.
+   NO se publica en dist/ (no está en PUBLIC_FILES).
 
    Seguridad:
-   - Solo administradores verificados: mismo criterio que firestore.rules y Apps Script v4.8
+   - Subir y borrar: solo administradores verificados, con el mismo criterio que firestore.rules y el Apps Script
      (correo verificado + Custom Claim admin, correo inicial por hash SHA-256 o /admins/{email}
      con role 'admin'), comprobado contra Google con el ID Token de Firebase de la sesión.
-   - Solo JPEG/PNG/WebP auténticos (magic bytes), tamaño máximo, nombre aleatorio (nunca el del
-     usuario) y servidos con Content-Type fijo + nosniff + CSP que impide ejecutar nada.
+   - Solo JPEG/PNG/WebP auténticos (magic bytes), PDF auténticos y modelos 3D que pasan validateModel3d;
+     tamaño máximo, nombre aleatorio (nunca el del usuario) y servidos con Content-Type fijo + nosniff
+     + CSP que impide ejecutar nada.
    - Petición del mismo origen (cabecera Origin) para impedir subidas desde otras webs.
    ========================================================================== */
 import { FIREBASE_CONFIG, BOOTSTRAP_ADMIN_HASHES } from '../config.js';

@@ -3,12 +3,14 @@
 Web de alquiler de pisos, casas y naves (deltacor.es). SPA sin framework: `index.html`, `assets/js/app.js`
 y `assets/js/admin.js` (panel, se carga bajo demanda), módulos en `src/`. Firebase Auth + Firestore,
 Cloudflare Pages + Functions + R2 (`functions/`, `src/cloudflare/photo-upload.js`).
-Tests: `npm test`. Build: `npm run build:cloudflare`.
+Tests: `npm test`. Build: `npm run build:cloudflare`. Resumen y lista de documentos: [`README.md`](./README.md).
+Correo `info@deltacor.es` (OVH Zimbra, DNS en Cloudflare, Brevo): [`CORREO.md`](./CORREO.md).
 
 El propietario escribe en español: responde en español, con mensajes cortos y pasos concretos.
 
-**Nunca** pidas que se peguen claves, tokens ni *deploy hooks* en el chat. En Cloudflare DNS **no borres** el TXT
-de Google Search Console ni los registros de correo. Pide confirmación antes de borrar nada.
+**Nunca** pidas que se peguen claves, tokens, contraseñas ni *deploy hooks* en el chat. En Cloudflare DNS **no borres**
+el TXT de Google Search Console ni los registros de correo (MX, SPF, DKIM, DMARC, SRV, `brevo-code`, `ovh-zimbra-…`).
+Pide confirmación antes de borrar nada.
 
 ## Traslado del repositorio a la organización (y privado)
 
