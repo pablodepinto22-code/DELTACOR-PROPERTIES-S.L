@@ -332,8 +332,9 @@ async function storeModel3dObject(file, request, env, auth) {
 }
 
 /**
- * DELETE /api/upload (JSON: { key, idToken }) → borra un PDF sustituido o eliminado (certificado o plano).
- * Solo administradores y solo claves de certificados o planos PDF (nunca fotos ni otros objetos del bucket).
+ * DELETE /api/upload (JSON: { key, idToken }) → borra un PDF sustituido o eliminado (certificado o plano)
+ * o un modelo 3D que el administrador elimina en «Recorridos 3D» (antes lo quita de sus viviendas).
+ * Solo administradores y solo esas claves (nunca fotos ni otros objetos del bucket).
  */
 export async function handleDelete(request, env = {}, { fetchImpl = fetch } = {}) {
   if (!env.PHOTOS || typeof env.PHOTOS.delete !== 'function') {
@@ -353,10 +354,15 @@ export async function handleDelete(request, env = {}, { fetchImpl = fetch } = {}
     return jsonResponse({ ok: false, error: 'admin_auth_required', reason: auth.reason }, 401);
   }
   const key = String(body?.key || '');
-  if (!isValidCertKey(key) && !isValidPlanPdfKey(key)) {
+  if (!isValidCertKey(key) && !isValidPlanPdfKey(key) && !isValidModel3dKey(key)) {
     return jsonResponse({ ok: false, error: 'invalid_key' }, 400);
   }
   await env.PHOTOS.delete(key);
+  // Las Functions guardan estos archivos en la caché de Cloudflare: se retira la copia (de este centro de datos)
+  try {
+    const cache = globalThis.caches?.default;
+    if (cache) await cache.delete(new URL(`/${key}`, request.url).toString());
+  } catch { /* sin caché */ }
   return jsonResponse({ ok: true, deleted: key });
 }
 

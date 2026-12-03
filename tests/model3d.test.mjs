@@ -135,7 +135,7 @@ test('modelo 3D: la referencia guardada en la vivienda solo acepta rutas propias
   assert.equal(normalizeModel3dRef(null), null);
 });
 
-test('modelos 3D en R2: subida validada, solo administradores, servicio /modelos3d/ y sin borrado', async () => {
+test('modelos 3D en R2: subida validada, solo administradores, servicio /modelos3d/ y borrado por un administrador', async () => {
   _resetAdminCacheForTests();
   const env = { PHOTOS: mockR2() };
   assert.equal(PHOTO_UPLOAD_VERSION, 4);
@@ -186,12 +186,35 @@ test('modelos 3D en R2: subida validada, solo administradores, servicio /modelos
   const fnRes = await modelFn.onRequestGet({ request: new Request(`${SITE}/${body.key}`), env, params: { path: [yyyy, mm, file] } });
   assert.equal(fnRes.status, 200);
 
-  // Los modelos se comparten entre viviendas: el DELETE de PDF no puede borrarlos
-  const del = await handleDelete(new Request(`${SITE}/api/upload`, {
-    method: 'DELETE', body: JSON.stringify({ key: body.key, idToken: TOKEN }), headers: { Origin: SITE, 'Content-Type': 'application/json' }
-  }), env, { fetchImpl: google(adminUser) });
-  assert.equal(del.status, 400);
+  // Borrado (Recorridos 3D → Eliminar): solo un administrador y solo claves de modelos válidas
+  const delReq = (key, origin = SITE) => new Request(`${SITE}/api/upload`, {
+    method: 'DELETE', body: JSON.stringify({ key, idToken: TOKEN }), headers: { Origin: origin, 'Content-Type': 'application/json' }
+  });
+  _resetAdminCacheForTests();
+  assert.equal((await handleDelete(delReq(body.key), env, { fetchImpl: google(normalUser) })).status, 401);
+  assert.equal((await handleDelete(delReq(body.key, 'https://evil.example'), env, { fetchImpl: google(adminUser) })).status, 403);
+  assert.equal((await handleDelete(delReq('assets/modelos/demo-piso-2-dormitorios.json'), env, { fetchImpl: google(adminUser) })).status, 400, 'El ejemplo no se borra');
+  assert.equal((await handleDelete(delReq('modelos3d/../fotos/x.json'), env, { fetchImpl: google(adminUser) })).status, 400);
   assert.ok(env.PHOTOS.store.has(body.key));
+  const del = await handleDelete(delReq(body.key), env, { fetchImpl: google(adminUser) });
+  assert.equal(del.status, 200);
+  assert.equal(env.PHOTOS.store.has(body.key), false);
+  assert.equal((await handleModel3dGet(new Request(`${SITE}/${body.key}`), env, body.key)).status, 404);
+});
+
+test('Recorridos 3D: eliminar un modelo avisa si está en uso y lo quita antes de sus viviendas', () => {
+  const admin = fs.readFileSync(path.join(ROOT, 'assets/js/admin.js'), 'utf8');
+  const mgr = admin.slice(admin.indexOf('function openModel3dManager('), admin.indexOf('async function deleteCertPdfObject'));
+  assert.match(mgr, /\$\{m\.source === 'r2' \? `<button type="button" class="btn g sm m3d-del" data-m3d-del=/, 'El ejemplo no tiene botón Eliminar');
+  assert.match(mgr, /const marked = ref\.key === st\.selected \? \[\.\.\.st\.checked\] : inUse\.map\(u => u\.ref\)/, 'Las casillas marcadas cuentan como «en uso»');
+  assert.match(mgr, /está en uso en/);
+  assert.match(mgr, /¿Eliminarlo de todas formas\?/);
+  assert.match(mgr, /if \(!window\.confirm\(msg\)\) return;/);
+  const removeIdx = mgr.indexOf('await writeModel3dToUnits(inUse, null)');
+  const fileIdx = mgr.indexOf('await deleteCertPdfObject(ref.key)');
+  assert.ok(removeIdx > 0 && fileIdx > removeIdx, 'Primero se quita de las viviendas y después se borra el archivo');
+  // Viviendas eliminadas (deleted) nunca se reescriben: se resucitarían
+  assert.match(admin, /const unitsWith = key => S\.V\.filter\(u => !u\.deleted && isValidDocKey\(u\.ref\)/);
 });
 
 test('visor 3D: publicado en dist con three.js local, versionado y conectado en ficha y panel', () => {
@@ -240,7 +263,7 @@ test('recorrido 3D: botón destacado en la ficha, distintivo en tarjetas y apart
   assert.equal((editor.match(/applyModel3dToSiblings\(\);/g) || []).length, 2);
   // Nombres de modelos y referencias escapados
   assert.match(editor, /<b>\$\{esc\(model3d\.name\)\}<\/b>/);
-  assert.match(editor, /\$\{esc\(m\.name\)\}\$\{m\.source === 'demo'/);
+  assert.match(editor, /\$\{esc\(labels\.get\(m\.key\)\)\}\$\{m\.source === 'demo'/);
 
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'deltacor-3d-'));
   try {

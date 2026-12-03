@@ -390,6 +390,17 @@ async function previewModel3d(ref, { container = null, subtitle = 'Previsualizac
   }
 }
 
+const model3dDate = iso => {
+  const d = new Date(iso || '');
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+};
+/** Nombre para mostrar: si dos modelos se llaman igual, se añade la fecha de subida para distinguirlos. */
+function model3dLabels(lib) {
+  const count = new Map();
+  lib.forEach(m => count.set(m.name, (count.get(m.name) || 0) + 1));
+  return new Map(lib.map(m => [m.key, count.get(m.name) > 1 && model3dDate(m.uploadedAt) ? `${m.name} (${model3dDate(m.uploadedAt)})` : m.name]));
+}
+
 /** Biblioteca: el ejemplo, los modelos ya asignados a alguna vivienda y los subidos en esta sesión. */
 function model3dLibrary() {
   const lib = new Map();
@@ -423,8 +434,10 @@ function openModel3dManager(state = null) {
   if (!lib.some(m => m.key === st.selected)) st.selected = lib[0]?.key || '';
   if (!st.checked) st.checked = new Set(S.V.filter(u => normalizeModel3dRef(u.model3d)?.key === st.selected).map(u => u.ref));
   const sel = lib.find(m => m.key === st.selected);
-  const usage = key => S.V.filter(u => !u.deleted && normalizeModel3dRef(u.model3d)?.key === key).length;
-  const nameOf = key => lib.find(m => m.key === key)?.name || 'otro modelo';
+  const unitsWith = key => S.V.filter(u => !u.deleted && isValidDocKey(u.ref) && normalizeModel3dRef(u.model3d)?.key === key);
+  const usage = key => unitsWith(key).length;
+  const labels = model3dLabels(lib);
+  const nameOf = key => labels.get(key) || 'otro modelo';
   const groups = model3dUnitGroups();
 
   const dlg = $('dlg');
@@ -441,8 +454,11 @@ function openModel3dManager(state = null) {
       ${lib.map(m => `
         <label class="m3d-item ${m.key === st.selected ? 'on' : ''}">
           <input type="radio" name="m3dSel" value="${esc(m.key)}" ${m.key === st.selected ? 'checked' : ''}>
-          <span class="m3d-info"><b>${esc(m.name)}</b><small>${esc(m.summary || '')}${m.source === 'demo' ? ' · ejemplo' : ''} · ${usage(m.key)} vivienda(s)</small></span>
-          <button type="button" class="btn g sm" data-m3d-preview="${esc(m.key)}">Previsualizar</button>
+          <span class="m3d-info"><b>${esc(m.name)}</b><small>${esc(m.summary || '')}${m.source === 'demo' ? ' · ejemplo' : ''}${m.source === 'r2' && model3dDate(m.uploadedAt) ? ` · subido ${esc(model3dDate(m.uploadedAt))}` : ''} · ${usage(m.key)} vivienda(s)</small></span>
+          <span class="m3d-actions">
+            <button type="button" class="btn g sm" data-m3d-preview="${esc(m.key)}">Previsualizar</button>
+            ${m.source === 'r2' ? `<button type="button" class="btn g sm m3d-del" data-m3d-del="${esc(m.key)}" aria-label="Eliminar el modelo ${esc(nameOf(m.key))}">Eliminar</button>` : ''}
+          </span>
         </label>`).join('')}
     </div>
 
@@ -452,7 +468,7 @@ function openModel3dManager(state = null) {
     </div>
 
     ${sel ? `
-    <h4 style="margin:16px 0 6px;font-size:.92rem">Viviendas con «${esc(sel.name)}»</h4>
+    <h4 style="margin:16px 0 6px;font-size:.92rem">Viviendas con «${esc(nameOf(sel.key))}»</h4>
     <div class="m3d-units" id="m3dUnits">
       ${groups.length ? groups.map((g, gi) => `
         <fieldset class="m3d-group">
@@ -481,6 +497,40 @@ function openModel3dManager(state = null) {
       e.preventDefault();
       const ref = lib.find(m => m.key === btn.dataset.m3dPreview);
       if (ref) await previewModel3d(ref, { container: dlg });
+    };
+  });
+  dlg.querySelectorAll('[data-m3d-del]').forEach(btn => {
+    btn.onclick = async e => {
+      e.preventDefault();
+      e.stopPropagation();
+      const ref = lib.find(m => m.key === btn.dataset.m3dDel);
+      if (!ref || ref.source !== 'r2') return;
+      const label = nameOf(ref.key);
+      const inUse = unitsWith(ref.key);
+      // «En uso» = las viviendas marcadas ahora en la lista (si es el modelo abierto) o las que lo tienen guardado
+      const marked = ref.key === st.selected ? [...st.checked] : inUse.map(u => u.ref);
+      const refsTxt = marked.length > 8 ? `${marked.slice(0, 8).join(', ')}… (+${marked.length - 8})` : marked.join(', ');
+      const msg = marked.length
+        ? `⚠ El modelo «${label}» está en uso en ${marked.length} vivienda${marked.length === 1 ? '' : 's'}: ${refsTxt}.\n\nSi lo eliminas, ${marked.length === 1 ? 'esa vivienda dejará' : 'esas viviendas dejarán'} de mostrar «Ver en 3D».\n\n¿Eliminarlo de todas formas?`
+        : `¿Eliminar el modelo «${label}»?\n\nSe borrará el archivo de la nube. No se puede deshacer.`;
+      if (!window.confirm(msg)) return;
+      btn.disabled = true;
+      btn.textContent = 'Eliminando…';
+      try {
+        // Primero se quita de las viviendas; así ninguna queda apuntando a un archivo borrado
+        if (inUse.length) await writeModel3dToUnits(inUse, null);
+      } catch (err) {
+        reportCloudWriteError('la eliminación del modelo 3D', err);
+        openModel3dManager(st);
+        return;
+      }
+      const fileDeleted = await deleteCertPdfObject(ref.key);
+      model3dSessionLibrary.delete(ref.key);
+      if (inUse.length) refreshAllPropertyViews();
+      notify(fileDeleted
+        ? `Modelo «${label}» eliminado${inUse.length ? ` y quitado de ${inUse.length} vivienda${inUse.length === 1 ? '' : 's'}` : ''}`
+        : `Modelo quitado de las viviendas, pero no se pudo borrar el archivo de la nube. Inténtalo más tarde.`);
+      openModel3dManager(ref.key === st.selected ? { selected: '', checked: null } : st);
     };
   });
   const units = $('m3dUnits');
@@ -1989,8 +2039,9 @@ function openUnitEditorModal(existingUnit = null, onSaved = null, defaultPromoId
       status.innerHTML = initialModel3dKey ? 'Sin modelo 3D · <em>se quitará al pulsar Guardar</em>' : 'Esta vivienda aún no tiene modelo 3D.';
     }
     const lib = model3dLibrary();
+    const labels = model3dLabels(lib);
     $('ue3dLib').innerHTML = `<option value="">${lib.length ? 'o elige uno ya subido…' : 'No hay modelos subidos'}</option>`
-      + lib.map(m => `<option value="${esc(m.key)}"${m.key === model3d?.key ? ' disabled' : ''}>${esc(m.name)}${m.source === 'demo' ? ' (ejemplo)' : ''}</option>`).join('');
+      + lib.map(m => `<option value="${esc(m.key)}"${m.key === model3d?.key ? ' disabled' : ''}>${esc(labels.get(m.key))}${m.source === 'demo' ? ' (ejemplo)' : ''}</option>`).join('');
     // «Aplicar también» a las demás viviendas de la tipología (misma promoción y mismo nombre)
     const targets = model3d || changed ? model3dSiblingTargets() : [];
     const wrap = $('ue3dSameWrap');
