@@ -557,3 +557,14 @@ test('Google muestra «DELTACOR PROPERTIES S.L.» como nombre del sitio (WebSite
   assert.equal(site.publisher['@id'], org['@id']);
   assert.match(html, /<meta property="og:site_name" content="DELTACOR PROPERTIES S\.L\.">/);
 });
+
+test('botones «Explorar viviendas» y «Ver viviendas» sin número entre paréntesis', () => {
+  const app = fs.readFileSync(path.join(ROOT, 'assets/js/app.js'), 'utf8');
+  const pre = fs.readFileSync(path.join(ROOT, 'scripts/prerender-home.mjs'), 'utf8');
+  for (const src of [app, pre]) {
+    assert.match(src, /if \(n > 1\) return 'Explorar viviendas';/);
+    assert.doesNotMatch(src, /Explorar las \$\{n\} viviendas/);
+  }
+  assert.match(app, /data-open-promo-cat="\$\{esc\(p\.id\)\}">Ver viviendas<\/button>/, 'La tarjeta de promoción abre sus viviendas igual, sin el número');
+  assert.doesNotMatch(app, /Ver viviendas \(\$\{/);
+});

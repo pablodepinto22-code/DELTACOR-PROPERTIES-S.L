@@ -4745,7 +4745,7 @@ function bindUniqueForm(hostRoot = document) {
    VISTAS PRINCIPALES
    ========================================================================== */
 function heroUnitsBtnLabel(n, avail = n) {
-  if (n > 1) return `Explorar las ${n} viviendas`;
+  if (n > 1) return 'Explorar viviendas'; // sin número: el botón no muestra cuántas hay
   if (n === 1) return avail > 0 ? 'Ver la vivienda disponible' : 'Ver vivienda publicada';
   return 'Avísame de nuevas viviendas';
 }
@@ -5143,7 +5143,7 @@ function renderApp() {
           <div class="promo-card-acts">
             ${!activeUnits.length && !isAdmin
               ? `<button type="button" class="btn sm" data-promo-notify="${esc(p.id)}">${ICO('bell')} Avísame</button>`
-              : `<button type="button" class="btn sm" data-open-promo-cat="${esc(p.id)}">Ver viviendas (${activeUnits.length})</button>`}
+              : `<button type="button" class="btn sm" data-open-promo-cat="${esc(p.id)}">Ver viviendas</button>`}
             ${canOpenAlzado ? `<button type="button" class="btn g sm" data-open-promo-alz="${esc(p.id)}">Alzado</button>` : ''}
             ${isAdmin ? `
               <button type="button" class="feat-btn ${isFeatured ? 'is-on' : ''}" data-promo-feature="${esc(p.id)}" title="${isFeatured ? 'Esta promoción es la portada principal de Inicio' : 'Mostrar esta promoción como portada principal en Inicio'}">${isFeatured ? '★ En portada' : '☆ Marcar como portada'}</button>
