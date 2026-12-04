@@ -15,7 +15,7 @@ Pide confirmación antes de borrar nada.
 ## Mantenimiento y copias de seguridad
 
 - Si el usuario pide el **mantenimiento** o que corrijas un fallo, sigue **[`MANTENIMIENTO.md`](./MANTENIMIENTO.md)**
-  («Instrucciones para Claude»): `npm test`, `node scripts/revision-web.mjs --navegador`, corregir con pruebas, añadir
+  («Instrucciones para Claude»): `npm test`, `node scripts/revision-web.mjs --navegador`, `node scripts/revision-panel.mjs`, corregir con pruebas, añadir
   una fila al registro y abrir un PR.
 - Si pide la **copia de seguridad**, sigue **[`COPIAS-DE-SEGURIDAD.md`](./COPIAS-DE-SEGURIDAD.md)**: ejecuta
   `node scripts/copia-seguridad.mjs` y envía el `.zip`. Las copias nunca van al repositorio. La copia completa (con

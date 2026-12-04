@@ -96,6 +96,7 @@ panel de administración y sincronización con Google Sheets y correos automáti
 │   ├── check-model3d.mjs       # Valida un modelo 3D (.json)
 │   ├── preview-model3d.cjs     # Capturas de un modelo 3D (maqueta y estancias)
 │   ├── revision-web.mjs        # Revisión de la web en producción (mantenimiento)
+│   ├── revision-panel.mjs      # Recorrido del panel de administración sobre dist/ (mantenimiento)
 │   ├── copia-seguridad.mjs     # Copia pública: catálogo, archivos de R2 y código
 │   └── cloudflare-api.mjs      # Lectura de Cloudflare (despliegues y R2) para los dos anteriores
 ├── firestore.rules             # Reglas de Firestore (se publican a mano en Firebase)
@@ -121,6 +122,7 @@ node scripts/check-model3d.mjs modelo.json                     # validar un mode
 node scripts/preview-model3d.cjs modelo.json carpeta-capturas  # capturas del modelo
 
 node scripts/revision-web.mjs --navegador        # revisar deltacor.es (solo lectura)
+node scripts/revision-panel.mjs                  # recorrer el panel en local, sin datos reales
 node scripts/copia-seguridad.mjs carpeta-salida  # copia pública en .zip
 ```
 
