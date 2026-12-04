@@ -55,7 +55,7 @@ export function promoStatusMeta(p) {
   return { label: 'En comercialización', cls: 'D' };
 }
 export function heroUnitsBtnLabel(n, avail = n) {
-  if (n > 1) return `Explorar las ${n} viviendas`;
+  if (n > 1) return 'Explorar viviendas'; // sin número: el botón no muestra cuántas hay
   if (n === 1) return avail > 0 ? 'Ver la vivienda disponible' : 'Ver vivienda publicada';
   return 'Avísame de nuevas viviendas';
 }

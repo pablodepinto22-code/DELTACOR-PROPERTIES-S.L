@@ -46,7 +46,7 @@ test('portada pre-generada: titular, foto destacada, promociones públicas, qui�
   assert.match(html, /<span class="tag new-launch" id="heroTag">ALQUILER DIRECTO · SIN INTERMEDIARIOS<\/span>/, 'Etiqueta general, no de la promoción');
   assert.match(html, /<h1 id="heroTitle">Tu nuevo hogar con <em>Deltacor Properties<\/em><\/h1>/);
   assert.match(html, /<p id="heroDesc">Alquiler directo &lt;sin intermediarios&gt;\.<\/p>/, 'Textos escapados');
-  assert.match(html, /id="heroBtnUnits" href="#viviendas">Explorar las 2 viviendas</);
+  assert.match(html, /id="heroBtnUnits" href="#viviendas">Explorar viviendas</, 'El botón no muestra el número de viviendas');
   // Foto: ruta relativa (vale en el dominio y en github.io) y firma para que app.js no la repinte
   assert.match(html, new RegExp(`<img src="\\./promociones/cadmia/portada\\.webp" alt="Residencial Cadmia - INVERCOR" decoding="async" fetchpriority="high" data-cover-of="cadmia" data-cover-sig="${coverSig(WEBP)}">`));
   assert.match(html, /<span class="ref-badge">1 libres · Móstoles<\/span>/);
