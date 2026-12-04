@@ -65,6 +65,7 @@ fallo es con una solicitud, di su referencia (por ejemplo «SOL-1234»), no el D
 | R2 | Espacio usado (gratis hasta 10 GB) y archivos sin usar. **Solo los lista, no los borra** |
 | Correo | Apps Script publicado (versión y envío por Brevo) y registros DNS: MX, SPF, DKIM, DMARC, SRV, Brevo y Search Console |
 | Navegador | Recorrido real por 10 secciones en ordenador y móvil: errores de JavaScript, recursos rotos y desbordes |
+| Panel | Las 11 pestañas del panel de administración en ordenador y móvil, en local y sin datos reales (`scripts/revision-panel.mjs`) |
 | GitHub | Que la reconstrucción diaria y las pruebas de GitHub Actions no fallen |
 
 ---
@@ -111,11 +112,17 @@ Sigue estos pasos en orden. Responde al propietario en español, con mensajes co
      datos personales.
    - Si es la primera revisión o hace más de 3 meses, revisa también los flujos principales: solicitud, Área de
      clientes, visitas, editar vivienda y subida de archivos.
-6. **Reproducir antes de corregir.**
-   - Para el panel de administración, prueba sobre `dist/` con Playwright, sirviendo los archivos con
-     `context.route`.
-   - Simula el administrador sustituyendo `function isVerifiedAdmin() {` por `function isVerifiedAdmin() { return true;`
-     en el `app.js` servido.
+6. **Panel de administración y reproducir antes de corregir.**
+   - Recorre el panel en local (después de `npm test`, que genera `dist/`):
+     ```bash
+     node scripts/revision-panel.mjs --capturas=<scratchpad>/panel
+     ```
+     Abre las 11 pestañas de `#admin` en ordenador y móvil y avisa de errores de JavaScript, pestañas vacías y desbordes.
+   - Para reproducir un fallo del panel, usa lo mismo que el script: Playwright sobre `dist/`, sirviendo los archivos
+     con `context.route`.
+   - Simula el administrador con **los dos** cambios de `ADMIN_HOOKS` en el `app.js` servido:
+     `function isVerifiedAdmin() {` → `function isVerifiedAdmin() { return true;` y, en `function setSession(user, opts = {}) {`,
+     un usuario administrador fijo. Solo con el primero, el panel falla al leer el correo del usuario.
    - **Bloquea** `googleapis.com`, `firebaseio`, `firebaseapp`, `script.google` y `web3forms`, para no tocar datos
      reales ni enviar correos.
 7. **Corregir.**
@@ -146,3 +153,4 @@ Sigue estos pasos en orden. Responde al propietario en español, con mensajes co
 | Fecha | Revisión | Cambios | Pendiente del propietario |
 |---|---|---|---|
 | 2026-12-04 | 17 ✔ · 0 ⚠ · 0 ✖ (web, publicación, datos, R2, correo y navegador) | Se crean este manual, [COPIAS-DE-SEGURIDAD.md](./COPIAS-DE-SEGURIDAD.md), `scripts/revision-web.mjs`, `scripts/copia-seguridad.mjs` y el botón «Descargar copia completa» del panel | Revisar si deben activarse más viviendas (hay 3 activas de 68) |
+| 2026-12-04 | Web 19 ✔ · 0 ⚠ · 0 ✖ · panel 22 ✔ · 176 pruebas ✔ · GitHub Actions ✔ · revisión de reglas, subida a R2 y escapado (XSS) sin fallos | El paso 6 de este manual no funcionaba (la sesión simulada fallaba con «Cannot read properties of null»): se corrige y se añade `scripts/revision-panel.mjs` para recorrer el panel en local | En el aviso legal, quitar los corchetes de «[3 meses]» o poner el plazo real (Admin → Contenido de la web → apartado II, Conservación) · Seguir valorando activar más viviendas (3 activas de 68) |
