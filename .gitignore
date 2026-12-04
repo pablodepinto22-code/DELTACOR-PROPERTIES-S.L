@@ -12,3 +12,7 @@ firebase-adminsdk-*.json
 .DS_Store
 Thumbs.db
 .wrangler/
+
+# Copias de seguridad: nunca al repositorio (COPIAS-DE-SEGURIDAD.md)
+deltacor-copia-*
+copias/

@@ -12,6 +12,17 @@ El propietario escribe en español: responde en español, con mensajes cortos y 
 el TXT de Google Search Console ni los registros de correo (MX, SPF, DKIM, DMARC, SRV, `brevo-code`, `ovh-zimbra-…`).
 Pide confirmación antes de borrar nada.
 
+## Mantenimiento y copias de seguridad
+
+- Si el usuario pide el **mantenimiento** o que corrijas un fallo, sigue **[`MANTENIMIENTO.md`](./MANTENIMIENTO.md)**
+  («Instrucciones para Claude»): `npm test`, `node scripts/revision-web.mjs --navegador`, corregir con pruebas, añadir
+  una fila al registro y abrir un PR.
+- Si pide la **copia de seguridad**, sigue **[`COPIAS-DE-SEGURIDAD.md`](./COPIAS-DE-SEGURIDAD.md)**: ejecuta
+  `node scripts/copia-seguridad.mjs` y envía el `.zip`. Las copias nunca van al repositorio. La copia completa (con
+  datos personales) la descarga el propietario desde el panel; no la pidas.
+- El entorno **Default** tiene un token de Cloudflare de **solo lectura** (despliegues de Pages y listado de R2):
+  `scripts/cloudflare-api.mjs`. No pidas otro ni intentes cambiar nada en Cloudflare.
+
 ## Traslado del repositorio a la organización (y privado)
 
 Si el usuario pide hacer el traslado de GitHub, sigue **[`TRASLADO-GITHUB.md`](./TRASLADO-GITHUB.md)** paso a paso.

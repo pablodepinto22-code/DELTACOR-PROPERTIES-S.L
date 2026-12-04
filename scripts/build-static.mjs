@@ -41,6 +41,7 @@ export const PUBLIC_FILES = [
   'src/visits.js',
   'src/apps-script-template.js',
   'src/model3d.js',
+  'src/backup.js',
   'assets/css/styles.css',
   'assets/js/app.js',
   'assets/js/admin.js',
