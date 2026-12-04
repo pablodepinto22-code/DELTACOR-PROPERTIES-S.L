@@ -1866,6 +1866,7 @@ function refreshAllPropertyViews() {
   if (isInicioOn && window.refreshInicio) window.refreshInicio({ includePromos: false });
   if (isAlzadoOn && window.renderBuildingExplorer) window.renderBuildingExplorer();
   if (window.renderCompareBar) window.renderCompareBar();
+  if (window.__refreshChatWelcome) window.__refreshChatWelcome();
 }
 
 const DEFAULT_SITE_CONTENT = {
@@ -3359,7 +3360,7 @@ function openAuthModal(defaultEmail = '', { startInSignup = false } = {}) {
       <button type="button" class="btn btn-google" id="modalGoogleBtn">${GOOGLE_ICON} Continuar con Google</button>
       <div class="auth-sep">o con correo y contraseña</div>
       <form id="modalLoginForm">
-        ${isSignup ? `<label>Nombre y apellidos<input id="mLoginName" required maxlength="120" autocomplete="name" placeholder="Tu nombre completo"></label>` : ''}
+        ${isSignup ? `<label>Nombre y apellidos<input id="mLoginName" required maxlength="120" autocomplete="name" autocapitalize="words" placeholder="Tu nombre completo"></label>` : ''}
         <label>Correo electrónico
           <input id="mLoginEmail" type="email" autocomplete="email" maxlength="160" required value="${esc(defaultEmail)}" placeholder="tu@correo.com">
         </label>
@@ -4348,7 +4349,7 @@ function renderUniqueForm(preselectedRef = null) {
     </div>
 
     <label>2. Viviendas de interés (añade todas las que desees; las reservadas se ocultan automáticamente)
-      <input id="pick" list="dl" maxlength="40" autocomplete="off" placeholder="Escribe REF-01 o selecciona del desplegable…">
+      <input id="pick" list="dl" maxlength="40" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="Escribe REF-01 o selecciona del desplegable…">
     </label>
     <datalist id="dl">
       ${avail.map(v => `<option value="${esc(v.ref)}">${esc(v.ref)} · ${esc(unitOrigin(v))} · ${esc(unitRoomsShort(v))} · ${floorFullLabel(v.pl)} · ${Number(v.m2)} m² · ${eur(v.r)}/mes</option>`).join('')}
@@ -4357,12 +4358,12 @@ function renderUniqueForm(preselectedRef = null) {
 
     <div class="row">
       <label>3. Nombre y apellidos del solicitante principal *
-        <input id="nm" required minlength="2" maxlength="120" autocomplete="name" value="${esc(preName)}" placeholder="Ej. Laura Gómez Martín">
+        <input id="nm" required minlength="2" maxlength="120" autocomplete="name" autocapitalize="words" value="${esc(preName)}" placeholder="Ej. Laura Gómez Martín">
       </label>
       <label>4. Tipo y número de documento (DNI / NIE / Pasaporte) *
         <div style="display:grid;grid-template-columns:112px minmax(0,1fr);gap:8px">
           <select id="docType" aria-label="Tipo de documento"><option value="DNI">DNI</option><option value="NIE">NIE</option><option value="Pasaporte">Pasaporte</option></select>
-          <input id="dni" required minlength="5" maxlength="20" placeholder="12345678Z o X1234567L" autocomplete="off" style="text-transform:uppercase">
+          <input id="dni" required minlength="5" maxlength="20" placeholder="12345678Z o X1234567L" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" style="text-transform:uppercase">
         </div>
         <span class="err-txt" id="dniErr" hidden>Introduce un DNI, NIE o Pasaporte válido (mín. 5 caracteres y 4 números; puedes incluir espacios o guiones).</span>
         <span class="m" id="dniHint" hidden style="display:block;font-size:.76rem;color:var(--warn-tx);margin-top:4px"></span>
@@ -4909,7 +4910,7 @@ function renderApp() {
       </div>
       <div class="filter-adv-wrap" id="catAdvFilters" data-collapsed="true">
         <div class="filter-inputs">
-          <label style="margin:0">Buscar referencia<input id="q" maxlength="40" placeholder="Ej. REF-14"></label>
+          <label style="margin:0">Buscar referencia<input id="q" maxlength="40" placeholder="Ej. REF-14" autocapitalize="characters" autocorrect="off" spellcheck="false"></label>
           <label style="margin:0">Planta<select id="fPl"><option value="ALL">Todas las plantas</option></select></label>
           <div class="price-slider-box">
             <div class="price-slider-hd">
@@ -5038,7 +5039,7 @@ function renderApp() {
           <h3>Consulta general rápida</h3>
           <form id="quickContact" novalidate>
             <input type="text" name="qc_hp" class="hp-field" tabindex="-1" autocomplete="off" aria-hidden="true">
-            <label>Nombre<input id="qcName" required minlength="2" maxlength="100" autocomplete="name" placeholder="Tu nombre"></label>
+            <label>Nombre<input id="qcName" required minlength="2" maxlength="100" autocomplete="name" autocapitalize="words" placeholder="Tu nombre"></label>
             <label>Email<input id="qcEmail" type="email" required maxlength="160" autocomplete="email" placeholder="tu@email.com"></label>
             <label>Mensaje<textarea id="qcMsg" rows="2" required minlength="4" maxlength="1000" placeholder="¿Tienes alguna duda antes de enviar tu candidatura?"></textarea></label>
             <button class="btn g sm" id="qcSubmit" type="submit" style="width:100%">Enviar consulta</button>
@@ -6098,7 +6099,7 @@ function renderApp() {
           <input type="text" name="al_hp" class="hp-field" tabindex="-1" autocomplete="off" aria-hidden="true">
           <div class="alert-form-grid">
             <label>Nombre *
-              <input id="${p}Name" required minlength="2" maxlength="120" autocomplete="name" placeholder="Tu nombre">
+              <input id="${p}Name" required minlength="2" maxlength="120" autocomplete="name" autocapitalize="words" placeholder="Tu nombre">
             </label>
             <label>Correo electrónico *
               <input id="${p}Email" type="email" required maxlength="180" autocomplete="email" placeholder="tu@correo.com">
@@ -7449,7 +7450,7 @@ function renderMiSolicitud(subTab = 'solicitudes') {
             <input id="quickLookupEmail" type="email" maxlength="160" autocomplete="email" placeholder="nombre@correo.com">
           </label>
           <label style="margin:0">Referencia (SOL-...) o últimos 4 caracteres del DNI/NIE
-            <input id="quickLookupCode" type="text" maxlength="24" autocomplete="off" placeholder="Ej. SOL-A1B2C3 o 5678Z" style="text-transform:uppercase">
+            <input id="quickLookupCode" type="text" maxlength="24" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="Ej. SOL-A1B2C3 o 5678Z" style="text-transform:uppercase">
           </label>
           <button type="button" class="btn g" id="quickLookupBtn" style="width:100%">Ver justificante de esta sesión</button>
         </div>
@@ -9089,13 +9090,15 @@ function initFloatingChat() {
     };
   }
 
+  // El saludo cuenta las viviendas activas. Al abrir la web solo están las de ejemplo o las guardadas:
+  // refreshChatWelcome() lo actualiza cuando llegan los datos reales (refreshAllPropertyViews)
+  const chatWelcomeText = () => `Hola. Escríbenos cualquier duda rápida sobre las ${getPublicUnits().length} viviendas activas de Deltacor Properties y te responderemos directamente por correo electrónico.`;
   const renderMessages = () => {
     body.textContent = '';
 
     const welcome = document.createElement('div');
-    welcome.className = 'chat-msg bot';
-    const pubCount = getPublicUnits().length;
-    welcome.textContent = `Hola. Escríbenos cualquier duda rápida sobre las ${pubCount} viviendas activas de Deltacor Properties y te responderemos directamente por correo electrónico.`;
+    welcome.className = 'chat-msg bot chat-welcome';
+    welcome.textContent = chatWelcomeText();
     body.appendChild(welcome);
 
     history.forEach(item => {
@@ -9416,6 +9419,10 @@ function initFloatingChat() {
   syncRouteContext();
   syncFloatingOffsets();
   window.__syncFloatingChatUser = prefillIdentity;
+  window.__refreshChatWelcome = () => {
+    const welcome = body.querySelector('.chat-welcome');
+    if (welcome) welcome.textContent = chatWelcomeText();
+  };
   window.__closeFloatingChat = () => { if (isOpen) closeChat(); };
 }
 

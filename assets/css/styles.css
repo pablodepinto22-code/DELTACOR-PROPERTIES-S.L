@@ -1079,7 +1079,7 @@ details .rt{color:var(--mut);margin-top:10px;font-size:.9rem}
   .mob-tab{
     display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
     min-height:50px;padding:3px 2px;text-decoration:none;color:var(--mut);
-    font:600 .66rem 'Plus Jakarta Sans',sans-serif;letter-spacing:0;
+    font:600 .68rem 'Plus Jakarta Sans',sans-serif;letter-spacing:0;
     border-radius:8px;position:relative;transition:color .14s,transform .12s;
     white-space:nowrap;overflow:hidden;
   }
@@ -1150,7 +1150,7 @@ details .rt{color:var(--mut);margin-top:10px;font-size:.9rem}
   .promo-card-cap b,.promo-card-bot h3{font-size:1.14rem}
   .promo-kpis{gap:6px;padding:9px 0}
   .promo-kpis b{font-size:.9rem}
-  .promo-kpis span{font-size:.67rem}
+  .promo-kpis span{font-size:.72rem}
   .promo-card-acts{gap:7px}
   .promo-card-acts .btn,.promo-card-acts .vis-toggle,.promo-card-acts .feat-btn{min-height:40px;flex:1 1 auto;justify-content:center}
 
@@ -1247,7 +1247,7 @@ details .rt{color:var(--mut);margin-top:10px;font-size:.9rem}
   .alz-extras{grid-column:1/-1;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:2px;max-width:100%}
   .alz-occ-meta{font-size:.74rem;gap:6px}
   .alz-building{padding:10px;border-radius:8px}
-  .alz-roof{padding:8px 10px;font-size:.64rem;letter-spacing:.05em;line-height:1.35}
+  .alz-roof{padding:8px 10px;font-size:.68rem;letter-spacing:.05em;line-height:1.35}
   .alz-portals{padding:10px 6px!important;gap:10px}
   .alz-portal-col{padding:9px 8px;gap:6px;min-width:0}
   .alz-floor-row,.alz-portals.cols-3 .alz-floor-row,.alz-portals.cols-4 .alz-floor-row{grid-template-columns:42px minmax(0,1fr);gap:6px}
@@ -1258,7 +1258,7 @@ details .rt{color:var(--mut);margin-top:10px;font-size:.9rem}
   .alz-unit-mid,.alz-portals.cols-3 .alz-unit-mid,.alz-portals.cols-4 .alz-unit-mid{font-size:.69rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .alz-unit-bot,.alz-portals.cols-3 .alz-unit-bot,.alz-portals.cols-4 .alz-unit-bot{font-size:.74rem}
   .alz-ground,.alz-basement{padding:8px 10px;font-size:.68rem;line-height:1.35}
-  .alz-inspector{scroll-margin-top:64px;border-radius:10px}
+  .alz-inspector{border-radius:10px}
   .alz-insp-body{padding:14px}
   .alz-insp-tabs button{min-height:38px;font-size:.79rem}
   .alz-insp-actions{gap:8px}
@@ -1368,16 +1368,80 @@ details .rt{color:var(--mut);margin-top:10px;font-size:.9rem}
   .hero .cta{grid-template-columns:1fr}
   .stats b{font-size:1.24rem}
   .alz-filters{grid-template-columns:1fr}
-  .mob-tab{font-size:.63rem}
+  .mob-tab{font-size:.66rem}
+}
+
+/* Uso en el móvil: zonas táctiles, teclado del iPhone, desplazamiento y legibilidad.
+   Solo presentación: no cambia qué hace ningún botón ni formulario */
+@media(max-width:768px){
+  /* La cabecera fija no tapa lo que se abre con «ir a…» y la barra inferior no tapa el campo en el que se escribe */
+  html{scroll-padding-top:70px;scroll-padding-bottom:76px;-webkit-tap-highlight-color:rgba(79,125,23,.16)}
+  summary,label,[role="button"]{touch-action:manipulation}
+  /* El iPhone amplía la página al tocar un campo con letra de menos de 16 px: ninguna regla de sección la baja */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),select,textarea{font-size:16px!important}
+
+  /* Zonas táctiles más cómodas (unos 44 px) */
+  .card-actions .btn-fav,.card-actions .btn-cmp{min-width:44px;min-height:42px}
+  .card-3d{padding:6px 11px}
+  .tags span{padding:3px 3px 3px 11px}
+  .tags button{width:28px;height:28px;font-size:.78rem}
+  .price-reset-btn{min-height:30px;padding:4px 10px;font-size:.74rem}
+  .alert-rgpd input{width:20px;height:20px;margin-top:0}
+  .cookie-actions .btn{min-height:42px}
+  .chat-close{width:40px;height:40px}
+  .chat-tab{min-height:38px}
+  .chat-quick-btn{min-height:42px}
+  #pForgotPassBtn{min-height:40px;padding:8px 6px}
+  /* Preguntas plegables: se abren tocando en cualquier punto de la fila, no solo sobre el texto */
+  details:not([style]):not(.legal-ed-import){padding-top:3px;padding-bottom:3px}
+  details:not([style]):not(.legal-ed-import)[open]{padding-bottom:15px}
+  details:not([style]):not(.legal-ed-import)>summary{min-height:48px;padding:11px 0;gap:12px}
+  details:not([style]):not(.legal-ed-import)[open]>summary+*{margin-top:2px}
+  #sessionReceiptBox>summary{min-height:40px}
+
+  /* Desplazarse dentro del menú, el chat o una ventana no arrastra la página de detrás */
+  .links,.user-menu,.client-menu,.fab-menu,.chat-panel,.chat-body,dialog{overscroll-behavior:contain}
+  .chips,.tabs,.promo-switcher,.thumb-strip,.alz-seg,.alz-extras,.adm-nav-items,.tbl-wrap,.v3d-rooms{overscroll-behavior-x:contain}
+  html:has(dialog[open]),html:has(.chat-panel.open){overflow:hidden}
+
+  /* Móvil en horizontal con muesca o cámara en la pantalla: nada queda debajo */
+  .nav{padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}
+  .mob-tabbar{padding-left:max(4px,env(safe-area-inset-left));padding-right:max(4px,env(safe-area-inset-right))}
+  .chat-fab{right:max(14px,env(safe-area-inset-right))}
+  .chat-panel{left:max(10px,env(safe-area-inset-left));right:max(10px,env(safe-area-inset-right))}
+  .cmp-bar{left:max(10px,env(safe-area-inset-left));right:max(10px,env(safe-area-inset-right))}
+  .cookie-bar{left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right))}
+}
+/* Iconos de la cabecera algo mayores en los móviles de 341 a 390 px (en los más estrechos no caben) */
+@media(min-width:341px) and (max-width:390px){
+  .icon-btn{width:36px;height:36px}
+  .nav{padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right))}
+}
+@media(max-width:340px){
+  .nav{padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right))}
+}
+/* Pantallas táctiles: el efecto «al pasar el ratón» se quedaba pegado tras tocar (tarjeta levantada, foto ampliada) */
+@media(hover:none){
+  .btn:hover,.card:hover,.promo-card:hover,.chat-fab:hover,.alz-unit:hover,.v3d-cta:hover,.stats div:has(.adm-stat:hover),.brand:hover .brand-logo-wrap{transform:none}
+  .card:hover .card-media img,.promo-card:hover .promo-card-media img,.pg-item:hover img,.hero-visual-media:hover img,.alz-insp-media:hover img{transform:none}
+  .btn:active,.chip:active,.thumb-btn:active,.fab-menu-item:active,.chat-quick-btn:active,.alz-unit:active{filter:brightness(.94)}
+}
+/* Ordenador y tablet grande: en el iPhone en horizontal la muesca no tapa la cabecera ni los botones flotantes
+   (en vertical y en un ordenador los márgenes del sistema valen 0 y no cambia nada) */
+@media(min-width:769px){
+  body{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+  .chat-fab,.chat-panel{right:max(20px,env(safe-area-inset-right))}
+  .cookie-bar{left:max(16px,env(safe-area-inset-left));right:max(16px,env(safe-area-inset-right))}
 }
 
 @media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
   .chat-fab,.wa-fab,.ig-fab,.chat-panel,.chat-backdrop,.mob-tab{transition:none}
 }
 
 /* Recorrido 3D por tipología (assets/js/viewer3d.js) */
 .v3d{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;background:#eef2ea;color:#2b3844;font-family:'Plus Jakarta Sans',system-ui,sans-serif}
-.v3d-top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:rgba(255,255,255,.94);border-bottom:1px solid #dce4d8;flex-wrap:wrap}
+.v3d-top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;padding:max(10px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 10px max(14px,env(safe-area-inset-left));background:rgba(255,255,255,.94);border-bottom:1px solid #dce4d8;flex-wrap:wrap}
 .v3d-title{min-width:0;display:flex;flex-direction:column;line-height:1.25}
 .v3d-title b{font-size:.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .v3d-title small{font-size:.76rem;color:#586875}
@@ -1398,14 +1462,14 @@ details .rt{color:var(--mut);margin-top:10px;font-size:.9rem}
 .v3d-msg{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;font-weight:600;color:#3c4d5b}
 .v3d-msg.err{color:#b91c1c}
 .v3d-hint{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:rgba(43,56,68,.82);color:#fff;font-size:.74rem;padding:6px 12px;border-radius:999px;pointer-events:none;white-space:nowrap;max-width:calc(100% - 24px);overflow:hidden;text-overflow:ellipsis}
-.v3d-bottom{background:rgba(255,255,255,.94);border-top:1px solid #dce4d8;padding:8px 14px 10px;display:flex;flex-direction:column;gap:6px}
+.v3d-bottom{background:rgba(255,255,255,.94);border-top:1px solid #dce4d8;padding:8px 14px 10px;padding:8px max(14px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:6px}
 .v3d-rooms{display:flex;gap:6px;overflow-x:auto;scrollbar-width:thin;padding-bottom:2px}
 .v3d-rooms button{flex:0 0 auto;border:1px solid #c9d4c3;background:#fff;border-radius:8px;padding:6px 10px;font:700 .76rem/1.2 'Plus Jakarta Sans',system-ui,sans-serif;color:#2b3844;cursor:pointer;text-align:left}
 .v3d-rooms button small{display:block;font-weight:500;color:#586875;font-size:.68rem}
 .v3d-rooms button:hover{border-color:#4f7d17}
 .v3d-note{font-size:.7rem;color:#586875}
 @media (max-width:640px){
-  .v3d-top{padding:8px 10px}
+  .v3d-top{padding:8px 10px;padding:max(8px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) 8px max(10px,env(safe-area-inset-left))}
   .v3d-seg button,.v3d-btn{padding:8px 11px;font-size:.76rem}
   .v3d-tools{width:100%;justify-content:space-between}
 }
