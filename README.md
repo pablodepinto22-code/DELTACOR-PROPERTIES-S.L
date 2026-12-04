@@ -26,7 +26,9 @@ panel de administración y sincronización con Google Sheets y correos automáti
 
 **Para el administrador (`#admin`)**
 - Promociones, inventario de viviendas y naves (edición conjunta, viviendas sin promoción), candidaturas con % de
-  solvencia, **visitas** (calendario de huecos), archivo, suscriptores, códigos QR, administradores y textos de la web.
+  solvencia, **visitas** (calendario de huecos), archivo, suscriptores, códigos QR, administradores y textos de la web
+  (aviso legal por apartados).
+- **Copia de seguridad completa** en un clic (*Configuración → Descargar copia completa*). Ver [COPIAS-DE-SEGURIDAD.md](./COPIAS-DE-SEGURIDAD.md).
 - Subida de fotos, planos, certificados PDF y **modelos 3D** (`.json`) a Cloudflare R2. Un modelo 3D se asigna desde
   *Editar vivienda → Modelo 3D* o, a varias viviendas a la vez, desde *Inventario → Recorridos 3D*.
 - Sincronización con Google Sheets y correos automáticos con Google Apps Script **v5.0** (vía Brevo, remitente
@@ -79,6 +81,7 @@ panel de administración y sincronización con Google Sheets y correos automáti
 │   ├── units.js                # Referencias de viviendas y edición conjunta
 │   ├── visits.js               # Huecos, reservas y regla de 24 h
 │   ├── model3d.js              # Formato y validación de los modelos 3D
+│   ├── backup.js               # Formato de las copias de seguridad (panel y chat)
 │   ├── apps-script-template.js # Google Apps Script v5.0 (se copia desde el panel)
 │   ├── cloudflare/photo-upload.js # Subida, borrado y lectura de archivos en R2
 │   └── server-security.js      # CSP con hashes, rutas y rate limiting (solo servidor)
@@ -91,7 +94,10 @@ panel de administración y sincronización con Google Sheets y correos automáti
 │   ├── prerender-home.mjs      # Portada pre-generada con datos reales
 │   ├── build-redirect.mjs      # Redirección de github.io a deltacor.es
 │   ├── check-model3d.mjs       # Valida un modelo 3D (.json)
-│   └── preview-model3d.cjs     # Capturas de un modelo 3D (maqueta y estancias)
+│   ├── preview-model3d.cjs     # Capturas de un modelo 3D (maqueta y estancias)
+│   ├── revision-web.mjs        # Revisión de la web en producción (mantenimiento)
+│   ├── copia-seguridad.mjs     # Copia pública: catálogo, archivos de R2 y código
+│   └── cloudflare-api.mjs      # Lectura de Cloudflare (despliegues y R2) para los dos anteriores
 ├── firestore.rules             # Reglas de Firestore (se publican a mano en Firebase)
 ├── tests/                      # Pruebas (node:test) y tests/rules/ contra el emulador
 ├── .github/workflows/          # Tests + redirección de github.io + reconstrucción diaria; paquete OVH
@@ -113,6 +119,9 @@ npm install && npm run dev  # (opcional) servidor Express local en http://127.0.
 
 node scripts/check-model3d.mjs modelo.json                     # validar un modelo 3D
 node scripts/preview-model3d.cjs modelo.json carpeta-capturas  # capturas del modelo
+
+node scripts/revision-web.mjs --navegador        # revisar deltacor.es (solo lectura)
+node scripts/copia-seguridad.mjs carpeta-salida  # copia pública en .zip
 ```
 
 Cada fusión en `main` se publica sola en Cloudflare. Si el build o un test falla, Cloudflare no publica y la web
@@ -124,6 +133,8 @@ sigue con la versión anterior.
 
 | Documento | Para qué |
 |---|---|
+| [MANTENIMIENTO.md](./MANTENIMIENTO.md) | Revisión mensual y corrección de fallos con un chat de Claude: prompt, qué revisa y registro |
+| [COPIAS-DE-SEGURIDAD.md](./COPIAS-DE-SEGURIDAD.md) | Copia mensual: chat (catálogo, archivos y código) + panel (datos completos). Dónde guardarla y cómo restaurar |
 | [MANUAL-CLOUDFLARE.md](./MANUAL-CLOUDFLARE.md) | Configuración en producción: OVH (dominio y correo) + Cloudflare (DNS, web y R2) + Brevo. Estado actual y pasos |
 | [CORREO.md](./CORREO.md) | Correo `info@deltacor.es`: registros DNS, Brevo, avisos de la web y configuración en Outlook |
 | [DEPLOYMENT.md](./DEPLOYMENT.md) | Publicar cambios: web, `firestore.rules` y Apps Script |

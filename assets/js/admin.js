@@ -6,6 +6,7 @@
 import {
   collection,
   doc,
+  getDoc,
   getDocs,
   Timestamp,
   query,
@@ -13,6 +14,7 @@ import {
   runTransaction
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import {
+  FIREBASE_CONFIG,
   SHEET_HEADERS,
   ARCHIVE_SHEET_NAME,
   SOLVENCY_MAX_RENT_PCT,
@@ -85,6 +87,15 @@ import {
   summarizeModel3d,
   normalizeModel3dRef
 } from "../../src/model3d.js";
+import {
+  ALL_COLLECTIONS,
+  ALL_CONFIG_DOCS,
+  toBackupValue,
+  buildBackup,
+  validateBackup,
+  backupFileName,
+  backupSummary
+} from "../../src/backup.js";
 
 // Puente de estado y servicios compartido con assets/js/app.js (sin import circular)
 let S;
@@ -5937,9 +5948,81 @@ function renderAdmin(subTab) {
           ${safeCfgSheetHref ? `<a class="btn ok sm" href="${esc(safeCfgSheetHref)}" target="_blank" rel="noopener noreferrer">${ICO('file')} Abrir Google Sheets</a>` : ''}
         </div>
       </form>
+    </div>
+    <div class="panel" style="max-width:680px" id="backupPanel">
+      <h3>Copia de seguridad</h3>
+      <p class="m" style="margin-top:6px">Descarga en un archivo <b>.json</b> todos los datos de la web: promociones, viviendas, consejos, textos, configuración, candidaturas, suscriptores, visitas y administradores.</p>
+      <p class="m" style="margin-top:6px"><b>Contiene datos personales</b> (DNI, teléfonos, ingresos): guárdalo solo en la carpeta de copias del Google Drive de la empresa. No lo envíes por correo ni lo subas a ningún chat.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px">
+        <button type="button" class="btn sm" id="backupFullBtn">${ICO('download')} Descargar copia completa</button>
+        <span class="m" id="backupStatus" role="status" aria-live="polite"></span>
+      </div>
+      <p class="m" id="backupLast" style="margin-top:8px"></p>
+      <p class="m" style="margin-top:6px">Las fotos, planos, certificados y modelos 3D no van en este archivo: se guardan con la copia mensual que hace el chat de copias (ver COPIAS-DE-SEGURIDAD.md).</p>
     </div>`;
 
     renderScriptVersionBanner('cfgScriptBanner');
+
+    // --- Copia de seguridad completa (todas las colecciones; solo administradores pueden leerlas) ---
+    const BACKUP_LAST_KEY = 'dc-last-full-backup';
+    const showLastBackup = () => {
+      let last = '';
+      try { last = localStorage.getItem(BACKUP_LAST_KEY) || ''; } catch (e) { last = ''; }
+      const d = last ? new Date(last) : null;
+      const days = d && !Number.isNaN(d.getTime()) ? Math.floor((Date.now() - d.getTime()) / 86400000) : -1;
+      $('backupLast').textContent = days < 0
+        ? 'Todavía no se ha descargado ninguna copia completa desde este equipo.'
+        : `Última copia completa descargada en este equipo: ${d.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })}${days > 35 ? ' · Toca hacer otra.' : '.'}`;
+    };
+    showLastBackup();
+    $('backupFullBtn').onclick = async () => {
+      const btn = $('backupFullBtn');
+      if (btn.disabled) return;
+      const prevLabel = btn.innerHTML;
+      btn.disabled = true;
+      btn.textContent = 'Preparando copia…';
+      const status = $('backupStatus');
+      try {
+        if (!fbDb) throw new Error('la base de datos no está disponible (revisa la conexión)');
+        const colecciones = {};
+        for (const c of ALL_COLLECTIONS) {
+          status.textContent = `Leyendo ${c}…`;
+          try {
+            const snap = await getDocs(collection(fbDb, c));
+            colecciones[c] = snap.docs.map(d => ({ id: d.id, data: toBackupValue(d.data()) }));
+          } catch (err) {
+            throw new Error(`no se pudo leer «${c}» (${err?.code || err?.message || err})`);
+          }
+        }
+        const config = [];
+        for (const id of ALL_CONFIG_DOCS) {
+          const snap = await getDoc(doc(fbDb, 'config', id));
+          if (snap.exists()) config.push({ id, data: toBackupValue(snap.data()) });
+        }
+        const fecha = new Date();
+        const backup = buildBackup({ alcance: 'completa', proyecto: FIREBASE_CONFIG.projectId, fecha, colecciones, config });
+        const problems = validateBackup(backup);
+        if (problems.length) throw new Error(problems.join('; '));
+        const blobUrl = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 1)], { type: 'application/json' }));
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = backupFileName('completa', fecha);
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 4000);
+        try { localStorage.setItem(BACKUP_LAST_KEY, fecha.toISOString()); } catch (e) { /* sin almacenamiento */ }
+        status.textContent = `Descargada: ${backupSummary(backup)}`;
+        showLastBackup();
+        notify('Copia completa descargada. Súbela a la carpeta de copias del Google Drive de la empresa.');
+      } catch (err) {
+        status.textContent = '';
+        notify(`No se pudo hacer la copia: ${err?.message || err}`);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = prevLabel;
+      }
+    };
 
     $('copyAppsScriptBtn').onclick = async () => {
       const tpl = await loadAppsScriptTemplate();
