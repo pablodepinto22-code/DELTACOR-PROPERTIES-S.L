@@ -568,3 +568,29 @@ test('botones «Explorar viviendas» y «Ver viviendas» sin número entre paré
   assert.match(app, /data-open-promo-cat="\$\{esc\(p\.id\)\}">Ver viviendas<\/button>/, 'La tarjeta de promoción abre sus viviendas igual, sin el número');
   assert.doesNotMatch(app, /Ver viviendas \(\$\{/);
 });
+
+test('móvil: ningún campo baja de 16 px (el iPhone amplía la página al tocarlo) y la cabecera no tapa los destinos', () => {
+  const mobile = css.slice(css.indexOf('/* Uso en el móvil:'));
+  assert.ok(mobile.length > 100, 'Falta el bloque de uso en el móvil');
+  assert.match(mobile, /@media\(max-width:768px\)\{[\s\S]*?input:not\(\[type="checkbox"\]\):not\(\[type="radio"\]\):not\(\[type="range"\]\):not\(\[type="file"\]\),select,textarea\{font-size:16px!important\}/);
+  assert.match(mobile, /html\{scroll-padding-top:70px;scroll-padding-bottom:76px;/);
+  assert.match(mobile, /@media\(hover:none\)\{[\s\S]*?\.card:hover[^{]*\{transform:none\}/, 'El efecto hover no se queda pegado al tocar');
+  assert.doesNotMatch(css, /\.alz-inspector\{scroll-margin-top/, 'El margen lo da scroll-padding-top (si no, se sumarían)');
+});
+
+test('móvil: teclado en mayúsculas y sin autocorrector en DNI, códigos y referencias', () => {
+  for (const id of ['dni', 'quickLookupCode', 'pick', 'q']) {
+    const tag = appJs.match(new RegExp(`<input id="${id}"[^>]*>`));
+    assert.ok(tag, `Falta el campo ${id}`);
+    assert.match(tag[0], /autocapitalize="characters"/, `${id}: teclado en mayúsculas`);
+    assert.match(tag[0], /autocorrect="off"/, `${id}: sin autocorrector`);
+    assert.match(tag[0], /spellcheck="false"/, `${id}: sin corrector ortográfico`);
+  }
+});
+
+test('el saludo del chat cuenta las viviendas reales al llegar los datos, no las de ejemplo', () => {
+  const refresh = appJs.slice(appJs.indexOf('function refreshAllPropertyViews()'), appJs.indexOf('const DEFAULT_SITE_CONTENT'));
+  assert.match(refresh, /if \(window\.__refreshChatWelcome\) window\.__refreshChatWelcome\(\);/);
+  assert.match(appJs, /window\.__refreshChatWelcome = \(\) => \{[\s\S]{0,160}welcome\.textContent = chatWelcomeText\(\);/);
+  assert.match(appJs, /welcome\.className = 'chat-msg bot chat-welcome';\n\s*welcome\.textContent = chatWelcomeText\(\);/);
+});
