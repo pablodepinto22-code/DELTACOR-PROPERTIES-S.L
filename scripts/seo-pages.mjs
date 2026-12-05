@@ -111,7 +111,7 @@ export const cityOf = loc => String(loc || '').split(/\s[-–·]\s|,/)[0].trim()
 /** Promoción de obra nueva (todas salvo las de inmuebles usados / segunda mano). */
 export const isNewBuildPromo = p => Boolean(p) && String(p.status || '') !== 'usada';
 
-/** Mismo estado que muestra la web (getPromoStatusMeta de app.js); no usa la etiqueta libre guardada. */
+/** Mismo estado que muestra la web (getPromoStatusMeta de assets/js/app/catalogo.js); no usa la etiqueta libre guardada. */
 export const promoStatusText = p => {
   const st = p?.status || 'activa';
   if (st === 'construccion') return 'En preparación';

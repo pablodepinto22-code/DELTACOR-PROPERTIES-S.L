@@ -120,7 +120,7 @@ Sigue estos pasos en orden. Responde al propietario en español, con mensajes co
      Abre las 11 pestañas de `#admin` en ordenador y móvil y avisa de errores de JavaScript, pestañas vacías y desbordes.
    - Para reproducir un fallo del panel, usa lo mismo que el script: Playwright sobre `dist/`, sirviendo los archivos
      con `context.route`.
-   - Simula el administrador con **los dos** cambios de `ADMIN_HOOKS` en el `app.js` servido:
+   - Simula el administrador con **los dos** cambios de `ADMIN_HOOKS` en el `assets/js/app/sesion.js` servido:
      `function isVerifiedAdmin() {` → `function isVerifiedAdmin() { return true;` y, en `function setSession(user, opts = {}) {`,
      un usuario administrador fijo. Solo con el primero, el panel falla al leer el correo del usuario.
    - **Bloquea** `googleapis.com`, `firebaseio`, `firebaseapp`, `script.google` y `web3forms`, para no tocar datos

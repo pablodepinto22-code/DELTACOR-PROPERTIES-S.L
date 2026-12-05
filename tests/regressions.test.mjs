@@ -4,11 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseEsDateMs } from '../src/security.js';
+import { appSourceFiles, readAppSource } from './app-source.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(ROOT, 'assets/css/styles.css'), 'utf8');
-const appJs = fs.readFileSync(path.join(ROOT, 'assets/js/app.js'), 'utf8');
+const appJs = readAppSource(ROOT);
 const adminJs = fs.readFileSync(path.join(ROOT, 'assets/js/admin.js'), 'utf8');
 const jsAll = `${appJs}\n${adminJs}`;
 
@@ -55,7 +56,7 @@ test('fotos del panel: todas pasan por prepareImageForUpload (R2 si existe, si n
 });
 
 test('ninguna clave de Brevo en el repositorio (solo en Propiedades del script)', () => {
-  const files = ['index.html', 'assets/js/app.js', 'assets/js/admin.js', 'src/apps-script-template.js', 'src/config.js', 'MANUAL-CLOUDFLARE.md', 'ENVIRONMENT.md'];
+  const files = ['index.html', ...appSourceFiles(ROOT), 'assets/js/admin.js', 'src/apps-script-template.js', 'src/config.js', 'MANUAL-CLOUDFLARE.md', 'ENVIRONMENT.md'];
   for (const f of files) {
     const txt = fs.readFileSync(path.join(ROOT, f), 'utf8');
     assert.equal(/xkeysib-[0-9a-f]{20,}/i.test(txt), false, `Clave de Brevo encontrada en ${f}`);
@@ -271,10 +272,10 @@ test('panel de admin: navegación agrupada y accesible sin perder secciones ni i
 test('separación de módulos: admin.js se carga solo bajo demanda y mantiene paridad exacta del puente', () => {
   assert.match(html, /<script type="module" src="assets\/js\/app\.js"><\/script>/);
   assert.equal(html.includes('admin.js'), false, 'index.html nunca debe descargar admin.js en la carga inicial');
-  assert.equal(/^\s*import\b[^;]*admin\.js/m.test(appJs), false, 'app.js no puede importar admin.js de forma estática');
-  assert.match(appJs, /import\('\.\/admin\.js'\)/, 'app.js carga admin.js dinámicamente bajo demanda');
+  assert.equal(/^\s*import\b[^;(]*admin\.js/m.test(appJs), false, 'la web no puede importar admin.js de forma estática');
+  assert.match(appJs, /import\('\.\.\/admin\.js'\)/, 'la web (assets/js/app/panel.js) carga admin.js dinámicamente bajo demanda');
 
-  const appStateKeys = [...appJs.matchAll(/get ([A-Za-z0-9_$]+)\(\) \{ return \1; \}, set \1\(v\) \{ \1 = v; \}/g)].map(m => m[1]).sort();
+  const appStateKeys = [...appJs.matchAll(/get ([A-Za-z0-9_$]+)\(\) \{ return \1; \}, set \1\(v\) \{ (?:\1 = v|set[A-Za-z0-9]+\(v\)); \}/g)].map(m => m[1]).sort();
   assert.ok(appStateKeys.length >= 25, 'Puente de estado vivo completo');
   const bridgeRefsInApp = appJs.match(/const ADMIN_BRIDGE = \{\s*state: \{[\s\S]*?\n  \},\s*([\s\S]*?)\n\};/)[1]
     .split(',').map(s => s.trim()).filter(Boolean).sort();
@@ -559,7 +560,7 @@ test('Google muestra «DELTACOR PROPERTIES S.L.» como nombre del sitio (WebSite
 });
 
 test('botones «Explorar viviendas» y «Ver viviendas» sin número entre paréntesis', () => {
-  const app = fs.readFileSync(path.join(ROOT, 'assets/js/app.js'), 'utf8');
+  const app = appJs;
   const pre = fs.readFileSync(path.join(ROOT, 'scripts/prerender-home.mjs'), 'utf8');
   for (const src of [app, pre]) {
     assert.match(src, /if \(n > 1\) return 'Explorar viviendas';/);

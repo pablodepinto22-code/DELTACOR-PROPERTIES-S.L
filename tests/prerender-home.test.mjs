@@ -9,9 +9,10 @@ import {
   renderHomeSnapshot, injectHomeSnapshot, heroTagFor, heroTitleHtml, heroUnitsBtnLabel, coverSig, DEFAULT_HERO, DEMO_COVER
 } from '../scripts/prerender-home.mjs';
 import { buildStatic } from '../scripts/build-static.mjs';
+import { readAppSource } from './app-source.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const appJs = fs.readFileSync(path.join(ROOT, 'assets/js/app.js'), 'utf8');
+const appJs = readAppSource(ROOT);
 const css = fs.readFileSync(path.join(ROOT, 'assets/css/styles.css'), 'utf8');
 const indexSrc = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const WEBP = 'data:image/webp;base64,UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==';
@@ -112,7 +113,7 @@ test('app.js reutiliza la portada pre-generada y no la repinta con datos provisi
   assert.match(appJs, /<p id="heroDesc">\$\{esc\(pre\?\.desc \|\| DEFAULT_HERO_TEXTS\.heroSubtitle\)\}<\/p>/);
   assert.match(appJs, /<div class="hero-visual" id="homeHeroVisual">\$\{pre\?\.visualHtml \|\| ''\}<\/div>/);
   assert.match(appJs, /<div class="promos-grid" id="homePromosGrid">\$\{pre\?\.promosHtml \|\| ''\}<\/div>/);
-  assert.match(appJs, /HOME_AWAITING_CLOUD = Boolean\(pre\) && !PUBLIC_SYNC_DONE;/);
+  assert.match(appJs, /setHomeAwaitingCloud\(Boolean\(pre\) && !PUBLIC_SYNC_DONE\);/);
   assert.match(appJs, /setTimeout\(\(\) => \{ if \(releasePrerenderedHome\(\)\) refreshAllPropertyViews\(\); \}, 8000\);/, 'Como mucho 8 s');
   assert.match(appJs, /window\.refreshInicio = \(opts = \{\}\) => \{\n    if \(HOME_AWAITING_CLOUD\) return;/);
   assert.match(appJs, /if \(releasePrerenderedHome\(\) \|\| publicChanged\) \{\n      refreshAllPropertyViews\(\);/, 'Al llegar los datos se repinta siempre');

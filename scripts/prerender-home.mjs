@@ -10,7 +10,7 @@
 // profundo (#viviendas, #ficha/…), un script inline oculta la portada y muestra «Cargando…» hasta
 // que la web pinta esa sección.
 //
-// Las reglas (promoción destacada, etiqueta, botón, estados) replican las de assets/js/app.js;
+// Las reglas (promoción destacada, etiqueta, botón, estados) replican las de assets/js/app/ (catalogo.js y vistas.js);
 // tests/prerender-home.test.mjs comprueba que siguen alineadas.
 import { isPromoPublic, isUnitPublic, promoPath } from './seo-pages.mjs';
 import { DEFAULT_HERO_TEXTS, modernizeHeroTexts, modernizePromoTexts } from '../src/config.js';

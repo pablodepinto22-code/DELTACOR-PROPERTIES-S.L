@@ -25,6 +25,7 @@ import {
   _resetAdminCacheForTests
 } from '../src/cloudflare/photo-upload.js';
 import * as planFn from '../functions/planos/[[path]].js';
+import { readAppSource } from './app-source.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SITE = 'https://www.deltacor.es';
@@ -145,7 +146,7 @@ test('planos PDF en R2: subida, foto del plano intacta, borrado seguro y servici
 
 test('planos en foto y PDF: conectados de extremo a extremo en editor, ficha, alzado y lint', () => {
   const adminJs = fs.readFileSync(path.join(ROOT, 'assets/js/admin.js'), 'utf8');
-  const appJs = fs.readFileSync(path.join(ROOT, 'assets/js/app.js'), 'utf8');
+  const appJs = readAppSource(ROOT);
   const css = fs.readFileSync(path.join(ROOT, 'assets/css/styles.css'), 'utf8');
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 

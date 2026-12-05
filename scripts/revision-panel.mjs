@@ -34,10 +34,13 @@ export const ADMIN_HOOKS = Object.freeze([
   ['function setSession(user, opts = {}) {', "function setSession(user, opts = {}) { user = { uid: 'prueba-panel', email: 'admin@prueba.test', name: 'Admin Prueba', role: 'admin', emailVerified: true };"]
 ]);
 
-export function simulateAdmin(appJs) {
-  let out = String(appJs);
+// Módulo de la web con isVerifiedAdmin y setSession
+export const SESSION_MODULE = 'assets/js/app/sesion.js';
+
+export function simulateAdmin(sessionJs) {
+  let out = String(sessionJs);
   for (const [from, to] of ADMIN_HOOKS) {
-    if (out.split(from).length !== 2) throw new Error(`No se encuentra una sola vez «${from}» en assets/js/app.js: actualiza ADMIN_HOOKS`);
+    if (out.split(from).length !== 2) throw new Error(`No se encuentra una sola vez «${from}» en ${SESSION_MODULE}: actualiza ADMIN_HOOKS`);
     out = out.replace(from, to);
   }
   return out;
@@ -62,7 +65,7 @@ async function main() {
     console.log('✖ Playwright no está disponible');
     process.exit(1);
   }
-  const appJs = simulateAdmin(fs.readFileSync(path.join(DIST, 'assets/js/app.js'), 'utf8'));
+  const sessionJs = simulateAdmin(fs.readFileSync(path.join(DIST, SESSION_MODULE), 'utf8'));
   if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 
   let bad = 0;
@@ -79,7 +82,7 @@ async function main() {
         if (rel.endsWith('/')) rel += 'index.html';
         const file = path.join(DIST, rel);
         if (!file.startsWith(DIST + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return route.fulfill({ status: 404, body: 'Not Found' });
-        const body = rel === '/assets/js/app.js' ? appJs : fs.readFileSync(file);
+        const body = rel === `/${SESSION_MODULE}` ? sessionJs : fs.readFileSync(file);
         return route.fulfill({ status: 200, body, headers: { 'content-type': MIME[path.extname(file)] || 'application/octet-stream' } });
       });
       const page = await ctx.newPage();
