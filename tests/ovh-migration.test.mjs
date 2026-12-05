@@ -12,6 +12,7 @@ import {
   extractInlineScriptHashes
 } from '../src/server-security.js';
 import { buildStatic, buildHtaccess } from '../scripts/build-static.mjs';
+import { readAppSource } from './app-source.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -55,7 +56,7 @@ test('sitemap.xml y robots.txt apuntan al dominio activo (o a GitHub Pages por d
 
 test('index.html y server.js usan la misma URL heredada que sustituye el build', () => {
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  const appJs = fs.readFileSync(path.join(ROOT, 'assets/js/app.js'), 'utf8');
+  const appJs = readAppSource(ROOT);
   const server = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
   assert.equal(html.includes(`<link rel="canonical" href="${LEGACY_PUBLIC_ORIGIN}">`), true);
   assert.match(server, /DEFAULT_PUBLIC_ORIGIN = LEGACY_PUBLIC_ORIGIN/);
@@ -92,7 +93,7 @@ test('build con SITE_URL: sustituye todo el dominio y recalcula los hashes CSP e
     const html = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
     assert.equal(html.includes('github.io'), false, 'No debe quedar ninguna URL de GitHub Pages');
     assert.equal(fs.readFileSync(path.join(out, '404.html'), 'utf8').includes('github.io'), false, '404.html también apunta al dominio definitivo');
-    assert.equal(fs.readFileSync(path.join(out, 'assets/js/app.js'), 'utf8').includes('github.io'), false, 'assets/js/app.js también apunta al dominio definitivo');
+    assert.equal(readAppSource(out).includes('github.io'), false, 'el código de la web (app.js y assets/js/app/) también apunta al dominio definitivo');
     assert.match(html, /<link rel="canonical" href="https:\/\/www\.deltacor\.es\/">/);
     assert.match(html, /<meta property="og:url" content="https:\/\/www\.deltacor\.es\/">/);
     assert.match(html, /<meta property="og:image" content="https:\/\/www\.deltacor\.es\/og-deltacor\.jpg/);

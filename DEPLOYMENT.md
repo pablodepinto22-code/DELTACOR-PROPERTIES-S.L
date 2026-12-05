@@ -24,7 +24,7 @@ npm test
 La carpeta `dist/` contiene **solo** los archivos de la lista blanca `PUBLIC_FILES` (`scripts/build-static.mjs`):
 - `index.html` (con la portada pre-generada), `404.html`, `manifest.webmanifest`, `_headers` (CSP con hashes SHA-256)
 - logos, favicons e imágenes para compartir
-- `assets/js/app.js`, `admin.js`, `viewer3d.js`, `assets/css/styles.css`, `assets/vendor/three-*.js`,
+- `assets/js/app.js` y sus módulos `assets/js/app/*.js`, `admin.js`, `viewer3d.js`, `assets/css/styles.css`, `assets/vendor/three-*.js`,
   `assets/modelos/*.json`, `assets/demo/*.webp`
 - los módulos públicos de `src/` (`config`, `security`, `solicitations`, `units`, `visits`, `model3d`, `apps-script-template`)
 - generados en cada build: `.htaccess`, `sitemap.xml`, `robots.txt` y, con `SEO_PAGES=1`, `promociones/` y `viviendas/`

@@ -44,7 +44,7 @@ panel de administración y sincronización con Google Sheets y correos automáti
 
 | Capa | Tecnología | Uso |
 |---|---|---|
-| Frontend | HTML + CSS + JavaScript (ES Modules), sin framework ni transpilación | `index.html` (portada pre-generada), `assets/js/app.js` (web pública), `assets/js/admin.js` (panel, se carga bajo demanda), `assets/js/viewer3d.js` (visor 3D con three.js 0.170) |
+| Frontend | HTML + CSS + JavaScript (ES Modules), sin framework ni transpilación | `index.html` (portada pre-generada), `assets/js/app.js` + `assets/js/app/*.js` (web pública, dividida por temas), `assets/js/admin.js` (panel, se carga bajo demanda), `assets/js/viewer3d.js` (visor 3D con three.js 0.170) |
 | Cuentas y base de datos | Firebase Auth + Cloud Firestore (SDK 13.4.0) | Usuarios, catálogo, candidaturas, visitas y suscriptores. Analytics solo si se aceptan las cookies |
 | Hosting | **Cloudflare Pages** + Pages Functions | Publicación automática desde `main` con `npm run build:cloudflare` (lint + tests + build) |
 | Archivos | **Cloudflare R2** (bucket `deltacor-fotos`, binding `PHOTOS`) | `fotos/`, `planos/`, `certificados/` y `modelos3d/`; solo administradores pueden subir o borrar |
@@ -67,7 +67,8 @@ panel de administración y sincronización con Google Sheets y correos automáti
 ├── index.html                  # Entrada de la web (portada pre-generada en cada build)
 ├── 404.html, manifest.webmanifest, logos, favicons, imágenes para compartir
 ├── assets/
-│   ├── js/app.js               # Web pública (catálogo, fichas, solicitud, Área de clientes)
+│   ├── js/app.js               # Arranque de la web pública
+│   ├── js/app/*.js             # Web pública por temas: catálogo, ficha, formulario, Área de clientes, chat…
 │   ├── js/admin.js             # Panel de administración (carga diferida)
 │   ├── js/viewer3d.js          # Visor 3D: maqueta y paseo
 │   ├── css/styles.css          # Estilos

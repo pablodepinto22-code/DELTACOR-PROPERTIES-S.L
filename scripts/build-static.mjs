@@ -57,6 +57,12 @@ export const PUBLIC_FILES = [
   'assets/demo/bano_porcelanico_gres.webp',
 ];
 
+// Módulos de la web pública (assets/js/app/*.js), que importa assets/js/app.js. Se publican todos.
+export const APP_MODULES = fs.readdirSync(path.join(ROOT, 'assets/js/app'))
+  .filter(f => /^[a-z0-9-]+\.js$/.test(f))
+  .sort();
+PUBLIC_FILES.push(...APP_MODULES.map(f => `assets/js/app/${f}`));
+
 /**
  * Genera el .htaccess para hosting Apache (OVH Web Hosting): HTTPS forzado, dominio canónico
  * opcional, bloqueo de archivos ocultos, cabeceras de seguridad con la CSP SHA-256 exacta,
@@ -152,10 +158,11 @@ function shortContentHash(text) {
 }
 
 /**
- * Añade ?v=<hash del contenido> a cada import de ../../src/*.js (estático o dinámico) en app.js y
- * admin.js. Solo módulos que existen en dist/src/ (lista blanca de PUBLIC_FILES).
+ * Añade ?v=<hash del contenido> a cada import de src/*.js (estático o dinámico) en app.js, admin.js,
+ * el visor 3D y los módulos de assets/js/app/ (que lo importan como ../../../src/). Solo módulos que
+ * existen en dist/src/ (lista blanca de PUBLIC_FILES).
  */
-export function versionSrcImports({ appJs, adminJs, viewerJs = '', distDir }) {
+export function versionSrcImports({ appJs, adminJs, viewerJs = '', appModules = {}, distDir }) {
   const hashes = new Map();
   const versionOf = file => {
     if (!hashes.has(file)) {
@@ -164,11 +171,35 @@ export function versionSrcImports({ appJs, adminJs, viewerJs = '', distDir }) {
     }
     return hashes.get(file);
   };
-  const rewrite = text => text.replace(/(["'])\.\.\/\.\.\/src\/([a-z0-9-]+\.js)\1/gi, (m, q, file) => {
+  const rewrite = text => text.replace(/(["'])((?:\.\.\/){2,3})src\/([a-z0-9-]+\.js)\1/gi, (m, q, up, file) => {
     const v = versionOf(file);
-    return v ? `${q}../../src/${file}?v=${v}${q}` : m;
+    return v ? `${q}${up}src/${file}?v=${v}${q}` : m;
   });
-  return { appJs: rewrite(appJs), adminJs: rewrite(adminJs), viewerJs: rewrite(viewerJs), versions: Object.fromEntries(hashes) };
+  return {
+    appJs: rewrite(appJs),
+    adminJs: rewrite(adminJs),
+    viewerJs: rewrite(viewerJs),
+    appModules: Object.fromEntries(Object.entries(appModules).map(([f, t]) => [f, rewrite(t)])),
+    versions: Object.fromEntries(hashes)
+  };
+}
+
+/**
+ * Los módulos de assets/js/app/ se importan entre sí (y app.js los importa todos). Todos llevan la
+ * misma versión, calculada con el contenido de todos: cualquier cambio invalida la caché de todos a
+ * la vez y cada módulo se pide siempre con la misma URL (una sola instancia, nunca dos).
+ */
+export function versionAppModuleImports({ appJs, appModules }) {
+  const names = new Set(Object.keys(appModules));
+  const all = Object.keys(appModules).sort().map(f => `${f}\n${appModules[f]}`).join('\n') + appJs;
+  const v = shortContentHash(all);
+  const rewrite = (text, prefix) => text.replace(/(["'])\.\/(app\/)?([a-z0-9-]+\.js)\1/g, (m, q, dir, file) =>
+    (dir || '') === prefix && names.has(file) ? `${q}./${prefix}${file}?v=${v}${q}` : m);
+  return {
+    version: v,
+    appJs: rewrite(appJs, 'app/'),
+    appModules: Object.fromEntries(Object.entries(appModules).map(([f, t]) => [f, rewrite(t, '')]))
+  };
 }
 
 /**
@@ -216,26 +247,30 @@ export function buildStatic({ siteUrl = '', outDir = DEFAULT_DIST, catalog = nul
   let indexHtml = fs.readFileSync(indexPath, 'utf8');
   const appJsPath = path.join(DIST, 'assets/js/app.js');
   let appJsText = fs.readFileSync(appJsPath, 'utf8');
+  const modulePath = f => path.join(DIST, 'assets/js/app', f);
+  let appModules = Object.fromEntries(APP_MODULES.map(f => [f, fs.readFileSync(modulePath(f), 'utf8')]));
   if (site && site !== LEGACY_PUBLIC_ORIGIN) {
     indexHtml = indexHtml.split(LEGACY_PUBLIC_ORIGIN).join(site);
     // 404.html usa URLs absolutas (se sirve en cualquier ruta): también apunta al dominio definitivo
     const notFoundPath = path.join(DIST, '404.html');
     fs.writeFileSync(notFoundPath, fs.readFileSync(notFoundPath, 'utf8').split(LEGACY_PUBLIC_ORIGIN).join(site), 'utf8');
-    // assets/js/app.js contiene la URL de respaldo para códigos QR: también apunta al dominio definitivo
+    // El código de la web contiene la URL de respaldo para códigos QR: también apunta al dominio definitivo
     appJsText = appJsText.split(LEGACY_PUBLIC_ORIGIN).join(site);
+    appModules = Object.fromEntries(Object.entries(appModules).map(([f, t]) => [f, t.split(LEGACY_PUBLIC_ORIGIN).join(site)]));
   }
 
   // 1b) Versionado automático por hash de contenido (?v=xxxxxxxx) en dist/ para invalidación
   //     inmediata de caché (compatible con GitHub Pages, Cloudflare Pages y OVH Apache).
-  //     Primero los módulos de src/ que importan app.js y admin.js: si no, tras publicar, un
-  //     app.js nuevo podría enlazarse con un src/*.js antiguo en caché (1 h) y, si le falta una
-  //     exportación nueva, la web entera dejaría de cargar. Ambos archivos usan la MISMA URL
-  //     versionada, así que comparten una única instancia de cada módulo.
+  //     Primero los módulos de src/ que importa el código de la web y admin.js: si no, tras publicar,
+  //     un módulo nuevo podría enlazarse con un src/*.js antiguo en caché (1 h) y, si le falta una
+  //     exportación nueva, la web entera dejaría de cargar. Todos usan la MISMA URL versionada,
+  //     así que comparten una única instancia de cada módulo.
   const adminJsPath = path.join(DIST, 'assets/js/admin.js');
   let adminJsText = fs.readFileSync(adminJsPath, 'utf8');
   const viewerJsPath = path.join(DIST, 'assets/js/viewer3d.js');
-  const srcVersioned = versionSrcImports({ appJs: appJsText, adminJs: adminJsText, viewerJs: fs.readFileSync(viewerJsPath, 'utf8'), distDir: DIST });
+  const srcVersioned = versionSrcImports({ appJs: appJsText, adminJs: adminJsText, viewerJs: fs.readFileSync(viewerJsPath, 'utf8'), appModules, distDir: DIST });
   appJsText = srcVersioned.appJs;
+  appModules = srcVersioned.appModules;
   // Visor 3D (se carga solo al pulsar «Ver en 3D» o «Previsualizar»): misma invalidación por hash
   fs.writeFileSync(viewerJsPath, srcVersioned.viewerJs, 'utf8');
   const viewerHash = shortContentHash(srcVersioned.viewerJs);
@@ -247,16 +282,27 @@ export function buildStatic({ siteUrl = '', outDir = DEFAULT_DIST, catalog = nul
   const requireOnce = (text, needle, where) => {
     if (!text.includes(needle)) throw new Error(`Versionado de caché: no se encontró ${needle} en ${where}`);
   };
-  requireOnce(appJsText, "import('./admin.js')", 'assets/js/app.js');
-  appJsText = appJsText.replace("import('./admin.js')", `import('./admin.js?v=${adminHash}')`);
-  requireOnce(appJsText, "import('./viewer3d.js')", 'assets/js/app.js');
-  appJsText = appJsText.split("import('./viewer3d.js')").join(`import('./viewer3d.js?v=${viewerHash}')`);
+  const allModulesText = Object.values(appModules).join('\n');
+  requireOnce(allModulesText, "import('../admin.js')", 'assets/js/app/');
+  requireOnce(allModulesText, "import('../viewer3d.js')", 'assets/js/app/');
+  appModules = Object.fromEntries(Object.entries(appModules).map(([f, t]) => [f, t
+    .split("import('../admin.js')").join(`import('../admin.js?v=${adminHash}')`)
+    .split("import('../viewer3d.js')").join(`import('../viewer3d.js?v=${viewerHash}')`)]));
+  const appVersioned = versionAppModuleImports({ appJs: appJsText, appModules });
+  appJsText = appVersioned.appJs;
+  for (const [f, t] of Object.entries(appVersioned.appModules)) fs.writeFileSync(modulePath(f), t, 'utf8');
   fs.writeFileSync(appJsPath, appJsText, 'utf8');
   const appHash = shortContentHash(appJsText);
 
   requireOnce(indexHtml, 'href="assets/css/styles.css"', 'index.html');
   requireOnce(indexHtml, 'src="assets/js/app.js"', 'index.html');
+  // Precarga de los módulos de assets/js/app/ (misma URL que los importa app.js): se piden a la vez
+  // que app.js en lugar de después
+  const modulePreloads = APP_MODULES
+    .map(f => `<link rel="modulepreload" href="assets/js/app/${f}?v=${appVersioned.version}">`).join('\n');
+  requireOnce(indexHtml, '<link rel="stylesheet" href="assets/css/styles.css">', 'index.html');
   indexHtml = versionSrcPreloads(indexHtml
+    .replace('<link rel="stylesheet" href="assets/css/styles.css">', `${modulePreloads}\n<link rel="stylesheet" href="assets/css/styles.css">`)
     .replace('href="assets/css/styles.css"', `href="assets/css/styles.css?v=${stylesHash}"`)
     .replace('src="assets/js/app.js"', `src="assets/js/app.js?v=${appHash}"`), srcVersioned.versions);
 

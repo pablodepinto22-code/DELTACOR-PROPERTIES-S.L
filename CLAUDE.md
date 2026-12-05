@@ -1,7 +1,8 @@
 # DELTACOR PROPERTIES S.L. · Notas para Claude
 
 Web de alquiler de pisos, casas y naves (deltacor.es). SPA sin framework: `index.html`, `assets/js/app.js`
-y `assets/js/admin.js` (panel, se carga bajo demanda), módulos en `src/`. Firebase Auth + Firestore,
+(arranque) con la web pública dividida en `assets/js/app/*.js` (lista y orden al principio de `app.js`),
+`assets/js/admin.js` (panel, se carga bajo demanda) y lógica pura en `src/`. Firebase Auth + Firestore,
 Cloudflare Pages + Functions + R2 (`functions/`, `src/cloudflare/photo-upload.js`).
 Tests: `npm test`. Build: `npm run build:cloudflare`. Resumen y lista de documentos: [`README.md`](./README.md).
 Correo `info@deltacor.es` (OVH Zimbra, DNS en Cloudflare, Brevo): [`CORREO.md`](./CORREO.md).

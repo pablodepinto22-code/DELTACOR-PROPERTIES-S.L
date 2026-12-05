@@ -201,6 +201,18 @@ app.get('/assets/js/:jsAsset', (req, res, next) => {
   return res.sendFile(filePath);
 });
 
+// 6a. Módulos de la web (assets/js/app/*.js), que importa assets/js/app.js
+const PUBLIC_APP_MODULES = new Set(fs.readdirSync(path.join(__dirname, 'assets', 'js', 'app')).filter(f => /^[a-z0-9-]+\.js$/.test(f)));
+app.get('/assets/js/app/:jsAsset', (req, res, next) => {
+  const name = req.params.jsAsset;
+  if (!PUBLIC_APP_MODULES.has(name)) return next();
+
+  res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader('Cache-Control', staticAssetCacheControl(req));
+  return res.sendFile(path.join(__dirname, 'assets', 'js', 'app', name));
+});
+
 // 6b. Librerías incluidas (three.js para el recorrido 3D) y modelos 3D de ejemplo
 app.get('/assets/vendor/:vendorAsset', (req, res, next) => {
   const name = req.params.vendorAsset;

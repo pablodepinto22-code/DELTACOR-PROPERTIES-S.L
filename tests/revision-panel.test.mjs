@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ADMIN_TABS, BLOCKED_RE, ADMIN_HOOKS, simulateAdmin } from '../scripts/revision-panel.mjs';
+import { ADMIN_TABS, BLOCKED_RE, ADMIN_HOOKS, SESSION_MODULE, simulateAdmin } from '../scripts/revision-panel.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 
-test('revisión del panel: la sesión simulada encaja con app.js (isVerifiedAdmin y setSession)', () => {
-  const app = read('assets/js/app.js');
-  for (const [from] of ADMIN_HOOKS) assert.equal(app.split(from).length, 2, `«${from}» debe aparecer una vez en app.js`);
+test('revisión del panel: la sesión simulada encaja con el módulo de sesión (isVerifiedAdmin y setSession)', () => {
+  const app = read(SESSION_MODULE);
+  for (const [from] of ADMIN_HOOKS) assert.equal(app.split(from).length, 2, `«${from}» debe aparecer una vez en ${SESSION_MODULE}`);
   const out = simulateAdmin(app);
   assert.ok(out.includes('function isVerifiedAdmin() { return true;'));
   assert.match(out, /function setSession\(user, opts = \{\}\) \{ user = \{[^}]*role: 'admin', emailVerified: true \};/);

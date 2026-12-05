@@ -28,6 +28,7 @@ import {
 import * as modelFn from '../functions/modelos3d/[[path]].js';
 import { PUBLIC_FILES, buildStatic } from '../scripts/build-static.mjs';
 import { PUBLIC_JS_ASSETS, PUBLIC_SRC_MODULES, PUBLIC_VENDOR_ASSETS, PUBLIC_MODEL_ASSETS } from '../src/server-security.js';
+import { readAppSource } from './app-source.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEMO_PATH = path.join(ROOT, 'assets/modelos/demo-piso-2-dormitorios.json');
@@ -232,9 +233,9 @@ test('visor 3D: publicado en dist con three.js local, versionado y conectado en 
   assert.ok((viewer.match(/esc\(r\.nombre\)/g) || []).length >= 2, 'Los nombres de estancias pasan por esc()');
   assert.match(viewer, /<b>\$\{esc\(title\)\}<\/b>/);
   assert.match(viewer, /<small>\$\{esc\(subtitle\)\}<\/small>/);
-  const app = fs.readFileSync(path.join(ROOT, 'assets/js/app.js'), 'utf8');
+  const app = readAppSource(ROOT);
   assert.match(app, /normalizeModel3dRef\(v\.model3d\)/);
-  assert.match(app, /import\('\.\/viewer3d\.js'\)/);
+  assert.match(app, /import\('\.\.\/viewer3d\.js'\)/);
   const admin = fs.readFileSync(path.join(ROOT, 'assets/js/admin.js'), 'utf8');
   assert.match(admin, /id="inv3dBtn"/);
   assert.match(admin, /fd\.append\('kind', 'modelo3d'\)/);
@@ -242,7 +243,7 @@ test('visor 3D: publicado en dist con three.js local, versionado y conectado en 
 });
 
 test('recorrido 3D: botón destacado en la ficha, distintivo en tarjetas y apartado en el editor de vivienda', () => {
-  const app = fs.readFileSync(path.join(ROOT, 'assets/js/app.js'), 'utf8');
+  const app = readAppSource(ROOT);
   assert.match(app, /class="v3d-cta" data-v3d-open/, 'Botón «Ver en 3D» sobre la foto principal');
   assert.match(app, /const has3d = Boolean\(normalizeModel3dRef\(v\.model3d\)\)/);
   assert.match(app, /\$\{has3d \? `<a class="card-3d"/, 'Distintivo 3D solo si la vivienda tiene modelo');
@@ -268,11 +269,11 @@ test('recorrido 3D: botón destacado en la ficha, distintivo en tarjetas y apart
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'deltacor-3d-'));
   try {
     buildStatic({ siteUrl: SITE, outDir: out });
-    const appJs = fs.readFileSync(path.join(out, 'assets/js/app.js'), 'utf8');
+    const appJs = readAppSource(out);
     const adminJs = fs.readFileSync(path.join(out, 'assets/js/admin.js'), 'utf8');
     const viewerJs = fs.readFileSync(path.join(out, 'assets/js/viewer3d.js'), 'utf8');
-    const v = appJs.match(/import\('\.\/viewer3d\.js\?v=([0-9a-f]{8})'\)/);
-    assert.ok(v, 'app.js importa el visor con ?v=hash');
+    const v = appJs.match(/import\('\.\.\/viewer3d\.js\?v=([0-9a-f]{8})'\)/);
+    assert.ok(v, 'la web importa el visor con ?v=hash');
     assert.ok(adminJs.includes(`import('./viewer3d.js?v=${v[1]}')`), 'admin.js usa la misma URL versionada');
     const modelV = appJs.match(/\.\.\/\.\.\/src\/model3d\.js\?v=([0-9a-f]{8})/);
     assert.ok(modelV);

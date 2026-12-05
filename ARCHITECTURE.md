@@ -54,9 +54,9 @@ redirección de `github.io` a `deltacor.es`.
 |---|---|---|
 | **Cloudflare Pages** | `dist/`, `_headers`, `404.html` | Hosting de `deltacor.es`, cabeceras de seguridad y CSP con hashes |
 | **Pages Functions + R2** | `functions/`, `src/cloudflare/photo-upload.js` | `POST/DELETE /api/upload` (solo admin con token de Firebase verificado) y lectura en `/fotos/`, `/planos/`, `/certificados/` y `/modelos3d/`. Bucket `deltacor-fotos`, binding `PHOTOS` |
-| **Firebase Auth** (SDK 13.4.0) | `assets/js/app.js`, `src/config.js` | Inicio de sesión con Google o correo, verificación por enlace, recuperación de contraseña, Custom Claims |
+| **Firebase Auth** (SDK 13.4.0) | `assets/js/app/firebase.js`, `assets/js/app/sesion.js`, `src/config.js` | Inicio de sesión con Google o correo, verificación por enlace, recuperación de contraseña, Custom Claims |
 | **Cloud Firestore** | `assets/js/*.js`, `firestore.rules` | `promociones`, `viviendas`, `consejos`, `config/siteContent`, `config/general` (solo admin), `admins`, `solicitudes`, `suscriptores`, `visitSlots`, `visitInvites` |
-| **Firebase Analytics** | `assets/js/app.js` | Solo si el usuario acepta las cookies analíticas |
+| **Firebase Analytics** | `assets/js/app/firebase.js` | Solo si el usuario acepta las cookies analíticas |
 | **Google Apps Script v5.0 + Sheets** | `src/apps-script-template.js` | Hoja por promoción, `Archivo`, `Suscriptores`, `Consultas`; correos de estado, visitas, alertas y consultas |
 | **Brevo** | Propiedades del Apps Script | Envío de los correos automáticos desde `info@deltacor.es`. Si falla, Gmail |
 | **Web3Forms** | `src/config.js` | Solo respaldo de los formularios públicos si Apps Script no responde |
@@ -73,7 +73,8 @@ redirección de `github.io` a `deltacor.es`.
 | Archivo | Qué contiene | Cuándo se carga |
 |---|---|---|
 | `index.html` | Estructura, metadatos y portada pre-generada (contenido real sin JavaScript) | Siempre |
-| `assets/js/app.js` | Web pública: catálogo, fichas, alzado, planos, favoritas y comparador, solicitud, Área de clientes, visitas | Siempre |
+| `assets/js/app.js` | Arranque de la web pública | Siempre |
+| `assets/js/app/*.js` | Web pública dividida por temas (20 módulos): Firebase, integraciones, sesión, catálogo, datos en la nube, visitas, QR, cabecera, navegación, planos, formulario, vistas, Área de clientes, ficha, panel, enrutador, chat… La lista con qué hace cada uno está al principio de `app.js` | Siempre |
 | `assets/js/admin.js` | Panel de administración completo | Solo al entrar en `#admin` |
 | `assets/js/viewer3d.js` + three.js | Visor 3D (maqueta y paseo) | Solo al pulsar «Ver en 3D» |
 | `assets/css/styles.css` | Estilos (modo claro y oscuro, protegido contra el modo oscuro forzado) | Siempre |
@@ -82,7 +83,13 @@ redirección de `github.io` a `deltacor.es`.
 
 La lógica sensible (validaciones, estados, visitas, formato 3D, subida a R2) vive en módulos puros de `src/` con
 pruebas en `tests/`. Al añadir un archivo público hay que incluirlo en `PUBLIC_FILES` (`scripts/build-static.mjs`);
-lo que no está en esa lista no se publica.
+lo que no está en esa lista no se publica. Los módulos de `assets/js/app/` se publican todos solos.
+
+**Módulos de `assets/js/app/`.** Cada uno importa primero el módulo anterior de la lista de `app.js`. Así se
+ejecutan en el mismo orden que cuando todo estaba en un solo archivo. Un módulo solo puede leer las variables de
+otro; para cambiarlas usa su función `set…()` (por ejemplo `setV()` o `setCurrentUser()`). En la publicación todos
+llevan la misma versión (`?v=`) y se precargan desde `index.html`. Las pruebas leen el código completo con
+`tests/app-source.mjs`.
 
 ---
 
@@ -100,7 +107,8 @@ lo que no está en esa lista no se publica.
 
 ## 5. Posibles mejoras (sin urgencia)
 
-- Separar `assets/js/app.js` (~460 KB) y `admin.js` (~310 KB) en módulos más pequeños, con pruebas, siguiendo el
-  patrón de `src/`.
+- Dividir también `admin.js` (~310 KB) en módulos, como ya está `assets/js/app/`. Y, dentro de la web pública,
+  repartir en funciones más pequeñas las dos más largas: `renderApp()` en `vistas.js` (~2.100 líneas) e
+  `initFloatingChat()` en `chat.js` (~1.000).
 - Quitar `'unsafe-inline'` de `style-src` moviendo los atributos `style="…"` a clases de `styles.css`.
 - Alojar las fuentes en el propio dominio en vez de Google Fonts (ver [SECURITY.md](./SECURITY.md)).

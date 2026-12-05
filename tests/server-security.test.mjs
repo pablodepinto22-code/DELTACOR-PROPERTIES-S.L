@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readAppSource } from './app-source.mjs';
 import {
   PUBLIC_SRC_MODULES,
   extractInlineScriptHashes,
@@ -84,8 +85,8 @@ test('dist/ static build enforces allowlist and compiles matching SHA-256 CSP in
   // Estrategia de caché: index.html no-cache + versionado por hash (?v=xxxxxxxx) en styles.css, app.js y admin.js
   assert.match(distHtml, /href="assets\/css\/styles\.css\?v=[a-f0-9]{8}"/, 'dist/index.html debe versionar styles.css');
   assert.match(distHtml, /src="assets\/js\/app\.js\?v=[a-f0-9]{8}"/, 'dist/index.html debe versionar app.js');
-  const distAppJs = fs.readFileSync(path.join(distDir, 'assets/js/app.js'), 'utf8');
-  assert.match(distAppJs, /import\('\.\/admin\.js\?v=[a-f0-9]{8}'\)/, 'dist/assets/js/app.js debe versionar el import dinámico de admin.js');
+  const distAppJs = readAppSource(distDir);
+  assert.match(distAppJs, /import\('\.\.\/admin\.js\?v=[a-f0-9]{8}'\)/, 'dist/assets/js/app/panel.js debe versionar el import dinámico de admin.js');
   assert.match(distHeaders, /\/index\.html\s+Cache-Control: no-cache/);
   assert.match(distHeaders, /\/assets\/css\/\*\s+Content-Type: text\/css; charset=utf-8\s+Cache-Control: public, max-age=31536000, immutable/);
   assert.match(distHeaders, /\/assets\/js\/\*\s+Content-Type: application\/javascript; charset=utf-8\s+Cache-Control: public, max-age=31536000, immutable/);

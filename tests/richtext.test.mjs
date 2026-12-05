@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normalizeRichText, richTextToHtml, toggleRichBullets, toRoman, stripLegalNumber, normalizeLegalDoc, getLegalDoc, legalDocToHtml, parseLegalOutline } from '../src/security.js';
+import { readAppSource } from './app-source.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -52,7 +53,7 @@ test('toggleRichBullets: pone y quita viñetas respetando las líneas en blanco'
 });
 
 test('la web y el panel usan el mismo formato para aviso legal, quiénes somos y consejos', () => {
-  const app = fs.readFileSync(path.join(ROOT, 'assets/js/app.js'), 'utf8');
+  const app = readAppSource(ROOT);
   const admin = fs.readFileSync(path.join(ROOT, 'assets/js/admin.js'), 'utf8');
   const pre = fs.readFileSync(path.join(ROOT, 'scripts/prerender-home.mjs'), 'utf8');
   assert.match(app, /\$\('legalBox'\)\.innerHTML = legalDocToHtml\(getLegalDoc\(sc\)\)/);
